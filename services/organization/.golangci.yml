@@ -1,0 +1,19 @@
+version: "2"
+linters:
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - revive
+    - exhaustive
+    - errorlint
+    - contextcheck
+    - bodyclose
+    - gosec
+  exclusions:
+    paths:
+      - gen/
+formatters:
+  enable:
+    - gofmt
+    - goimports

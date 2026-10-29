@@ -1,0 +1,9 @@
+{
+  "name": "deploy",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "up": { "command": "deploy/compose.sh up" },
+    "down": { "command": "deploy/compose.sh down" },
+    "ps": { "command": "deploy/compose.sh ps" }
+  }
+}

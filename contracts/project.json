@@ -1,0 +1,13 @@
+{
+  "name": "contracts",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "lint": {
+      "command": "contracts/check.sh lint"
+    },
+    "breaking": {
+      "command": "contracts/check.sh breaking",
+      "cache": false
+    }
+  }
+}

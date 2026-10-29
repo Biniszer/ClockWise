@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*", "!{projectRoot}/gen/**/*", "!{projectRoot}/target/**/*", "!{projectRoot}/node_modules/**/*"]
+  },
+  "targetDefaults": {
+    "generate": { "cache": true },
+    "build": { "cache": true, "dependsOn": ["generate"] },
+    "test": { "cache": true, "dependsOn": ["generate"] },
+    "lint": { "cache": true, "dependsOn": ["generate"] },
+    "check": { "cache": true, "dependsOn": ["generate"] }
+  }
+}

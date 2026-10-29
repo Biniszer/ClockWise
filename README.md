@@ -1,0 +1,121 @@
+# ClockWise
+
+ClockWise is a time and attendance system: punch recording, work schedules, absences, working-time
+settlement and reports. It is built as microservices — the calculation engine in Rust, the remaining
+services in Go — communicating through REST at the edge and Kafka events between services.
+
+## Requirements
+
+| Tool | Version | Notes |
+|---|---|---|
+| [Go](https://go.dev/dl/) | ≥ 1.26.10 (see `go.work`) | `gcc` for `go test -race` |
+| [rustup](https://rustup.rs) | any | installs the toolchain pinned in `rust-toolchain.toml` |
+| [Node.js](https://nodejs.org) | 24 (see `.nvmrc`) | |
+| [pnpm](https://pnpm.io/installation) | see `packageManager` in `package.json` | e.g. `corepack enable` |
+| Docker with Compose | | local infrastructure and Testcontainers |
+| [SOPS](https://getsops.io) + [age](https://age-encryption.org) | | local secrets only |
+
+Every other tool is pinned in the repository and needs no separate install:
+
+- Go tools (`buf`, `oasdiff`, `oapi-codegen`, `govulncheck`, `golangci-lint`) in `tools/go.mod`,
+  run through `tools/run <tool>`; Go builds each one on first use.
+- Cargo subcommands (`cargo-nextest`, `cargo-deny`) in `tools/rust-tools.txt`, installed by
+  `tools/install-rust-tools.sh`.
+
+## Getting started
+
+```sh
+pnpm install
+tools/install-rust-tools.sh
+pnpm nx show projects
+```
+
+## Local environment
+
+Secrets live in `deploy/secrets/local.sops.env`, encrypted with SOPS and age. Decrypting them needs
+the age key at `~/.config/sops/age/keys.txt`.
+
+```sh
+pnpm nx run deploy:up     # Postgres, Redpanda, Zitadel, Envoy, Grafana LGTM, RustFS
+pnpm nx run deploy:ps
+pnpm nx run deploy:down
+CLOCKWISE_INSTANCE=test pnpm nx run deploy:up   # separate instance (default: dev)
+sops deploy/secrets/local.sops.env              # edit secrets
+```
+
+| Service | Address |
+|---|---|
+| API gateway (Envoy) | http://localhost:8088/<service>/v1/ |
+| Zitadel console | http://localhost:8081/ui/console |
+| Grafana | http://localhost:3000 |
+| OTLP | gRPC `localhost:4317`, HTTP `localhost:4318` |
+| RustFS (S3) | http://localhost:9000 |
+| Postgres | `localhost:5432`, database `<instance>_<service>` |
+| Kafka API (Redpanda) | `localhost:19092` |
+
+Service ports on the host: organization 8101, punches 8102, schedules 8103, absences 8104, worktime 8105,
+reports 8106.
+
+## Services
+
+| Service | Language | Run locally | Port |
+|---|---|---|---|
+| organization | Go | `pnpm nx run organization:serve` | 8101 |
+| worktime | Rust | `pnpm nx run worktime:serve` | 8105 |
+
+`serve` runs the service on the host against `deploy:up`, with `DATABASE_URL` built from the SOPS
+secrets. `pnpm nx run <service>:check` is the full quality gate (format, lint, vulnerabilities, tests).
+
+| Variable | Required | Default |
+|---|---|---|
+| `CLOCKWISE_INSTANCE` | yes | — (`^[a-z][a-z0-9]{0,15}$`) |
+| `DATABASE_URL` | yes | — (database name must be `<instance>_<service>`) |
+| `HTTP_ADDR` | no | `:8101` / `:8105` |
+| `SHUTDOWN_TIMEOUT` | no | `25s` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | no | unset = no trace export |
+
+`GET /livez` and `GET /readyz` are served on the API port and are not exposed by the gateway.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `pnpm nx show projects` | list projects |
+| `pnpm nx affected -t check build` | run targets for projects changed since `main` |
+| `pnpm nx run-many -t test` | run tests in every project |
+| `pnpm nx graph` | project dependency graph |
+
+## Contracts
+
+- `contracts/proto/` — Protobuf event types (`buf`, lint `STANDARD`, breaking `FILE`)
+- `contracts/openapi/<service>/v1.yaml` — REST API of each service (OpenAPI 3.0)
+- `contracts/permissions.yaml` — permission catalog
+
+`pnpm nx run contracts:lint` validates all three; `pnpm nx run contracts:breaking` compares them with
+`main` (`buf breaking`, `oasdiff breaking`).
+
+## CI
+
+GitHub Actions runs on every pull request and on pushes to `main`. Toolchain versions come from the
+same files as locally (`go.work`, `rust-toolchain.toml`, `.nvmrc`, `packageManager`, `tools/`). It runs
+`check` and `build` for projects affected by the change, then contract lint and breaking-change
+detection against `main`. Testcontainers use the runner's Docker. Dependabot opens grouped weekly
+updates for Go, Cargo, npm and Actions.
+
+Same commands locally:
+
+```sh
+pnpm nx affected -t check build
+pnpm nx run-many -p contracts -t lint breaking
+```
+
+## Layout
+
+```text
+contracts/   OpenAPI and Protobuf contracts
+services/    backend services (Go; worktime in Rust)
+libs/        shared technical code per language
+apps/        web, mobile and kiosk clients
+deploy/      local compose and encrypted secrets
+tools/       pinned developer tools
+```

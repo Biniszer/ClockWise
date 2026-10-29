@@ -1,0 +1,7 @@
+openapi: 3.0.3
+info:
+  title: ClockWise worktime API
+  version: 1.0.0
+servers:
+  - url: /worktime
+paths: {}

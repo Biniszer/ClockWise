@@ -1,0 +1,22 @@
+{
+  "name": "worktime",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "build": {
+      "command": "cargo build --workspace --release",
+      "options": { "cwd": "{projectRoot}" },
+      "outputs": ["{projectRoot}/target/release/worktime"]
+    },
+    "lint": { "command": "cargo clippy --workspace --all-targets -- -D warnings", "options": { "cwd": "{projectRoot}" } },
+    "test": { "command": "cargo nextest run --workspace", "options": { "cwd": "{projectRoot}" } },
+    "check": {
+      "command": "cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo deny check && cargo nextest run --workspace",
+      "options": { "cwd": "{projectRoot}" }
+    },
+    "serve": {
+      "command": "../../deploy/with-env.sh worktime cargo run -- api",
+      "options": { "cwd": "{projectRoot}" },
+      "continuous": true
+    }
+  }
+}

@@ -1,0 +1,5 @@
+packages:
+  - "apps/*"
+  - "libs/ts/*"
+allowBuilds:
+  nx: true

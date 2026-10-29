@@ -1,0 +1,64 @@
+permissions:
+  - name: punch.correct
+    service: worktime
+    description: Correct time records within scope.
+  - name: punch.correct_own
+    service: worktime
+    description: Correct own time records.
+  - name: correction_request.approve
+    service: worktime
+    description: Approve and reject correction requests.
+  - name: settlement.approve
+    service: worktime
+    description: Approve settlements within scope, never one's own; without blockers and without an HR requirement the period is closed.
+  - name: period.close
+    service: worktime
+    description: Close a period, also without manager approval; request HR verification.
+  - name: period.reopen
+    service: worktime
+    description: Reopen a closed period and carry over the difference.
+  - name: policy.configure
+    service: worktime
+    description: Manage policies and their versions.
+  - name: time_bank.assign
+    service: worktime
+    description: Switch overtime between time bank and payout.
+  - name: schedule.edit
+    service: schedules
+    description: Edit schedule drafts within scope.
+  - name: schedule.publish
+    service: schedules
+    description: Publish schedules.
+  - name: schedule.edit_past
+    service: schedules
+    description: Change the plan of a day that has already passed.
+  - name: schedule.template.manage
+    service: schedules
+    description: Manage schedule templates.
+  - name: holidays.configure
+    service: organization
+    description: Manage the holiday calendar.
+  - name: absence.approve
+    service: absences
+    description: Approve and reject absence requests.
+  - name: absence.enter
+    service: absences
+    description: Enter an absence directly as approved.
+  - name: absence.type.configure
+    service: absences
+    description: Manage absence types.
+  - name: leave_entitlement.manage
+    service: absences
+    description: Manage leave entitlements.
+  - name: report.run
+    service: reports
+    description: Run reports within scope.
+  - name: report.template.manage
+    service: reports
+    description: Manage report templates.
+  - name: export.run
+    service: reports
+    description: Run payroll exports and corrective exports.
+  - name: export.template.manage
+    service: reports
+    description: Manage export templates.

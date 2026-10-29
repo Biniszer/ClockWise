@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs a Go tool pinned in tools/go.mod from any directory: `tools/run buf lint`.
+# Go builds it on first use and caches the binary.
+set -euo pipefail
+exe=$(cd "$(dirname "$0")" && GOWORK=off go tool -n "$1")
+shift
+exec "$exe" "$@"

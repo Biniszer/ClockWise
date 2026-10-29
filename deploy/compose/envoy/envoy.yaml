@@ -1,0 +1,45 @@
+# Only /<service>/v1/... is exposed; the service prefix is stripped (D-035).
+admin:
+  address:
+    socket_address: { address: 127.0.0.1, port_value: 9901 }
+
+static_resources:
+  listeners:
+    - name: api
+      address:
+        socket_address: { address: 0.0.0.0, port_value: 8080 }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: api
+                route_config:
+                  virtual_hosts:
+                    - name: services
+                      domains: ["*"]
+                      routes:
+                        - match: { prefix: /organization/v1/ }
+                          route: { cluster: organization, prefix_rewrite: /v1/ }
+                        - match: { prefix: /worktime/v1/ }
+                          route: { cluster: worktime, prefix_rewrite: /v1/ }
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: organization
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: organization
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8101 } } }
+    - name: worktime
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: worktime
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8105 } } }

@@ -1,0 +1,9 @@
+{
+  "name": "clockwise",
+  "private": true,
+  "packageManager": "pnpm@12.9.0",
+  "devDependencies": {
+    "nx": "^24.0.2",
+    "yaml": "2.9.0"
+  }
+}

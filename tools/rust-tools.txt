@@ -1,0 +1,2 @@
+cargo-nextest@0.9.146
+cargo-deny@0.20.2
