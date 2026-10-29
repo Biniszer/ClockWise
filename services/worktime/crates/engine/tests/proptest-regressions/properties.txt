@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 812c30cb7b821fc42e934fc1b52d689dfaeba2782a8a45e8beacba12fb144ec4 # shrinks to punches = [Punch { id: PunchId(00000000-0000-0000-0000-000000000001), at: 2026-03-01T23:00:00Z, kind: In, uncertain: false, remote: false }, Punch { id: PunchId(00000000-0000-0000-0000-000000000002), at: 2026-03-02T14:01:00Z, kind: Out, uncertain: false, remote: false }]
+cc 7de7b704ccd0e8e223acfab2feac0559dd5a0b6349fdc19e30b0f721918320a3 # shrinks to punches = [Punch { id: PunchId(00000000-0000-0000-0000-000000000001), at: 2026-03-03T05:01:00Z, kind: Out, uncertain: false, remote: false }, Punch { id: PunchId(00000000-0000-0000-0000-000000000002), at: 2026-03-01T23:00:00Z, kind: In, uncertain: false, remote: false }, Punch { id: PunchId(00000000-0000-0000-0000-000000000003), at: 2026-03-03T05:03:00Z, kind: Out, uncertain: false, remote: false }]

@@ -1,4 +1,4 @@
-//! Scenario builder for contract tests: local times in Europe/Warsaw, one employment.
+//! Scenario builder for contract tests: local times in Europe/Warsaw; employment A, optionally B.
 
 use engine::{
     BankAtPeriodEnd, Calculation, Correction, CorrectionId, CorrectionOp, DateRange, DayPlan,
@@ -17,6 +17,7 @@ pub fn scenario() -> Scenario {
     Scenario {
         tz: TimeZone::get("Europe/Warsaw").unwrap(),
         base: BASE,
+        employments: vec!['A'],
         plans: Vec::new(),
         punches: Vec::new(),
         corrections: Vec::new(),
@@ -55,7 +56,8 @@ fn policy() -> PolicyVersion {
 pub struct Scenario {
     tz: TimeZone,
     base: civil::Date,
-    plans: Vec<DayPlan>,
+    employments: Vec<char>,
+    plans: Vec<(char, DayPlan)>,
     /// Punches with their labels, e.g. `"IN 06:00"` or `"+1 IN 09:00"`.
     punches: Vec<(String, Punch)>,
     corrections: Vec<Correction>,
@@ -68,8 +70,19 @@ impl Scenario {
         self.plan_on(0, start, end)
     }
 
-    /// Plan `day` days after the base day.
-    pub fn plan_on(mut self, day: i64, start: &str, end: &str) -> Self {
+    /// Plan of employment A `day` days after the base day.
+    pub fn plan_on(self, day: i64, start: &str, end: &str) -> Self {
+        self.plan_for('A', day, start, end)
+    }
+
+    /// Adds employment B (started the same day as A, so A wins ties by order).
+    pub fn with_b(mut self) -> Self {
+        self.employments.push('B');
+        self
+    }
+
+    /// Plan of `employment` `day` days after the base day.
+    pub fn plan_for(mut self, employment: char, day: i64, start: &str, end: &str) -> Self {
         let date = self.day_after(day);
         let end_text = end;
         let start = self.at_on(day, start);
@@ -77,15 +90,18 @@ impl Scenario {
         if end <= start {
             end = self.at_on(day + 1, end_text);
         }
-        self.plans.push(DayPlan {
-            date,
-            day_type: DayType::Work,
-            shifts: vec![Shift {
-                start,
-                end,
-                break_minutes: None,
-            }],
-        });
+        self.plans.push((
+            employment,
+            DayPlan {
+                date,
+                day_type: DayType::Work,
+                shifts: vec![Shift {
+                    start,
+                    end,
+                    break_minutes: None,
+                }],
+            },
+        ));
         self
     }
 
@@ -151,16 +167,25 @@ impl Scenario {
             time_zone: self.tz.clone(),
             punches: self.punches.iter().map(|(_, p)| *p).collect(),
             corrections: self.corrections.clone(),
-            employments: vec![Employment {
-                id: employment(),
-                fte: Temporal::from(self.day_after(-30), Fte::FULL),
-                full_time_norm: Temporal::from(self.day_after(-30), FullTimeNorm::default()),
-                additional_hours_threshold: Temporal::from(self.day_after(-30), Minutes(0)),
-                policy: Temporal::from(self.day_after(-30), self.policy.clone()),
-                plans: self.plans.clone(),
-                absences: Vec::new(),
-                time_bank_opening: Minutes(0),
-            }],
+            employments: self
+                .employments
+                .iter()
+                .map(|&e| Employment {
+                    id: employment(e),
+                    fte: Temporal::from(self.day_after(-30), Fte::FULL),
+                    full_time_norm: Temporal::from(self.day_after(-30), FullTimeNorm::default()),
+                    additional_hours_threshold: Temporal::from(self.day_after(-30), Minutes(0)),
+                    policy: Temporal::from(self.day_after(-30), self.policy.clone()),
+                    plans: self
+                        .plans
+                        .iter()
+                        .filter(|(p, _)| *p == e)
+                        .map(|(_, plan)| plan.clone())
+                        .collect(),
+                    absences: Vec::new(),
+                    time_bank_opening: Minutes(0),
+                })
+                .collect(),
             holidays: Vec::new(),
         }
     }
@@ -204,8 +229,8 @@ impl Scenario {
     }
 }
 
-pub fn employment() -> EmploymentId {
-    EmploymentId(Uuid::from_u128(9_999))
+pub fn employment(name: char) -> EmploymentId {
+    EmploymentId(Uuid::from_u128(9_000 + name as u128))
 }
 
 fn kind_from(text: &str) -> PunchKind {

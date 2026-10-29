@@ -302,4 +302,6 @@ pub enum IssueKind {
     },
     /// No policy for the employment on the date (D-033).
     NoPolicy,
+    /// Plans of two employments overlap; publication should have refused them (D-005, D-026).
+    OverlappingPlans,
 }
