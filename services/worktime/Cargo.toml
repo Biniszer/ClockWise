@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/infra"]
+members = ["crates/engine", "crates/infra"]
 resolver = "3"
 
 [workspace.package]
@@ -17,10 +17,12 @@ todo = "deny"
 print_stdout = "deny"
 
 [workspace.dependencies]
+engine = { path = "crates/engine" }
 infra = { path = "crates/infra" }
 anyhow = "1.0.104"
 axum = "0.8.9"
 jiff = "0.2.38"
+proptest = "1.12.0"
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"] }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }
@@ -34,6 +36,7 @@ tower-http = { version = "0.7.1", features = ["catch-panic", "trace"] }
 tracing = "0.1.44"
 tracing-opentelemetry = "0.34.0"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+uuid = "1.29.0"
 
 [package]
 name = "worktime"
