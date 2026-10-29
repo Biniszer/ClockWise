@@ -68,3 +68,4 @@ func serve() error {
 	slog.Info("stopped")
 	return nil
 }
+// trial: affected should pick only organization
