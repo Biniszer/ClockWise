@@ -38,6 +38,9 @@ impl Minutes {
     /// Zero minutes.
     pub const ZERO: Self = Self(0);
 
+    /// Largest value; saturates instead of overflowing.
+    pub const MAX: Self = Self(i64::MAX);
+
     /// Converts to a `jiff` duration for timestamp arithmetic.
     pub fn duration(self) -> jiff::SignedDuration {
         jiff::SignedDuration::from_mins(self.0)
@@ -506,4 +509,20 @@ pub enum BankAtPeriodEnd {
 pub enum UnreturnedDayOff {
     /// Labour-code default: paid with the higher overtime supplement.
     HigherSupplement,
+}
+
+impl std::ops::Add for Minutes {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+impl std::ops::Sub for Minutes {
+    type Output = Self;
+
+    fn sub(self, other: Self) -> Self {
+        Self(self.0 - other.0)
+    }
 }

@@ -66,7 +66,7 @@ fn suggestion(issues: &[Issue], key: SuggestionKey) -> Option<PunchSuggestion> {
     })
 }
 
-fn apply_corrections(input: &PersonInput, accepted: &[Punch]) -> Vec<Punch> {
+pub(crate) fn apply_corrections(input: &PersonInput, accepted: &[Punch]) -> Vec<Punch> {
     let mut punches = input.punches.clone();
     for c in &input.corrections {
         match c.op {
