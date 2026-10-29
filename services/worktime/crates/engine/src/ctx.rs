@@ -4,8 +4,8 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, civil};
 
 use crate::model::{
-    AbsenceSpan, DayType, Employment, EmploymentId, PersonInput, PolicyVersion, Punch, PunchKind,
-    SuggestionKey,
+    AbsenceSpan, Correction, DayType, Employment, EmploymentId, PersonInput, PolicyVersion, Punch,
+    PunchKind, SuggestionKey,
 };
 use crate::output::PunchSuggestion;
 
@@ -23,6 +23,8 @@ pub(crate) struct PlannedShift {
 pub(crate) struct Ctx<'a> {
     pub tz: &'a TimeZone,
     pub employments: &'a [Employment],
+    pub corrections: &'a [Correction],
+    pub holidays: &'a [civil::Date],
     /// Shifts of all employments, ordered by start.
     pub shifts: Vec<PlannedShift>,
 }
@@ -51,6 +53,8 @@ impl<'a> Ctx<'a> {
         Self {
             tz: &input.time_zone,
             employments: &input.employments,
+            corrections: &input.corrections,
+            holidays: &input.holidays,
             shifts,
         }
     }

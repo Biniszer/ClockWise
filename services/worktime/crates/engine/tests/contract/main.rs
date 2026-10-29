@@ -3,5 +3,6 @@
 mod group_a;
 mod group_b;
 mod group_c;
+mod group_h;
 mod properties;
 mod scenario;

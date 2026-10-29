@@ -6,9 +6,11 @@
 
 mod assignment;
 mod ctx;
+mod measures;
 mod model;
 mod output;
 mod segments;
+mod spans;
 mod workday;
 
 pub use model::*;
@@ -18,10 +20,6 @@ pub use output::*;
 ///
 /// Pure: same input → same output. Input facts must cover the range ±1 day (night shifts, working day)
 /// and whole settlement periods for period measures (otherwise [`PeriodResult::partial`] is `true`).
-///
-/// Implemented so far: segments with record errors and suggestions (D-031), assignment to employments
-/// and work dates (D-005), working days with the DST warning, rest measures. Other measures come with
-/// brief 08.
 pub fn calculate(input: &PersonInput, range: DateRange) -> Calculation {
     let ctx = ctx::Ctx::new(input);
     let (mut segments, mut issues) = segments::build(&ctx, input, &[]);
@@ -34,16 +32,41 @@ pub fn calculate(input: &PersonInput, range: DateRange) -> Calculation {
     let (mut segments, assignment_issues) = assignment::assign(&ctx, input, segments);
     issues.extend(assignment_issues);
 
-    let working_days = workday::working_days(&ctx, &segments);
+    // The task system has no hours: no segments, suggestions or record errors (D-036).
+    let task = |employment: Option<EmploymentId>, date| {
+        let e = match employment {
+            Some(id) => input.employments.iter().find(|e| e.id == id),
+            None => input.employments.first(),
+        };
+        e.and_then(|e| e.policy.at(date))
+            .is_some_and(|p| p.system == WorkingTimeSystem::Task)
+    };
+    segments.retain(|s| !task(s.employment, s.work_date));
+    issues.retain(|i| !task(i.employment, i.date));
+
+    let working_days = workday::working_days(&ctx, &workday::pieces(&segments));
     issues.extend(workday::dst_issues(&ctx, input, &working_days));
-    let mut days: Vec<DayResult> = workday::rest_measures(&ctx, &segments)
-        .into_iter()
-        .map(|((employment, date), values)| DayResult {
-            employment,
-            date,
-            measures: Measures(values.into_iter().collect()),
-        })
-        .collect();
+    let measured = measures::measure(&ctx, input, &segments, range);
+    issues.extend(measured.issues);
+    let mut days = measured.days;
+    for ((employment, date), values) in workday::rest_measures(&ctx, &segments) {
+        let index = match days
+            .iter()
+            .position(|d| d.employment == employment && d.date == date)
+        {
+            Some(i) => i,
+            None => {
+                days.push(DayResult {
+                    employment,
+                    date,
+                    measures: Measures::default(),
+                });
+                days.len() - 1
+            }
+        };
+        days[index].measures.0.extend(values);
+    }
+    days.sort_by_key(|d| (d.employment, d.date));
 
     segments.retain(|s| range.contains(s.work_date));
     issues.retain(|i| range.contains(i.date));
@@ -51,7 +74,7 @@ pub fn calculate(input: &PersonInput, range: DateRange) -> Calculation {
     Calculation {
         segments,
         days,
-        periods: Vec::new(),
+        periods: measured.periods,
         issues,
     }
 }

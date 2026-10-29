@@ -1,6 +1,6 @@
 //! Properties of step 1 (brief 06).
 
-use engine::{Correction, CorrectionId, CorrectionOp, Punch, PunchId, PunchKind};
+use engine::{Correction, CorrectionId, CorrectionOp, Measure, Punch, PunchId, PunchKind};
 use proptest::prelude::*;
 use uuid::Uuid;
 
@@ -163,5 +163,69 @@ proptest! {
             .iter()
             .any(|i| matches!(i.kind, engine::IssueKind::UncertainSegment { .. }));
         prop_assert!(!still_uncertain);
+    }
+}
+
+/// Up to three absences of any behaviour within the two planned days.
+fn absences() -> impl Strategy<Value = Vec<(usize, i64, i64)>> {
+    prop::collection::vec((0usize..6, 0i64..2 * 24 * 60, 30i64..600), 0..4)
+}
+
+fn with_absences(s: Scenario, raw: &[(usize, i64, i64)]) -> Scenario {
+    let behaviours = [
+        engine::AbsenceBehaviour::AnnualLeave,
+        engine::AbsenceBehaviour::Sick,
+        engine::AbsenceBehaviour::PaidAbsence,
+        engine::AbsenceBehaviour::Unexcused,
+        engine::AbsenceBehaviour::TimeOffOvertime1To1,
+        engine::AbsenceBehaviour::WorkEquivalent,
+    ];
+    raw.iter().fold(s, |s, &(b, start, len)| {
+        let at = |m: i64| {
+            let day = m / (24 * 60);
+            let rest = m % (24 * 60);
+            (day, format!("{:02}:{:02}", rest / 60, rest % 60))
+        };
+        let (d1, t1) = at(start);
+        let (d2, t2) = at((start + len).min(2 * 24 * 60 - 1));
+        s.absence_hours(behaviours[b], d1, &t1, d2, &t2)
+    })
+}
+
+proptest! {
+    /// Worked ≤ gross presence on every day (no absences: a work equivalent adds time without presence).
+    #[test]
+    fn worked_within_presence(punches in punches()) {
+        let s = with_plan();
+        let mut input = s.input();
+        input.punches = punches;
+        let r = s.run_input(&input);
+        for d in &r.days {
+            prop_assert!(d.measures.get(Measure::Worked) <= d.measures.get(Measure::PresenceGross), "{:?}", d);
+        }
+    }
+
+    /// Daily overtime never exceeds worked time over a period.
+    #[test]
+    fn overtime_within_worked(punches in punches(), raw in absences()) {
+        let s = with_absences(with_plan(), &raw);
+        let mut input = s.input();
+        input.punches = punches;
+        let r = s.run_input(&input);
+        for p in &r.periods {
+            let overtime = p.measures.get(Measure::OvertimeDailyLower) + p.measures.get(Measure::OvertimeDailyHigher);
+            prop_assert!(overtime <= p.measures.get(Measure::Worked), "{:?}", p);
+        }
+    }
+
+    /// Absences in any order give the same result.
+    #[test]
+    fn absence_order_does_not_matter(punches in punches(), raw in absences()) {
+        let s = with_absences(with_plan(), &raw);
+        let mut input = s.input();
+        input.punches = punches;
+        let expected = s.run_input(&input);
+        input.employments[0].absences.reverse();
+        prop_assert_eq!(s.run_input(&input), expected);
     }
 }

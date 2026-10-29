@@ -41,8 +41,32 @@ impl WorkingDay {
     }
 }
 
+/// Work of one employment on one work date, as counted for a purpose (all work, or only countable).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Piece {
+    pub employment: EmploymentId,
+    pub work_date: civil::Date,
+    pub start: Timestamp,
+    pub end: Timestamp,
+}
+
+/// All work of the assigned segments.
+pub(crate) fn pieces(segments: &[Segment]) -> Vec<Piece> {
+    segments
+        .iter()
+        .filter_map(|s| {
+            s.employment.map(|employment| Piece {
+                employment,
+                work_date: s.work_date,
+                start: s.start,
+                end: s.end,
+            })
+        })
+        .collect()
+}
+
 /// Working days of every employment that has a plan or work on a date.
-pub(crate) fn working_days(ctx: &Ctx<'_>, segments: &[Segment]) -> Vec<WorkingDay> {
+pub(crate) fn working_days(ctx: &Ctx<'_>, pieces: &[Piece]) -> Vec<WorkingDay> {
     let mut starts: BTreeMap<(EmploymentId, civil::Date), Timestamp> = BTreeMap::new();
     // The planned start wins; work only fills days without a plan.
     for shift in &ctx.shifts {
@@ -53,10 +77,9 @@ pub(crate) fn working_days(ctx: &Ctx<'_>, segments: &[Segment]) -> Vec<WorkingDa
             .or_insert(shift.start);
     }
     let planned: Vec<_> = starts.keys().copied().collect();
-    for s in segments {
-        if let Some(e) = s.employment
-            && !planned.contains(&(e, s.work_date))
-        {
+    for s in pieces {
+        let e = s.employment;
+        if !planned.contains(&(e, s.work_date)) {
             starts
                 .entry((e, s.work_date))
                 .and_modify(|t| *t = (*t).min(s.start))
@@ -82,10 +105,8 @@ pub(crate) fn working_days(ctx: &Ctx<'_>, segments: &[Segment]) -> Vec<WorkingDa
         .collect();
     days.sort_by_key(|d| (d.employment, d.start));
 
-    for s in segments {
-        let Some(employment) = s.employment else {
-            continue;
-        };
+    for s in pieces {
+        let employment = s.employment;
         let own = days
             .iter()
             .position(|d| d.employment == employment && d.work_date == s.work_date);
@@ -302,7 +323,7 @@ mod tests {
             segment(mon, at(mon, "06:00"), at(mon, "14:00")),
             segment(tue, at(tue, "04:00"), at(tue, "12:00")),
         ];
-        let days = working_days(&ctx, &segments);
+        let days = working_days(&ctx, &pieces(&segments));
 
         assert_eq!(days[0].work_date, mon);
         assert_eq!(days[0].worked(), Minutes(10 * 60));
@@ -316,7 +337,10 @@ mod tests {
         let (mon, tue) = (day(2), day(3));
         let input = input(vec![plan(mon, at(mon, "22:00"), at(tue, "06:00"))]);
         let ctx = Ctx::new(&input);
-        let days = working_days(&ctx, &[segment(mon, at(mon, "22:00"), at(tue, "06:00"))]);
+        let days = working_days(
+            &ctx,
+            &pieces(&[segment(mon, at(mon, "22:00"), at(tue, "06:00"))]),
+        );
 
         assert_eq!(days.len(), 1);
         assert_eq!(days[0].work_date, mon);
@@ -329,7 +353,10 @@ mod tests {
         let (sat, sun) = (civil::date(2026, 3, 28), civil::date(2026, 3, 29));
         let input = input(vec![plan(sat, at(sat, "22:00"), at(sun, "06:00"))]);
         let ctx = Ctx::new(&input);
-        let days = working_days(&ctx, &[segment(sat, at(sat, "22:00"), at(sun, "06:00"))]);
+        let days = working_days(
+            &ctx,
+            &pieces(&[segment(sat, at(sat, "22:00"), at(sun, "06:00"))]),
+        );
 
         assert_eq!(days[0].end, at(sun, "23:00"));
         assert_eq!(days[0].worked(), Minutes(7 * 60));
@@ -341,7 +368,10 @@ mod tests {
         let (sat, sun) = (civil::date(2026, 10, 24), civil::date(2026, 10, 25));
         let input = input(vec![plan(sat, at(sat, "22:00"), at(sun, "06:00"))]);
         let ctx = Ctx::new(&input);
-        let days = working_days(&ctx, &[segment(sat, at(sat, "22:00"), at(sun, "06:00"))]);
+        let days = working_days(
+            &ctx,
+            &pieces(&[segment(sat, at(sat, "22:00"), at(sun, "06:00"))]),
+        );
 
         assert_eq!(days[0].end, at(sun, "21:00"));
         assert_eq!(days[0].worked(), Minutes(9 * 60));
@@ -361,7 +391,7 @@ mod tests {
             segment(mon, at(mon, "06:00"), at(mon, "14:00")),
             segment(tue, at(tue, "04:00"), at(tue, "12:00")),
         ];
-        let days = working_days(&ctx, &segments);
+        let days = working_days(&ctx, &pieces(&segments));
 
         assert_eq!(days[0].worked(), Minutes(8 * 60));
         assert_eq!(days[1].worked(), Minutes(8 * 60));
