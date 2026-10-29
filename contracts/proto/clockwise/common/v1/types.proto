@@ -6,7 +6,6 @@ package clockwise.common.v1;
 message Date {
   int32 year = 1;   // 1..9999
   int32 month = 2;  // 1..12
-  int32 day = 3;    // 1..31, valid for the month
 }
 
 // Employment fraction (FTE) as an exact ratio, e.g. 1/2, 7/8. Never a float.
