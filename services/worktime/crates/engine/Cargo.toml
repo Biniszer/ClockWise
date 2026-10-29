@@ -13,7 +13,13 @@ uuid.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+rayon.workspace = true
+synth.workspace = true
 
 [[test]]
 name = "contract"
 path = "tests/contract/main.rs"
+
+[[bench]]
+name = "throughput"
+harness = false
