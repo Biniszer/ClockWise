@@ -85,7 +85,7 @@ pub(crate) fn assign(
 
 fn parts(ctx: &Ctx<'_>, segment: &Segment) -> Vec<Part> {
     let overlapping: Vec<&PlannedShift> = ctx
-        .shifts
+        .near(segment.start, segment.end)
         .iter()
         .filter(|s| s.start < segment.end && segment.start < s.end)
         .collect();

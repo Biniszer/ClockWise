@@ -27,6 +27,8 @@ pub(crate) struct Ctx<'a> {
     pub holidays: &'a [civil::Date],
     /// Shifts of all employments, ordered by start.
     pub shifts: Vec<PlannedShift>,
+    /// Length of the longest shift: bounds the search for shifts around an instant.
+    longest: SignedDuration,
 }
 
 impl<'a> Ctx<'a> {
@@ -50,12 +52,18 @@ impl<'a> Ctx<'a> {
             })
             .collect();
         shifts.sort_by_key(|s| (s.start, s.employment));
+        let longest = shifts
+            .iter()
+            .map(|s| s.end.duration_since(s.start))
+            .max()
+            .unwrap_or_default();
         Self {
             tz: &input.time_zone,
             employments: &input.employments,
             corrections: &input.corrections,
             holidays: &input.holidays,
             shifts,
+            longest,
         }
     }
 
@@ -77,6 +85,16 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// Shifts that may overlap `[start, end)`: a binary search over the start-ordered list, so callers
+    /// still check the overlap but never scan the year.
+    pub fn near(&self, start: Timestamp, end: Timestamp) -> &[PlannedShift] {
+        let from = self
+            .shifts
+            .partition_point(|s| s.start + self.longest <= start);
+        let to = self.shifts.partition_point(|s| s.start < end);
+        self.shifts.get(from..to).unwrap_or_default()
+    }
+
     pub fn shifts_on(&self, date: civil::Date) -> impl DoubleEndedIterator<Item = &PlannedShift> {
         self.shifts.iter().filter(move |s| s.date == date)
     }
@@ -86,7 +104,7 @@ impl<'a> Ctx<'a> {
     pub fn work_date(&self, start: Timestamp, end: Timestamp) -> civil::Date {
         let end = end.max(start + SignedDuration::from_mins(1));
         let mut best: Option<(SignedDuration, civil::Date)> = None;
-        for shift in &self.shifts {
+        for shift in self.near(start, end) {
             let overlap = end.min(shift.end).duration_since(start.max(shift.start));
             if overlap.is_positive() && best.is_none_or(|(b, _)| overlap > b) {
                 best = Some((overlap, shift.date));
