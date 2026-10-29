@@ -10,6 +10,7 @@ use sqlx::postgres::PgPoolOptions;
 const SERVICE: &str = "worktime";
 
 fn main() -> ExitCode {
+    let _trial: u8 = "1".parse().unwrap();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args != ["api"] {
         eprintln!("usage: worktime api");
