@@ -81,3 +81,87 @@ proptest! {
         prop_assert_eq!(s.run_input(&input), before);
     }
 }
+
+fn two_employments() -> Scenario {
+    let mut s = scenario().with_b();
+    for day in 0..2 {
+        s = s
+            .plan_for('A', day, "06:00", "14:00")
+            .plan_for('B', day, "15:00", "19:00");
+    }
+    s
+}
+
+proptest! {
+    /// Parts of one segment tile it exactly: no minute lost or gained by the split.
+    #[test]
+    fn split_preserves_minutes(punches in punches()) {
+        let s = two_employments();
+        let mut input = s.input();
+        input.punches = punches;
+        let r = s.run_input(&input);
+
+        let mut by_key: std::collections::BTreeMap<_, Vec<_>> = std::collections::BTreeMap::new();
+        for p in &r.segments {
+            by_key.entry(p.key).or_default().push((p.start, p.end));
+        }
+        for parts in by_key.values() {
+            for pair in parts.windows(2) {
+                prop_assert_eq!(pair[0].1, pair[1].0);
+            }
+        }
+    }
+
+    /// No minute belongs to two parts (and so to two employments).
+    #[test]
+    fn no_minute_in_two_employments(punches in punches()) {
+        let s = two_employments();
+        let mut input = s.input();
+        input.punches = punches;
+        let r = s.run_input(&input);
+
+        let mut spans: Vec<_> = r.segments.iter().map(|p| (p.start, p.end)).collect();
+        spans.sort();
+        for pair in spans.windows(2) {
+            prop_assert!(pair[0].1 <= pair[1].0, "overlap: {:?}", pair);
+        }
+    }
+
+    /// Recalculating with the proposals confirmed keeps every part where it was, now certain.
+    #[test]
+    fn confirming_proposals_is_idempotent(punches in punches()) {
+        let s = two_employments();
+        let mut input = s.input();
+        input.punches = punches;
+        let first = s.run_input(&input);
+
+        for (i, issue) in first.issues.iter().enumerate() {
+            if let engine::IssueKind::UncertainSegment { segment } = issue.kind {
+                let employment = issue.employment.expect("a proposal names an employment");
+                input.corrections.push(Correction {
+                    id: CorrectionId(Uuid::from_u128(30_000 + i as u128)),
+                    op: CorrectionOp::AssignSegment { segment, employment },
+                });
+            }
+        }
+        let second = s.run_input(&input);
+
+        // Which employment owns which minutes; part boundaries may merge once a proposal is certain.
+        let placement = |r: &engine::Calculation| {
+            let mut spans: Vec<(jiff::Timestamp, jiff::Timestamp, Option<engine::EmploymentId>)> = Vec::new();
+            for p in &r.segments {
+                match spans.last_mut() {
+                    Some(last) if last.1 == p.start && last.2 == p.employment => last.1 = p.end,
+                    _ => spans.push((p.start, p.end, p.employment)),
+                }
+            }
+            spans
+        };
+        prop_assert_eq!(placement(&second), placement(&first));
+        let still_uncertain = second
+            .issues
+            .iter()
+            .any(|i| matches!(i.kind, engine::IssueKind::UncertainSegment { .. }));
+        prop_assert!(!still_uncertain);
+    }
+}

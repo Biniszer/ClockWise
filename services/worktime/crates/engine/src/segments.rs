@@ -2,12 +2,12 @@
 
 use std::collections::HashMap;
 
-use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, civil};
 
+use crate::ctx::Ctx;
 use crate::model::{
-    AbsenceSpan, CorrectionOp, DayPlan, DayType, Employment, Minutes, PersonInput, PolicyVersion,
-    Punch, PunchId, PunchKind, SegmentKey, SuggestionKey,
+    CorrectionOp, Minutes, PersonInput, PolicyVersion, Punch, PunchId, PunchKind, SegmentKey,
+    SuggestionKey,
 };
 use crate::output::{Interruption, InterruptionKind, Issue, IssueKind, PunchSuggestion, Segment};
 
@@ -15,13 +15,12 @@ use crate::output::{Interruption, InterruptionKind, Issue, IssueKind, PunchSugge
 const MAX_PAIR: SignedDuration = SignedDuration::from_hours(24);
 
 /// Segments and step-1 issues for the whole input; `accepted` are suggestions turned into punches.
-pub(crate) fn build(input: &PersonInput, accepted: &[Punch]) -> (Vec<Segment>, Vec<Issue>) {
-    // ponytail: first employment only; assignment across employments is brief 07.
-    let ctx = Ctx {
-        tz: &input.time_zone,
-        employment: input.employments.first(),
-    };
-    let punches = merge_duplicates(&ctx, apply_corrections(input, accepted));
+pub(crate) fn build(
+    ctx: &Ctx<'_>,
+    input: &PersonInput,
+    accepted: &[Punch],
+) -> (Vec<Segment>, Vec<Issue>) {
+    let punches = merge_duplicates(ctx, apply_corrections(input, accepted));
     let mut parser = Parser::new(ctx);
     for p in punches {
         parser.punch(p);
@@ -96,7 +95,7 @@ fn merge_duplicates(ctx: &Ctx<'_>, punches: Vec<Punch>) -> Vec<Punch> {
     let mut kept: Vec<Punch> = Vec::with_capacity(punches.len());
     for p in punches {
         let threshold = ctx
-            .policy(ctx.local_date(p.at))
+            .person_policy(ctx.local_date(p.at))
             .map_or(Minutes::ZERO, |pol| pol.duplicate_merge_threshold);
         let duplicate = kept
             .last()
@@ -106,114 +105,6 @@ fn merge_duplicates(ctx: &Ctx<'_>, punches: Vec<Punch>) -> Vec<Punch> {
         }
     }
     kept
-}
-
-struct Ctx<'a> {
-    tz: &'a TimeZone,
-    employment: Option<&'a Employment>,
-}
-
-impl Ctx<'_> {
-    fn local_date(&self, at: Timestamp) -> civil::Date {
-        self.tz.to_datetime(at).date()
-    }
-
-    fn policy(&self, date: civil::Date) -> Option<&PolicyVersion> {
-        self.employment?.policy.at(date)
-    }
-
-    fn work_plan(&self, date: civil::Date) -> Option<&DayPlan> {
-        self.employment?
-            .plans
-            .iter()
-            .find(|p| p.date == date && p.day_type == DayType::Work && !p.shifts.is_empty())
-    }
-
-    /// Work date per plan: the planned day whose shifts overlap the span most; without a plan the
-    /// calendar day of the start (D-031). An instant counts as one minute.
-    fn work_date(&self, start: Timestamp, end: Timestamp) -> civil::Date {
-        let end = end.max(start + SignedDuration::from_mins(1));
-        let mut best: Option<(SignedDuration, civil::Date)> = None;
-        for plan in self.employment.map_or(&[][..], |e| &e.plans[..]) {
-            for shift in &plan.shifts {
-                let overlap = end.min(shift.end).duration_since(start.max(shift.start));
-                if overlap.is_positive() && best.is_none_or(|(b, _)| overlap > b) {
-                    best = Some((overlap, plan.date));
-                }
-            }
-        }
-        best.map_or_else(|| self.local_date(start), |(_, date)| date)
-    }
-
-    fn hour_absences(&self) -> impl Iterator<Item = (Timestamp, Timestamp)> + '_ {
-        self.employment
-            .into_iter()
-            .flat_map(|e| &e.absences)
-            .filter_map(|a| match a.span {
-                AbsenceSpan::Hours { start, end } => Some((start, end)),
-                AbsenceSpan::Days(_) => None,
-            })
-    }
-
-    /// A work-equivalent absence starting at or covering `at` closes an open business exit (D-031).
-    fn work_absence_covers(&self, at: Timestamp) -> bool {
-        let date = self.local_date(at);
-        self.employment
-            .into_iter()
-            .flat_map(|e| &e.absences)
-            .any(|a| {
-                a.behaviour.is_work()
-                    && match a.span {
-                        AbsenceSpan::Hours { start, end } => start <= at && at < end,
-                        AbsenceSpan::Days(range) => range.contains(date),
-                    }
-            })
-    }
-
-    /// Missing `Out` = end of the plan, or the start of an absence if earlier (D-023, D-031).
-    fn suggest_out(&self, opening: &Punch, date: civil::Date) -> Option<PunchSuggestion> {
-        let shift = self
-            .work_plan(date)?
-            .shifts
-            .iter()
-            .find(|s| s.end > opening.at)?;
-        let at = self
-            .hour_absences()
-            .map(|(start, _)| start)
-            .filter(|&start| start > opening.at)
-            .fold(shift.end, Timestamp::min);
-        (at > opening.at).then_some(PunchSuggestion {
-            key: SuggestionKey {
-                anchor: opening.id,
-                missing: PunchKind::Out,
-            },
-            kind: PunchKind::Out,
-            at,
-        })
-    }
-
-    /// Missing `In` = start of the plan, or the end of an absence if later (D-023, D-031).
-    fn suggest_in(&self, closing: &Punch, date: civil::Date) -> Option<PunchSuggestion> {
-        let shift = self
-            .work_plan(date)?
-            .shifts
-            .iter()
-            .rev()
-            .find(|s| s.start < closing.at)?;
-        let at = self
-            .hour_absences()
-            .map(|(_, end)| end)
-            .filter(|&end| end < closing.at)
-            .fold(shift.start, Timestamp::max);
-        (at < closing.at).then_some(PunchSuggestion {
-            key: SuggestionKey {
-                anchor: closing.id,
-                missing: PunchKind::In,
-            },
-            kind: PunchKind::In,
-            at,
-        })
-    }
 }
 
 /// A segment between its `In` and the punch (or suggestion) that ends it.
@@ -227,7 +118,7 @@ struct OpenSegment {
 }
 
 struct Parser<'a> {
-    ctx: Ctx<'a>,
+    ctx: &'a Ctx<'a>,
     open: Option<OpenSegment>,
     /// Last segment closed by an `Out`, while no `In` followed: a second `Out` extends it.
     last_closed: Option<(usize, PunchId)>,
@@ -237,7 +128,7 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(ctx: Ctx<'a>) -> Self {
+    fn new(ctx: &'a Ctx<'a>) -> Self {
         Self {
             ctx,
             open: None,
@@ -271,7 +162,7 @@ impl<'a> Parser<'a> {
                 return;
             }
             // Another work date: yesterday's `Out` is missing.
-            Some(_) => self.close_without_out(),
+            Some(_) => self.close_without_out(Some(p.at)),
             None => {}
         }
         self.last_closed = None;
@@ -303,7 +194,8 @@ impl<'a> Parser<'a> {
             self.issue(date, IssueKind::ExtraOut { punch: earlier });
             return;
         }
-        let suggestion = self.ctx.suggest_in(&p, date);
+        let previous_end = self.segments.last().map(|s| s.end);
+        let suggestion = self.ctx.suggest_in(&p, date, previous_end);
         self.issue(
             date,
             IssueKind::MissingIn {
@@ -314,7 +206,7 @@ impl<'a> Parser<'a> {
         if let Some(s) = suggestion {
             self.segments.push(Segment {
                 key: SegmentKey(p.id),
-                employment: self.ctx.employment.map(|e| e.id),
+                employment: self.ctx.single_employment(),
                 work_date: date,
                 start: s.at,
                 end: p.at,
@@ -382,7 +274,7 @@ impl<'a> Parser<'a> {
         // End = start + remaining daily break limit, clipped to the next punch (D-031).
         let limit = self
             .ctx
-            .policy(open.work_date)
+            .person_policy(open.work_date)
             .map_or(Minutes::ZERO, PolicyVersion::break_limit);
         let used = self.used_breaks.entry(open.work_date).or_default();
         let remaining = Minutes((limit.0 - used.0).max(0));
@@ -408,7 +300,8 @@ impl<'a> Parser<'a> {
     }
 
     /// The open segment has no `Out`: suggest one from the plan, or report the error alone.
-    fn close_without_out(&mut self) {
+    /// `next`: the punch that interrupted the segment, if any; the suggestion cannot pass it.
+    fn close_without_out(&mut self, next: Option<Timestamp>) {
         let Some(mut open) = self.open.take() else {
             return;
         };
@@ -420,7 +313,7 @@ impl<'a> Parser<'a> {
             self.close(open, exit.at, true);
             return;
         }
-        let suggestion = self.ctx.suggest_out(&open.first, open.work_date);
+        let suggestion = self.ctx.suggest_out(&open.first, open.work_date, next);
         open.issues.push(IssueKind::MissingOut {
             punch: open.first.id,
             suggestion,
@@ -454,7 +347,7 @@ impl<'a> Parser<'a> {
         }
         self.segments.push(Segment {
             key,
-            employment: self.ctx.employment.map(|e| e.id),
+            employment: self.ctx.single_employment(),
             work_date: date,
             start,
             end,
@@ -468,14 +361,14 @@ impl<'a> Parser<'a> {
         self.issues.push(Issue {
             kind,
             date,
-            employment: self.ctx.employment.map(|e| e.id),
+            employment: self.ctx.single_employment(),
             // Every step-1 record error and suggestion blocks closing (D-023, D-031).
             blocks_closing: true,
         });
     }
 
     fn finish(mut self) -> (Vec<Segment>, Vec<Issue>) {
-        self.close_without_out();
+        self.close_without_out(None);
         self.segments.sort_by_key(|s| s.start);
         (self.segments, self.issues)
     }
