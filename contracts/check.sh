@@ -22,7 +22,7 @@ case "${1:-}" in
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
     if git cat-file -e "$base:contracts/proto" 2>/dev/null; then
-      git archive "$base" contracts/proto | tar -x -C "$tmp"
+      git -C .. archive "$base" contracts/proto | tar -x -C "$tmp" # paths are relative to the cwd
       (cd proto && ../../tools/run buf breaking --against "$tmp/contracts/proto")
     fi
     for spec in openapi/*/v1.yaml; do
