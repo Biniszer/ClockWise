@@ -85,6 +85,24 @@ secrets. `pnpm nx run <service>:check` is the full quality gate (format, lint, v
 | `pnpm nx run-many -t test` | run tests in every project |
 | `pnpm nx graph` | project dependency graph |
 
+## Engine benchmark
+
+The calculation engine (`services/worktime/crates/engine`) is a pure function: facts + policy → measures.
+`pnpm nx run worktime:bench` times it on deterministic synthetic people (`crates/synth`: shift patterns,
+two employments, absences, breaks, record errors, DST changes, Polish holidays), generated outside the
+measured time and calculated on a `rayon` pool.
+
+AMD Ryzen 9 7900X (24 threads), seed `0xC10C4715E`, year 2026, engine only (no database):
+
+| Scenario | Time | Target |
+|---|---|---|
+| 400 people × year | 0.32 s | < 1 s (legacy .NET system: 3 s) |
+| 10 000 people × year | 7.9 s | < 30 s |
+| 100 000 people × year | 78 s | < 5 min |
+| 1 person × month, single thread | p50 0.07 ms, p95 0.11 ms | p95 < 100 ms |
+
+Throughput stays at ~0.78 ms per person-year from 400 to 100 000 people; peak memory 338 MB.
+
 ## Contracts
 
 - `contracts/proto/` — Protobuf event types (`buf`, lint `STANDARD`, breaking `FILE`)

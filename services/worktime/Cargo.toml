@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/engine", "crates/infra"]
+members = ["crates/engine", "crates/infra", "crates/synth"]
 resolver = "3"
 
 [workspace.package]
@@ -19,10 +19,12 @@ print_stdout = "deny"
 [workspace.dependencies]
 engine = { path = "crates/engine" }
 infra = { path = "crates/infra" }
+synth = { path = "crates/synth" }
 anyhow = "1.0.104"
 axum = "0.8.9"
 jiff = "0.2.38"
 proptest = "1.12.0"
+rayon = "1.12.0"
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"] }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }

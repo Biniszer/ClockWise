@@ -1,0 +1,13 @@
+[package]
+name = "synth"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+engine.workspace = true
+jiff.workspace = true
+uuid.workspace = true

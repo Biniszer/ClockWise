@@ -154,7 +154,7 @@ impl Default for FullTimeNorm {
 }
 
 /// All facts needed to calculate one person. Punches belong to the person, not to an employment (D-005).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PersonInput {
     /// Time zone of the person's workplace, resolved once at the boundary.
     pub time_zone: TimeZone,
@@ -205,7 +205,7 @@ pub enum PunchKind {
 }
 
 /// One employment of the person with its time-varying attributes (D-005).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Employment {
     /// Identifier.
     pub id: EmploymentId,
