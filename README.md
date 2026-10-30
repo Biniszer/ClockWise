@@ -96,12 +96,17 @@ AMD Ryzen 9 7900X (24 threads), seed `0xC10C4715E`, year 2026, engine only (no d
 
 | Scenario | Time | Target |
 |---|---|---|
-| 400 people × year | 0.32 s | < 1 s (legacy .NET system: 3 s) |
-| 10 000 people × year | 7.9 s | < 30 s |
-| 100 000 people × year | 78 s | < 5 min |
-| 1 person × month, single thread | p50 0.07 ms, p95 0.11 ms | p95 < 100 ms |
+| 400 people × year | 0.043 s | < 1 s (legacy .NET system: 3 s) |
+| 10 000 people × year | 1.06 s | < 30 s |
+| 100 000 people × year | 10.8 s | < 5 min |
+| 1 person × month, single thread | p50 0.054 ms, p95 0.077 ms | p95 < 100 ms |
 
-Throughput stays at ~0.78 ms per person-year from 400 to 100 000 people; peak memory 338 MB.
+Throughput stays at ~0.11 ms per person-year from 400 to 100 000 people; peak memory 340 MB.
+
+The first version took 78 s for 100 000 people. Timing each pipeline step showed 84% of the time in the
+per-day measures loop, which scanned every punch, segment and plan of the year for every day. Indexing those
+facts by date once, and finding shifts and working days by binary search instead of linear scans, made one
+person-year 6.8× faster on one thread (4.89 ms → 0.72 ms) and the 100 000-people run 7.3× faster.
 
 ## Contracts
 

@@ -2,7 +2,7 @@
 //! from the first `In`); used only for daily overtime. Hours count in the working day they elapsed in, so
 //! a segment crossing a boundary is cut. Also the DST warning and rest measures.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use jiff::{SignedDuration, Timestamp, civil};
 
@@ -76,7 +76,7 @@ pub(crate) fn working_days(ctx: &Ctx<'_>, pieces: &[Piece]) -> Vec<WorkingDay> {
             .and_modify(|t| *t = (*t).min(shift.start))
             .or_insert(shift.start);
     }
-    let planned: Vec<_> = starts.keys().copied().collect();
+    let planned: BTreeSet<_> = starts.keys().copied().collect();
     for s in pieces {
         let e = s.employment;
         if !planned.contains(&(e, s.work_date)) {
@@ -105,17 +105,23 @@ pub(crate) fn working_days(ctx: &Ctx<'_>, pieces: &[Piece]) -> Vec<WorkingDay> {
         .collect();
     days.sort_by_key(|d| (d.employment, d.start));
 
+    // Days are ordered by (employment, start) and all last 24 h, so lookups are binary searches.
+    let own_index: HashMap<(EmploymentId, civil::Date), usize> = days
+        .iter()
+        .enumerate()
+        .map(|(i, d)| ((d.employment, d.work_date), i))
+        .collect();
     for s in pieces {
         let employment = s.employment;
-        let own = days
-            .iter()
-            .position(|d| d.employment == employment && d.work_date == s.work_date);
+        let own = own_index.get(&(employment, s.work_date)).copied();
+        let lo = days.partition_point(|d| d.employment < employment);
+        let hi = days.partition_point(|d| d.employment <= employment);
         let mut t = s.start;
         while t < s.end {
             let (index, until) = if own.is_some_and(|i| days[i].flexible) {
                 (own, s.end)
             } else {
-                elapsed_in(&days, employment, t, own)
+                elapsed_in(days.get(lo..hi).unwrap_or_default(), lo, t, own)
             };
             let end = until.min(s.end);
             if let Some(i) = index {
@@ -131,24 +137,21 @@ pub(crate) fn working_days(ctx: &Ctx<'_>, pieces: &[Piece]) -> Vec<WorkingDay> {
 /// The earliest working day of `employment` containing `t`, and where that attribution ends. Before any
 /// working day starts, work belongs to its own work date's day until the next one begins.
 fn elapsed_in(
-    days: &[WorkingDay],
-    employment: EmploymentId,
+    mine: &[WorkingDay],
+    offset: usize,
     t: Timestamp,
     own: Option<usize>,
 ) -> (Option<usize>, Timestamp) {
-    let mine = || {
-        days.iter()
-            .enumerate()
-            .filter(|(_, d)| d.employment == employment)
-    };
-    if let Some((i, d)) = mine().find(|(_, d)| d.start <= t && t < d.end) {
-        return (Some(i), d.end);
+    // Ends are ordered like starts: the first day ending after `t` is the earliest one that can contain it.
+    let i = mine.partition_point(|d| d.end <= t);
+    if let Some(d) = mine.get(i)
+        && d.start <= t
+    {
+        return (Some(offset + i), d.end);
     }
-    let next = mine()
-        .map(|(_, d)| d.start)
-        .filter(|&s| s > t)
-        .min()
-        .unwrap_or(Timestamp::MAX);
+    let next = mine
+        .get(mine.partition_point(|d| d.start <= t))
+        .map_or(Timestamp::MAX, |d| d.start);
     (own, next)
 }
 

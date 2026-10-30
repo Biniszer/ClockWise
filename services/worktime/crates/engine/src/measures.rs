@@ -2,7 +2,7 @@
 //! (D-024, D-029, D-031, D-036). Every parameter comes from the policy version; labour-code rules are
 //! the ones listed in D-036.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::{SignedDuration, Timestamp, civil};
 
@@ -10,7 +10,7 @@ use crate::ctx::Ctx;
 use crate::model::{
     Absence, AbsenceBehaviour, AbsenceSpan, BankAtPeriodEnd, CorrectionOp, DateRange, DayType,
     Employment, EmploymentId, Fte, Minutes, OffPlanCategory, OvertimeDestination, PersonInput,
-    PolicyVersion, Punch, UnpaidBreakWithoutPunch, WorkingTimeSystem,
+    PolicyVersion, UnpaidBreakWithoutPunch, WorkingTimeSystem,
 };
 use crate::output::{
     AbsenceKind, DayResult, InterruptionKind, Issue, IssueKind, Measure, Measures, PeriodResult,
@@ -57,27 +57,51 @@ pub(crate) fn measure(
     segments: &[Segment],
     range: DateRange,
 ) -> Output {
-    let punches = crate::segments::apply_corrections(input, &[]);
+    // Indexes by date, built once: the day loop must not scan the whole year for every day.
+    let mut punch_dates = HashSet::new();
+    let mut remote_dates = HashSet::new();
+    for p in crate::segments::apply_corrections(input, &[]) {
+        let date = ctx.local_date(p.at);
+        punch_dates.insert(date);
+        if p.remote {
+            remote_dates.insert(date);
+        }
+    }
+    let mut parts_by: HashMap<(EmploymentId, civil::Date), Vec<&Segment>> = HashMap::new();
+    for s in segments {
+        if let Some(e) = s.employment {
+            parts_by.entry((e, s.work_date)).or_default().push(s);
+        }
+    }
+    let mut shifts_by: HashMap<(usize, civil::Date), Vec<Span>> = HashMap::new();
+    for s in &ctx.shifts {
+        shifts_by
+            .entry((s.employment, s.date))
+            .or_default()
+            .push((s.start, s.end));
+    }
+
     let mut issues = Vec::new();
     let mut days: BTreeMap<(EmploymentId, civil::Date), Measures> = BTreeMap::new();
     let mut extras: BTreeMap<(EmploymentId, civil::Date), DayExtras> = BTreeMap::new();
 
     for (index, e) in ctx.employments.iter().enumerate() {
+        let plan_types: HashMap<civil::Date, DayType> =
+            e.plans.iter().map(|p| (p.date, p.day_type)).collect();
+        let mut absences_by: HashMap<civil::Date, Vec<&Absence>> = HashMap::new();
+        for a in &e.absences {
+            for date in absence_dates(ctx, a, range) {
+                absences_by.entry(date).or_default().push(a);
+            }
+        }
         let mut makeup_available = Minutes::ZERO;
         for date in dates(range) {
-            let parts: Vec<&Segment> = segments
-                .iter()
-                .filter(|s| s.employment == Some(e.id) && s.work_date == date)
-                .collect();
-            let plan_type = e.plans.iter().find(|p| p.date == date).map(|p| p.day_type);
-            let mut absences: Vec<&Absence> = e
-                .absences
-                .iter()
-                .filter(|a| touches(ctx, a, date))
-                .collect();
+            let parts = parts_by.get(&(e.id, date)).map_or(&[][..], Vec::as_slice);
+            let plan_type = plan_types.get(&date).copied();
+            let mut absences = absences_by.get(&date).cloned().unwrap_or_default();
             // Input order must not matter.
             absences.sort_by_key(|a| a.id);
-            let present = punches.iter().any(|p| ctx.local_date(p.at) == date);
+            let present = punch_dates.contains(&date);
             if plan_type.is_none() && parts.is_empty() && absences.is_empty() && !present {
                 continue;
             }
@@ -88,17 +112,18 @@ pub(crate) fn measure(
             let day = Day {
                 ctx,
                 e,
-                index,
                 date,
                 policy,
                 plan_type,
-                parts: &parts,
+                parts,
                 absences: &absences,
+                shifts: shifts_by.get(&(index, date)).cloned().unwrap_or_default(),
+                remote: remote_dates.contains(&date),
             };
             let (measures, extra) = if policy.system == WorkingTimeSystem::Task {
                 day.task(present, &mut issues)
             } else {
-                day.hours(&punches, &mut makeup_available, &mut issues)
+                day.hours(&mut makeup_available, &mut issues)
             };
             days.insert((e.id, date), measures);
             extras.insert((e.id, date), extra);
@@ -125,24 +150,17 @@ pub(crate) fn measure(
 struct Day<'a> {
     ctx: &'a Ctx<'a>,
     e: &'a Employment,
-    index: usize,
     date: civil::Date,
     policy: &'a PolicyVersion,
     plan_type: Option<DayType>,
     parts: &'a [&'a Segment],
     absences: &'a [&'a Absence],
+    shifts: Vec<Span>,
+    /// Any remote punch that day.
+    remote: bool,
 }
 
 impl Day<'_> {
-    fn shifts(&self) -> Vec<Span> {
-        self.ctx
-            .shifts
-            .iter()
-            .filter(|s| s.employment == self.index && s.date == self.date)
-            .map(|s| (s.start, s.end))
-            .collect()
-    }
-
     fn fte(&self) -> Fte {
         self.e.fte.at(self.date).copied().unwrap_or(Fte::FULL)
     }
@@ -161,7 +179,7 @@ impl Day<'_> {
         if present {
             add(&mut m, Measure::PresenceDays, Minutes(1));
         }
-        let absence = self.absence_measures(&self.shifts(), &[], &mut m, &mut extra, issues);
+        let absence = self.absence_measures(&self.shifts, &[], &mut m, &mut extra, issues);
         if !present && !absence.any && self.plan_type == Some(DayType::Work) {
             issues.push(issue(IssueKind::NoPresenceOrAbsence, self.date, self.e.id));
         }
@@ -170,14 +188,13 @@ impl Day<'_> {
 
     fn hours(
         &self,
-        punches: &[Punch],
         makeup_available: &mut Minutes,
         issues: &mut Vec<Issue>,
     ) -> (Measures, DayExtras) {
         let p = self.policy;
         let mut m = Measures::default();
         let mut extra = DayExtras::default();
-        let shifts = self.shifts();
+        let shifts = &self.shifts;
 
         let presence = spans::normalize(self.parts.iter().map(|s| (s.start, s.end)).collect());
         let of_kind = |kind| -> Vec<Span> {
@@ -216,8 +233,8 @@ impl Day<'_> {
         }
 
         // Off-plan time: pieces under the threshold are ignored; approval turns it into work (D-029 A).
-        let in_plan = spans::intersect(&work, &shifts);
-        let off_plan = spans::subtract(&work, &shifts);
+        let in_plan = spans::intersect(&work, shifts);
+        let off_plan = spans::subtract(&work, shifts);
         let approved = |category| -> Vec<Span> {
             let approvals = self.approvals(category);
             spans::intersect(&off_plan, &approvals)
@@ -256,27 +273,27 @@ impl Day<'_> {
         add(&mut m, Measure::PaidBreaks, paid);
         add(&mut m, Measure::BreakOverrun, overrun);
 
-        let absence = self.absence_measures(&shifts, &work, &mut m, &mut extra, issues);
+        let absence = self.absence_measures(shifts, &work, &mut m, &mut extra, issues);
         let worked = Minutes(
             spans::total(&countable).0 - deducted.0 + spans::total(&absence.work_equivalent).0,
         );
         add(&mut m, Measure::Worked, worked);
         extra.day_norm = Minutes(
-            self.base_norm(&shifts)
+            self.base_norm(shifts)
                 .0
                 .saturating_sub(absence.lowered.0)
                 .max(0),
         );
         add(&mut m, Measure::DayNorm, extra.day_norm);
 
-        let (late, early) = self.lateness(&shifts, &presence);
+        let (late, early) = self.lateness(shifts, &presence);
         add(&mut m, Measure::Lateness, late);
         add(&mut m, Measure::EarlyLeave, early);
         if p.system == WorkingTimeSystem::Interrupted {
             add(
                 &mut m,
                 Measure::InterruptedGap,
-                spans::total(&spans::subtract(&gaps(&shifts), &presence)),
+                spans::total(&spans::subtract(&gaps(shifts), &presence)),
             );
         }
         add(
@@ -293,10 +310,7 @@ impl Day<'_> {
             add(&mut m, Measure::DayOffWork, spans::total(&countable));
             extra.compensation_days += 1;
         }
-        let remote = punches
-            .iter()
-            .any(|p| p.remote && self.ctx.local_date(p.at) == self.date);
-        if remote && !presence.is_empty() {
+        if self.remote && !presence.is_empty() {
             add(&mut m, Measure::RemoteDays, Minutes(1));
         }
 
@@ -809,6 +823,22 @@ fn gaps(shifts: &[Span]) -> Vec<Span> {
         .map(|w| (w[0].1, w[1].0))
         .filter(|(s, e)| s < e)
         .collect()
+}
+
+/// Dates in `range` the absence touches; `touches` decides the edges.
+fn absence_dates(ctx: &Ctx<'_>, a: &Absence, range: DateRange) -> Vec<civil::Date> {
+    let (from, to) = match a.span {
+        AbsenceSpan::Days(r) => (r.start, r.end),
+        AbsenceSpan::Hours { start, end } => (ctx.local_date(start), ctx.local_date(end)),
+    };
+    let window = DateRange {
+        start: from.max(range.start),
+        end: to.min(range.end),
+    };
+    if window.start > window.end {
+        return Vec::new();
+    }
+    dates(window).filter(|&d| touches(ctx, a, d)).collect()
 }
 
 fn touches(ctx: &Ctx<'_>, a: &Absence, date: civil::Date) -> bool {
