@@ -19,6 +19,11 @@
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
+    "bench-reports": {
+      "command": "../../deploy/with-env.sh worktime cargo bench --bench reports --",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
     "bench-live": {
       "command": "../../deploy/with-env.sh worktime cargo bench --bench live --",
       "options": { "cwd": "{projectRoot}" },

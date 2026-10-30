@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE report_jobs SET status = 'running', attempts = attempts + 1, started_at = now()\n           WHERE id = (\n               SELECT id FROM report_jobs WHERE status = 'queued'\n               ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1\n           )\n           RETURNING id, persons, attempts,\n                     lower(range) AS \"start!: jiff_sqlx::Date\",\n                     upper(range) AS \"end_exclusive!: jiff_sqlx::Date\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "persons",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "report_jobs",
+            "name": "persons"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "report_jobs",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "start!: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "end_exclusive!: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "e7a1879a1a36b3c5769c237e3a28f2493d4eb85f9fd15111ac429b84bd2fb1c8"
+}

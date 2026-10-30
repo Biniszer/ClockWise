@@ -13,6 +13,9 @@ engine.workspace = true
 infra.workspace = true
 jiff.workspace = true
 jiff-sqlx.workspace = true
+object_store.workspace = true
+prost.workspace = true
+rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
@@ -22,8 +25,14 @@ tracing.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 uuid.workspace = true
+zstd.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true
 
 [dev-dependencies]
+rayon.workspace = true
 tower.workspace = true
 synth.workspace = true
 testcontainers-modules.workspace = true

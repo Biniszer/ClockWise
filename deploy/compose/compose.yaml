@@ -101,6 +101,26 @@ services:
       interval: 2s
       retries: 30
 
+  rustfs-init:
+    image: rustfs/rustfs:1.0.4
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
+      CLOCKWISE_INSTANCE: ${CLOCKWISE_INSTANCE}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        for bucket in worktime; do
+          code=$$(curl -s -o /dev/null -w "%{http_code}" --aws-sigv4 aws:amz:us-east-1:s3 \
+            --user "$$RUSTFS_ACCESS_KEY:$$RUSTFS_SECRET_KEY" -X PUT "http://rustfs:9000/$${CLOCKWISE_INSTANCE}-$$bucket")
+          [ "$$code" = 200 ] || [ "$$code" = 409 ] || exit 1
+        done
+    restart: "no"
+
 volumes:
   postgres:
   redpanda:
