@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, employment_id, data AS \"data: Json<AbsenceData>\"\n           FROM absences_copy WHERE person_id = ANY($1) AND dates && daterange($2, $3, '[]')\n           ORDER BY id",
+  "query": "SELECT e.id, e.person_id, e.data AS \"data: Json<EmploymentData>\"\n           FROM unnest($1::uuid[]) AS p(id) JOIN employments_copy e ON e.person_id = p.id\n           ORDER BY e.id",
   "describe": {
     "columns": [
       {
@@ -9,29 +9,29 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "absences_copy",
+            "table": "employments_copy",
             "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "employment_id",
+        "name": "person_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "absences_copy",
-            "name": "employment_id"
+            "table": "employments_copy",
+            "name": "person_id"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "data: Json<AbsenceData>",
+        "name": "data: Json<EmploymentData>",
         "type_info": "Jsonb",
         "origin": {
           "Table": {
-            "table": "absences_copy",
+            "table": "employments_copy",
             "name": "data"
           }
         }
@@ -39,9 +39,7 @@
     ],
     "parameters": {
       "Left": [
-        "UuidArray",
-        "Date",
-        "Date"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -50,5 +48,5 @@
       false
     ]
   },
-  "hash": "9056dd9671d9277a2ea9fcd094844d651594b7aa5c320dfe0604b7368fb0b96b"
+  "hash": "11cf63694a08aef24f0714f63af6771d5504b901795763cb84790e4dd49fcd9f"
 }

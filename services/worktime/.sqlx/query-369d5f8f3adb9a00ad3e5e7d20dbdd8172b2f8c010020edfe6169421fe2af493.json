@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, person_id, at AS \"at: jiff_sqlx::Timestamp\", kind, uncertain, remote\n           FROM attendance_events_copy\n           WHERE person_id = ANY($1) AND at >= $2 AND at < $3",
+  "query": "SELECT e.id, e.person_id, e.at AS \"at: jiff_sqlx::Timestamp\", e.kind, e.uncertain, e.remote\n           FROM unnest($1::uuid[]) AS p(id) JOIN attendance_events_copy e ON e.person_id = p.id\n           WHERE e.at >= $2 AND e.at < $3",
   "describe": {
     "columns": [
       {
@@ -86,5 +86,5 @@
       false
     ]
   },
-  "hash": "5f231efa1f835ba15323a3f0d924d354d5f66248d9582e53135c809377b2e25f"
+  "hash": "369d5f8f3adb9a00ad3e5e7d20dbdd8172b2f8c010020edfe6169421fe2af493"
 }

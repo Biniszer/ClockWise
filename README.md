@@ -109,16 +109,28 @@ facts by date once, and finding shifts and working days by binary search instead
 person-year 6.8× faster on one thread (4.89 ms → 0.72 ms) and the 100 000-people run 7.3× faster.
 
 With the database, `pnpm nx run worktime:bench-live` serves `GET /v1/persons/{id}/calculation` for a random person ×
-month out of 100 000 people × year in Postgres (20 s per run):
+month out of 100 000 people × year in Postgres (10 s per run):
 
 | Clients | Requests/s | p50 | p95 | p99 |
 |---|---|---|---|---|
-| 1 | 538 | 1.8 ms | 2.5 ms | 3.0 ms |
-| 16 | 3 785 | 3.9 ms | 6.9 ms | 9.5 ms |
-| 64 | 4 156 | 15.1 ms | 17.6 ms | 19.9 ms |
+| 1 | 805 | 1.2 ms | 1.5 ms | 1.8 ms |
+| 16 | 4 535 | 3.5 ms | 4.1 ms | 4.6 ms |
+| 64 | 4 528 | 14.0 ms | 15.1 ms | 16.7 ms |
 
-Target: p95 < 5 ms with one client; report targets are set at twice the measured time once reports run against
-the database.
+Reports run in the `worker-reports` role: batches of 1 000 people, three batches loading ahead while one is
+calculated, results streamed as zstd-compressed Protobuf to S3. `pnpm nx run worktime:bench-reports` starts `api`
+and `worker-reports` as separate processes and probes the API with one client during the report:
+
+| Report | Time | Target | API p95 during |
+|---|---|---|---|
+| 400 people × year | 0.25–0.28 s | < 0.6 s | 1.7 ms |
+| 10 000 people × year | 2.8–3.0 s | < 6 s | 3.8–5.3 ms |
+| 100 000 people × year | 22.8–25.2 s | < 51 s | 6.4–7.5 ms |
+
+Targets are twice the slower measured run; the live target is p95 < 5 ms with one client. Loading dominated the
+first version (62 s for 100 000 people): Postgres scanned the whole 79-million-row attendance table for every batch
+because it overestimated `person_id = ANY($1)`. Joining `unnest($1)` instead, a covering index, binary plans and
+no JIT brought one batch from 1.15 s to 0.3 s.
 
 ## Contracts
 

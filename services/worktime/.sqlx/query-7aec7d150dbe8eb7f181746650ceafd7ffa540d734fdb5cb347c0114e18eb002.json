@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM persons_copy WHERE id = ANY($1)",
+  "query": "SELECT c.id FROM unnest($1::uuid[]) AS p(id) JOIN persons_copy c ON c.id = p.id",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "91624f4fb57b8ed113a149560e0ac741fbfc76113d9b0ef0f6ab27fba982dfd1"
+  "hash": "7aec7d150dbe8eb7f181746650ceafd7ffa540d734fdb5cb347c0114e18eb002"
 }

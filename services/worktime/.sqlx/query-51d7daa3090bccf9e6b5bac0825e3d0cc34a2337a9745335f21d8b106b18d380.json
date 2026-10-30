@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT employment_id, days AS \"days: Json<Vec<DayPlan>>\"\n           FROM plans_copy WHERE person_id = ANY($1) AND month BETWEEN $2 AND $3",
+  "query": "SELECT e.employment_id, e.days\n           FROM unnest($1::uuid[]) AS p(id) JOIN plans_copy e ON e.person_id = p.id\n           WHERE e.month BETWEEN $2 AND $3",
   "describe": {
     "columns": [
       {
@@ -16,8 +16,8 @@
       },
       {
         "ordinal": 1,
-        "name": "days: Json<Vec<DayPlan>>",
-        "type_info": "Jsonb",
+        "name": "days",
+        "type_info": "Bytea",
         "origin": {
           "Table": {
             "table": "plans_copy",
@@ -38,5 +38,5 @@
       false
     ]
   },
-  "hash": "7f0748c388d76e9ecfae5d5f5989cc8013cb953dd49448ebbcd8ab296a597134"
+  "hash": "51d7daa3090bccf9e6b5bac0825e3d0cc34a2337a9745335f21d8b106b18d380"
 }

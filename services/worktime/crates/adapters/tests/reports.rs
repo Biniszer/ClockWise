@@ -235,3 +235,41 @@ async fn the_result_file_streams_the_engine_results() {
     assert_eq!(read, expected);
     assert!(read.iter().all(|r| !r.days.is_empty()));
 }
+
+#[tokio::test]
+async fn batches_loaded_ahead_keep_the_order_of_the_job() {
+    let (_pg, pool) = db().await;
+    let (_rustfs, store) = s3().await;
+    let mut people = seed(&pool, 30).await;
+    people.reverse();
+    let job = Uuid::now_v7();
+    reports::enqueue(&pool, job, &people, year()).await.unwrap();
+    let claimed = reports::claim(&pool).await.unwrap().unwrap();
+
+    reports::run(&pool, &store, &threads(), &claimed, 7)
+        .await
+        .unwrap();
+
+    let compressed = store
+        .get(&reports::object_path(job))
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let mut raw = Vec::new();
+    zstd::Decoder::new(&compressed[..])
+        .unwrap()
+        .read_to_end(&mut raw)
+        .unwrap();
+    let mut buf = &raw[..];
+    let mut persons = Vec::new();
+    while !buf.is_empty() {
+        let r = EmploymentResult::decode_length_delimited(&mut buf).unwrap();
+        if persons.last() != Some(&r.person_id) {
+            persons.push(r.person_id);
+        }
+    }
+    let expected: Vec<String> = people.iter().map(|p| p.0.to_string()).collect();
+    assert_eq!(persons, expected);
+}
