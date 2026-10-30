@@ -250,8 +250,8 @@ fn midnight(ctx: &Ctx<'_>, date: civil::Date) -> Option<Timestamp> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{AttendanceEventId, PersonInput, SegmentKey};
     use crate::model::{DayPlan, DayType, Employment, Fte, FullTimeNorm, Shift, Temporal};
-    use crate::model::{PersonInput, PunchId, SegmentKey};
     use jiff::tz::TimeZone;
     use uuid::Uuid;
 
@@ -273,7 +273,7 @@ mod tests {
     fn input(plans: Vec<DayPlan>) -> PersonInput {
         PersonInput {
             time_zone: tz(),
-            punches: Vec::new(),
+            attendance_events: Vec::new(),
             corrections: Vec::new(),
             employments: vec![Employment {
                 id: EmploymentId(Uuid::from_u128(1)),
@@ -303,7 +303,9 @@ mod tests {
 
     fn segment(date: civil::Date, start: Timestamp, end: Timestamp) -> Segment {
         Segment {
-            key: SegmentKey(PunchId(Uuid::from_u128(start.as_second() as u128))),
+            key: SegmentKey(AttendanceEventId(
+                Uuid::from_u128(start.as_second() as u128),
+            )),
             employment: Some(EmploymentId(Uuid::from_u128(1))),
             work_date: date,
             start,
@@ -315,7 +317,7 @@ mod tests {
 
     #[test]
     fn t05_hours_count_in_the_working_day_they_elapsed_in() {
-        // Plan Mon 6–14, Tue 4–12; punches as planned → Tue 4–6 in Monday's working day.
+        // Plan Mon 6–14, Tue 4–12; attendance events as planned → Tue 4–6 in Monday's working day.
         let (mon, tue) = (day(2), day(3));
         let input = input(vec![
             plan(mon, at(mon, "06:00"), at(mon, "14:00")),
@@ -415,7 +417,7 @@ mod tests {
             private_exit_counted: false,
             paid_break: Minutes(15),
             unpaid_break: Minutes(0),
-            unpaid_break_without_punch: UnpaidBreakWithoutPunch::NotDeducted,
+            unpaid_break_without_attendance_event: UnpaidBreakWithoutAttendanceEvent::NotDeducted,
             overtime_rate_lower: Percent(50),
             overtime_rate_higher: Percent(100),
             overtime_default: OvertimeDestination::Payout,

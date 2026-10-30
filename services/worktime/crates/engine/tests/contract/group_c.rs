@@ -1,7 +1,7 @@
-//! Group C: punches without a pair and corrections (D-023, D-031).
+//! Group C: attendance events without a pair and corrections (D-023, D-031).
 //! Common input: plan 6–14, duplicate merge threshold 2 min.
 
-use engine::{CorrectionOp, InterruptionKind, IssueKind, PunchKind, SuggestionKey};
+use engine::{AttendanceEventKind, CorrectionOp, InterruptionKind, IssueKind, SuggestionKey};
 
 use crate::scenario::{Scenario, scenario};
 
@@ -11,7 +11,7 @@ fn common() -> Scenario {
 
 #[test]
 fn t10_missing_out() {
-    let s = common().punches(["IN 06:00"]);
+    let s = common().attendance_events(["IN 06:00"]);
     let r = s.run();
 
     assert_eq!(r.issues.len(), 1);
@@ -24,7 +24,7 @@ fn t10_missing_out() {
     };
     assert_eq!(
         (suggestion.kind, suggestion.at),
-        (PunchKind::Out, s.at("14:00"))
+        (AttendanceEventKind::Out, s.at("14:00"))
     );
     // Counted live, flagged.
     assert_eq!(
@@ -37,7 +37,7 @@ fn t10_missing_out() {
 
 #[test]
 fn t11_fact_beats_suggestion() {
-    let s = common().punches(["IN 06:00", "OUT 13:30"]);
+    let s = common().attendance_events(["IN 06:00", "OUT 13:30"]);
     let r = s.run();
 
     assert_eq!(
@@ -50,8 +50,8 @@ fn t11_fact_beats_suggestion() {
 }
 
 #[test]
-fn t12_double_punch_merged() {
-    let s = common().punches(["IN 06:00", "IN 06:01", "OUT 14:00"]);
+fn t12_double_attendance_event_merged() {
+    let s = common().attendance_events(["IN 06:00", "IN 06:01", "OUT 14:00"]);
     let r = s.run();
 
     assert_eq!(r.segments.len(), 1);
@@ -65,7 +65,7 @@ fn t12_double_punch_merged() {
 
 #[test]
 fn t37_two_ins_above_threshold() {
-    let s = common().punches(["IN 06:00", "IN 06:40", "OUT 14:00"]);
+    let s = common().attendance_events(["IN 06:00", "IN 06:40", "OUT 14:00"]);
     let r = s.run();
 
     assert_eq!(r.segments.len(), 1);
@@ -79,14 +79,14 @@ fn t37_two_ins_above_threshold() {
     assert_eq!(
         r.issues[0].kind,
         IssueKind::ExtraIn {
-            punch: s.id("IN 06:40")
+            attendance_event: s.id("IN 06:40")
         }
     );
     assert!(r.blocks_closing());
 
     let fixed = s
         .clone()
-        .correction(CorrectionOp::CancelPunch(s.id("IN 06:40")))
+        .correction(CorrectionOp::CancelAttendanceEvent(s.id("IN 06:40")))
         .run();
     assert!(fixed.segments[0].certain);
     assert!(fixed.issues.is_empty());
@@ -94,9 +94,10 @@ fn t37_two_ins_above_threshold() {
 
 #[test]
 fn t38_break_without_end() {
-    let s = common()
-        .break_limit(15)
-        .punches(["IN 06:00", "BREAK_START 10:00", "OUT 14:00"]);
+    let s =
+        common()
+            .break_limit(15)
+            .attendance_events(["IN 06:00", "BREAK_START 10:00", "OUT 14:00"]);
     let r = s.run();
 
     assert_eq!(r.issues.len(), 1);
@@ -105,13 +106,13 @@ fn t38_break_without_end() {
     };
     assert_eq!(
         (suggestion.kind, suggestion.at),
-        (PunchKind::BreakEnd, s.at("10:15"))
+        (AttendanceEventKind::BreakEnd, s.at("10:15"))
     );
     assert!(!r.segments[0].certain);
     assert!(r.blocks_closing());
 
     // A late break end from the kiosk makes the suggestion disappear.
-    let late = s.punches(["BREAK_END 10:25"]).run();
+    let late = s.attendance_events(["BREAK_END 10:25"]).run();
     assert!(late.issues.is_empty());
     assert!(late.segments[0].certain);
     let b = late.segments[0].interruptions[0];
@@ -127,14 +128,14 @@ fn base_at(time: &str) -> jiff::Timestamp {
 
 #[test]
 fn t39_private_exit_without_return() {
-    let s = common().punches(["IN 06:00", "PRIVATE_OUT 10:00", "OUT 14:00"]);
+    let s = common().attendance_events(["IN 06:00", "PRIVATE_OUT 10:00", "OUT 14:00"]);
     let r = s.run();
 
     assert_eq!(r.issues.len(), 1);
     assert_eq!(
         r.issues[0].kind,
         IssueKind::ExitWithoutReturn {
-            punch: s.id("PRIVATE_OUT 10:00")
+            attendance_event: s.id("PRIVATE_OUT 10:00")
         }
     );
     assert!(!r.segments[0].certain);
@@ -144,7 +145,7 @@ fn t39_private_exit_without_return() {
 #[test]
 fn t44_second_break_without_end() {
     // IN 06:00 added to the original input (user decision 2026-10-29).
-    let s = common().break_limit(15).punches([
+    let s = common().break_limit(15).attendance_events([
         "IN 06:00",
         "BREAK_START 10:00",
         "BREAK_END 10:10",
@@ -160,7 +161,7 @@ fn t44_second_break_without_end() {
     // Remaining 5 min would end at 12:05; clipped to the Out.
     assert_eq!(
         (suggestion.kind, suggestion.at),
-        (PunchKind::BreakEnd, s.at("12:03"))
+        (AttendanceEventKind::BreakEnd, s.at("12:03"))
     );
 }
 
@@ -169,14 +170,14 @@ fn t45_no_plan_on_work_date() {
     // Plan Tue 12–16; Wed (no plan) In 9:00 without Out.
     let s = scenario()
         .plan_on(1, "12:00", "16:00")
-        .punches(["+2 IN 09:00"]);
+        .attendance_events(["+2 IN 09:00"]);
     let r = s.run();
 
     assert_eq!(r.issues.len(), 1);
     assert_eq!(
         r.issues[0].kind,
         IssueKind::MissingOut {
-            punch: s.id("+2 IN 09:00"),
+            attendance_event: s.id("+2 IN 09:00"),
             suggestion: None
         }
     );
@@ -186,10 +187,10 @@ fn t45_no_plan_on_work_date() {
 
 #[test]
 fn t13_accept_suggestion() {
-    let s = common().punches(["IN 06:00"]);
+    let s = common().attendance_events(["IN 06:00"]);
     let key = SuggestionKey {
         anchor: s.id("IN 06:00"),
-        missing: PunchKind::Out,
+        missing: AttendanceEventKind::Out,
     };
     let r = s.correction(CorrectionOp::AcceptSuggestion(key)).run();
 
@@ -205,7 +206,7 @@ fn t13_accept_suggestion() {
 
 #[test]
 fn two_outs_above_threshold() {
-    let s = common().punches(["IN 06:00", "OUT 10:00", "OUT 14:00"]);
+    let s = common().attendance_events(["IN 06:00", "OUT 10:00", "OUT 14:00"]);
     let r = s.run();
 
     assert_eq!(r.segments.len(), 1);
@@ -215,21 +216,21 @@ fn two_outs_above_threshold() {
     assert_eq!(
         r.issues[0].kind,
         IssueKind::ExtraOut {
-            punch: s.id("OUT 10:00")
+            attendance_event: s.id("OUT 10:00")
         }
     );
 }
 
 #[test]
 fn break_end_without_start() {
-    let s = common().punches(["IN 06:00", "BREAK_END 10:00", "OUT 14:00"]);
+    let s = common().attendance_events(["IN 06:00", "BREAK_END 10:00", "OUT 14:00"]);
     let r = s.run();
 
     assert_eq!(r.issues.len(), 1);
     assert_eq!(
         r.issues[0].kind,
-        IssueKind::UnmatchedPunch {
-            punch: s.id("BREAK_END 10:00")
+        IssueKind::UnmatchedAttendanceEvent {
+            attendance_event: s.id("BREAK_END 10:00")
         }
     );
     assert!(r.blocks_closing());
@@ -237,7 +238,7 @@ fn break_end_without_start() {
 
 #[test]
 fn pair_over_several_days() {
-    let s = common().punches(["IN 06:00", "+2 OUT 14:00"]);
+    let s = common().attendance_events(["IN 06:00", "+2 OUT 14:00"]);
     let r = s.run();
 
     assert_eq!(r.segments.len(), 1);
@@ -251,7 +252,7 @@ fn missing_out_on_night_shift_across_dst() {
     let s = scenario()
         .on(jiff::civil::date(2026, 3, 28))
         .plan("22:00", "06:00")
-        .punches(["IN 22:00"]);
+        .attendance_events(["IN 22:00"]);
     let r = s.run();
 
     let IssueKind::MissingOut {

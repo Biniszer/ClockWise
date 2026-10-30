@@ -14,8 +14,8 @@ macro_rules! id {
 }
 
 id!(
-    /// Identifier of a raw punch.
-    PunchId
+    /// Identifier of a raw attendance event.
+    AttendanceEventId
 );
 id!(
     /// Identifier of a correction.
@@ -153,13 +153,13 @@ impl Default for FullTimeNorm {
     }
 }
 
-/// All facts needed to calculate one person. Punches belong to the person, not to an employment (D-005).
+/// All facts needed to calculate one person. Attendance events belong to the person, not to an employment (D-005).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PersonInput {
     /// Time zone of the person's workplace, resolved once at the boundary.
     pub time_zone: TimeZone,
-    /// Raw punches, in any order.
-    pub punches: Vec<Punch>,
+    /// Raw attendance events, in any order.
+    pub attendance_events: Vec<AttendanceEvent>,
     /// Append-only corrections, applied in order.
     pub corrections: Vec<Correction>,
     /// Employments of the person.
@@ -168,24 +168,24 @@ pub struct PersonInput {
     pub holidays: Vec<civil::Date>,
 }
 
-/// A raw punch (D-023, D-025).
+/// A raw attendance event (D-023, D-025).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Punch {
+pub struct AttendanceEvent {
     /// Identifier.
-    pub id: PunchId,
-    /// Instant of the punch (server time anchor, D-025).
+    pub id: AttendanceEventId,
+    /// Instant of the attendance event (server time anchor, D-025).
     pub at: Timestamp,
-    /// What the punch records.
-    pub kind: PunchKind,
+    /// What the attendance event records.
+    pub kind: AttendanceEventKind,
     /// Device flagged the time as uncertain (D-025).
     pub uncertain: bool,
-    /// Punched remotely from the mobile or web app (D-031).
+    /// Recorded remotely from the mobile or web app (D-031).
     pub remote: bool,
 }
 
-/// Punch kinds catalog; a new kind is a contract change (D-023, D-025).
+/// Attendance event kinds catalog; a new kind is a contract change (D-023, D-025).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum PunchKind {
+pub enum AttendanceEventKind {
     /// Start of work.
     In,
     /// End of work.
@@ -310,7 +310,7 @@ pub enum AbsenceBehaviour {
 }
 
 impl AbsenceBehaviour {
-    /// Whether the absence counts as work (may overlap punches without an issue, D-031).
+    /// Whether the absence counts as work (may overlap attendance events without an issue, D-031).
     pub fn is_work(self) -> bool {
         matches!(self, Self::WorkEquivalent)
     }
@@ -328,16 +328,16 @@ pub struct Correction {
 /// Correction operations (D-023, D-024, D-029, D-031).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CorrectionOp {
-    /// Add a punch.
-    AddPunch(Punch),
-    /// Cancel a punch.
-    CancelPunch(PunchId),
-    /// Cancel one punch and add another in one correction.
-    ReplacePunch {
-        /// Punch to cancel.
-        cancel: PunchId,
-        /// Punch to add.
-        add: Punch,
+    /// Add an attendance event.
+    AddAttendanceEvent(AttendanceEvent),
+    /// Cancel an attendance event.
+    CancelAttendanceEvent(AttendanceEventId),
+    /// Cancel one attendance event and add another in one correction.
+    ReplaceAttendanceEvent {
+        /// Attendance event to cancel.
+        cancel: AttendanceEventId,
+        /// Attendance event to add.
+        add: AttendanceEvent,
     },
     /// Assign a segment to an employment (D-005).
     AssignSegment {
@@ -346,7 +346,7 @@ pub enum CorrectionOp {
         /// Target employment.
         employment: EmploymentId,
     },
-    /// Accept a punch suggestion as a fact (D-023).
+    /// Accept an attendance event suggestion as a fact (D-023).
     AcceptSuggestion(SuggestionKey),
     /// Approve time outside the plan (D-029 A).
     ApproveOffPlan {
@@ -395,17 +395,17 @@ pub enum OvertimeDestination {
     Payout,
 }
 
-/// Stable key of a segment between recalculations: the first real punch that opens it.
+/// Stable key of a segment between recalculations: the first real attendance event that opens it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct SegmentKey(pub PunchId);
+pub struct SegmentKey(pub AttendanceEventId);
 
-/// Stable key of a suggestion: the punch it completes and the kind of the missing punch (D-023).
+/// Stable key of a suggestion: the attendance event it completes and the kind of the missing attendance event (D-023).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SuggestionKey {
-    /// The existing punch the suggestion pairs with.
-    pub anchor: PunchId,
-    /// Kind of the suggested (missing) punch.
-    pub missing: PunchKind,
+    /// The existing attendance event the suggestion pairs with.
+    pub anchor: AttendanceEventId,
+    /// Kind of the suggested (missing) attendance event.
+    pub missing: AttendanceEventKind,
 }
 
 /// One version of a settlement policy (D-029). The engine has no defaults: every value comes from here.
@@ -421,7 +421,7 @@ pub struct PolicyVersion {
     pub off_plan_threshold: Minutes,
     /// Tolerance for the lateness measure.
     pub lateness_tolerance: Minutes,
-    /// Two punches of the same kind closer than this are merged (D-023).
+    /// Two attendance events of the same kind closer than this are merged (D-023).
     pub duplicate_merge_threshold: Minutes,
     /// Private exits counted as work instead of deducted (D-031).
     pub private_exit_counted: bool,
@@ -429,8 +429,8 @@ pub struct PolicyVersion {
     pub paid_break: Minutes,
     /// Unpaid break per day (0–60 min, art. 141).
     pub unpaid_break: Minutes,
-    /// Unpaid break without a punch: deducted per plan or not.
-    pub unpaid_break_without_punch: UnpaidBreakWithoutPunch,
+    /// Unpaid break without an attendance event: deducted per plan or not.
+    pub unpaid_break_without_attendance_event: UnpaidBreakWithoutAttendanceEvent,
     /// Lower overtime supplement.
     pub overtime_rate_lower: Percent,
     /// Higher overtime supplement.
@@ -485,9 +485,9 @@ pub struct PeriodDefinition {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Percent(pub u16);
 
-/// Unpaid break when nobody punched it (D-029 C).
+/// Unpaid break when nobody recorded it (D-029 C).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnpaidBreakWithoutPunch {
+pub enum UnpaidBreakWithoutAttendanceEvent {
     /// Deducted per plan.
     DeductPerPlan,
     /// Not deducted.

@@ -1,4 +1,4 @@
-//! Group A: splitting punches between employments (D-005).
+//! Group A: splitting attendance events between employments (D-005).
 //! Common input: employment A plan 6–14, employment B plan 15–19.
 
 use engine::{CorrectionOp, IssueKind};
@@ -14,7 +14,7 @@ fn common() -> Scenario {
 
 #[test]
 fn t01_two_segments_each_in_its_plan() {
-    let s = common().punches(["IN 05:50", "OUT 14:20", "IN 14:55", "OUT 19:10"]);
+    let s = common().attendance_events(["IN 05:50", "OUT 14:20", "IN 14:55", "OUT 19:10"]);
     let r = s.run();
 
     let parts: Vec<_> = r
@@ -34,7 +34,7 @@ fn t01_two_segments_each_in_its_plan() {
 
 #[test]
 fn t02_bridge_between_plans() {
-    let s = common().punches(["IN 05:50", "OUT 19:10"]);
+    let s = common().attendance_events(["IN 05:50", "OUT 19:10"]);
     let r = s.run();
 
     let parts: Vec<_> = r
@@ -83,7 +83,7 @@ fn t03_segment_detached_from_plans() {
             .plan_for('A', day, "06:00", "14:00")
             .plan_for('B', day, "15:00", "19:00");
     }
-    let s = s.punches(["+5 IN 10:00", "+5 OUT 13:00"]);
+    let s = s.attendance_events(["+5 IN 10:00", "+5 OUT 13:00"]);
     let r = s.run();
 
     assert_eq!(r.segments.len(), 1);

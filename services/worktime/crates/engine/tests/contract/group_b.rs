@@ -12,7 +12,7 @@ fn t05_segments_keep_their_work_dates() {
     let s = scenario()
         .plan_on(0, "06:00", "14:00")
         .plan_on(1, "04:00", "12:00")
-        .punches(["IN 06:00", "OUT 14:00", "+1 IN 04:00", "+1 OUT 12:00"]);
+        .attendance_events(["IN 06:00", "OUT 14:00", "+1 IN 04:00", "+1 OUT 12:00"]);
     let r = s.run();
 
     let dates: Vec<_> = r.segments.iter().map(|p| p.work_date).collect();
@@ -24,7 +24,7 @@ fn t05_segments_keep_their_work_dates() {
 fn t07_night_shift_belongs_to_its_start_day() {
     let s = scenario()
         .plan("22:00", "06:00")
-        .punches(["IN 22:00", "+1 OUT 06:00"]);
+        .attendance_events(["IN 22:00", "+1 OUT 06:00"]);
     let r = s.run();
 
     assert_eq!(r.segments.len(), 1);
@@ -38,7 +38,7 @@ fn t42_working_day_across_dst_change() {
     let s = scenario()
         .on(civil::date(2026, 3, 28))
         .plan("22:00", "06:00")
-        .punches(["IN 22:00", "+1 OUT 06:00"]);
+        .attendance_events(["IN 22:00", "+1 OUT 06:00"]);
     let r = s.run();
 
     let worked = r.segments[0].end.duration_since(r.segments[0].start);
@@ -62,7 +62,7 @@ fn t42_working_day_across_dst_change() {
 #[test]
 fn t43_daily_rest_violation() {
     // OUT Mon 22:00, IN Tue 7:00 (pairs completed with IN Mon 14:00, OUT Tue 15:00): 9 h of rest.
-    let s = scenario().punches(["IN 14:00", "OUT 22:00", "+1 IN 07:00", "+1 OUT 15:00"]);
+    let s = scenario().attendance_events(["IN 14:00", "OUT 22:00", "+1 IN 07:00", "+1 OUT 15:00"]);
     let r = s.run();
 
     let monday = r
@@ -82,7 +82,7 @@ fn t05_daily_overtime_in_monday_working_day() {
     let r = scenario()
         .plan_on(0, "06:00", "14:00")
         .plan_on(1, "04:00", "12:00")
-        .punches(["IN 06:00", "OUT 14:00", "+1 IN 04:00", "+1 OUT 12:00"]);
+        .attendance_events(["IN 06:00", "OUT 14:00", "+1 IN 04:00", "+1 OUT 12:00"]);
     let mon = Scenario::day(&r.run(), r.date(0));
     // Tue 4–6 elapses in Monday's working day: 2 h of daily overtime there (night hours → higher rate).
     assert_eq!(
@@ -97,7 +97,7 @@ fn t06_flexible_time() {
         .policy(|p| p.flexible_time = true)
         .plan_on(0, "06:00", "14:00")
         .plan_on(1, "04:00", "12:00")
-        .punches(["IN 06:00", "OUT 14:00", "+1 IN 04:00", "+1 OUT 12:00"])
+        .attendance_events(["IN 06:00", "OUT 14:00", "+1 IN 04:00", "+1 OUT 12:00"])
         .run();
     let overtime: i64 = r
         .days
@@ -115,7 +115,7 @@ fn t08_period_cut() {
     // Quarterly (from January) until 14.02, monthly from 15.02.
     let s = scenario()
         .on(civil::date(2026, 1, 1))
-        .punches(["+44 IN 08:00", "+44 OUT 16:00"]);
+        .attendance_events(["+44 IN 08:00", "+44 OUT 16:00"]);
     let mut input = s.input();
     let quarterly = input.employments[0].policy.0[0].value.clone();
     let monthly = engine::PolicyVersion {
@@ -178,7 +178,7 @@ fn t09_time_off_at_employer_initiative() {
             0,
             "16:00",
         )
-        .punches(["IN 08:00", "OUT 13:00"])
+        .attendance_events(["IN 08:00", "OUT 13:00"])
         .run();
     assert_eq!(
         r.periods[0].measures.get(Measure::TimeBankBalance),

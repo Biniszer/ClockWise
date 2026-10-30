@@ -137,7 +137,7 @@ fn month_slice(person: &PersonInput, range: DateRange) -> PersonInput {
     let from = range.start.saturating_sub(jiff::Span::new().days(1));
     let to = range.end.saturating_add(jiff::Span::new().days(1));
     let mut input = person.clone();
-    input.punches.retain(|p| {
+    input.attendance_events.retain(|p| {
         let date = input.time_zone.to_datetime(p.at).date();
         from <= date && date <= to
     });

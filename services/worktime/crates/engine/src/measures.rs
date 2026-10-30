@@ -10,7 +10,7 @@ use crate::ctx::Ctx;
 use crate::model::{
     Absence, AbsenceBehaviour, AbsenceSpan, BankAtPeriodEnd, CorrectionOp, DateRange, DayType,
     Employment, EmploymentId, Fte, Minutes, OffPlanCategory, OvertimeDestination, PersonInput,
-    PolicyVersion, UnpaidBreakWithoutPunch, WorkingTimeSystem,
+    PolicyVersion, UnpaidBreakWithoutAttendanceEvent, WorkingTimeSystem,
 };
 use crate::output::{
     AbsenceKind, DayResult, InterruptionKind, Issue, IssueKind, Measure, Measures, PeriodResult,
@@ -35,7 +35,7 @@ struct AbsenceEffect {
     any: bool,
     /// Norm lowered by (`Minutes::MAX` = to zero).
     lowered: Minutes,
-    /// Work-equivalent time beyond punched work.
+    /// Work-equivalent time beyond recorded work.
     work_equivalent: Vec<Span>,
 }
 
@@ -58,11 +58,11 @@ pub(crate) fn measure(
     range: DateRange,
 ) -> Output {
     // Indexes by date, built once: the day loop must not scan the whole year for every day.
-    let mut punch_dates = HashSet::new();
+    let mut attendance_event_dates = HashSet::new();
     let mut remote_dates = HashSet::new();
     for p in crate::segments::apply_corrections(input, &[]) {
         let date = ctx.local_date(p.at);
-        punch_dates.insert(date);
+        attendance_event_dates.insert(date);
         if p.remote {
             remote_dates.insert(date);
         }
@@ -101,7 +101,7 @@ pub(crate) fn measure(
             let mut absences = absences_by.get(&date).cloned().unwrap_or_default();
             // Input order must not matter.
             absences.sort_by_key(|a| a.id);
-            let present = punch_dates.contains(&date);
+            let present = attendance_event_dates.contains(&date);
             if plan_type.is_none() && parts.is_empty() && absences.is_empty() && !present {
                 continue;
             }
@@ -156,7 +156,7 @@ struct Day<'a> {
     parts: &'a [&'a Segment],
     absences: &'a [&'a Absence],
     shifts: Vec<Span>,
-    /// Any remote punch that day.
+    /// Any remote attendance event that day.
     remote: bool,
 }
 
@@ -265,7 +265,8 @@ impl Day<'_> {
         let overrun = Minutes(breaks.0 - paid.0 - unpaid.0);
         let mut deducted = Minutes(unpaid.0 + overrun.0);
         if breaks == Minutes::ZERO
-            && p.unpaid_break_without_punch == UnpaidBreakWithoutPunch::DeductPerPlan
+            && p.unpaid_break_without_attendance_event
+                == UnpaidBreakWithoutAttendanceEvent::DeductPerPlan
             && !in_plan.is_empty()
         {
             deducted = Minutes(p.unpaid_break.0.min(spans::total(&in_plan).0));
@@ -377,7 +378,7 @@ impl Day<'_> {
             }
             let whole_day = matches!(a.span, AbsenceSpan::Days(_));
             match a.behaviour {
-                // Counts as work; time shared with punched work counts once (D-031).
+                // Counts as work; time shared with recorded work counts once (D-031).
                 AbsenceBehaviour::WorkEquivalent => match covered {
                     Some(c) => work_equivalent.extend(spans::subtract(&c, work)),
                     // A whole day without a plan: the norm of the day, not tied to clock time.

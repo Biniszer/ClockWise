@@ -1,11 +1,11 @@
 //! Scenario builder for contract tests: local times in Europe/Warsaw; employment A, optionally B.
 
 use engine::{
-    Absence, AbsenceBehaviour, AbsenceId, AbsenceSpan, BankAtPeriodEnd, Calculation, Correction,
-    CorrectionId, CorrectionOp, DateRange, DayPlan, DayType, Employment, EmploymentId, Fte,
-    FullTimeNorm, Minutes, OffPlanCategory, OvertimeDestination, Percent, PeriodDefinition,
-    PersonInput, PolicyVersion, Punch, PunchId, PunchKind, Shift, Temporal,
-    UnpaidBreakWithoutPunch, UnreturnedDayOff, WorkingTimeSystem,
+    Absence, AbsenceBehaviour, AbsenceId, AbsenceSpan, AttendanceEvent, AttendanceEventId,
+    AttendanceEventKind, BankAtPeriodEnd, Calculation, Correction, CorrectionId, CorrectionOp,
+    DateRange, DayPlan, DayType, Employment, EmploymentId, Fte, FullTimeNorm, Minutes,
+    OffPlanCategory, OvertimeDestination, Percent, PeriodDefinition, PersonInput, PolicyVersion,
+    Shift, Temporal, UnpaidBreakWithoutAttendanceEvent, UnreturnedDayOff, WorkingTimeSystem,
 };
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, civil};
@@ -20,7 +20,7 @@ pub fn scenario() -> Scenario {
         base: BASE,
         employments: vec!['A'],
         plans: Vec::new(),
-        punches: Vec::new(),
+        attendance_events: Vec::new(),
         corrections: Vec::new(),
         policy: policy(),
         fte: Fte::FULL,
@@ -45,7 +45,7 @@ fn policy() -> PolicyVersion {
         private_exit_counted: false,
         paid_break: Minutes(15),
         unpaid_break: Minutes(0),
-        unpaid_break_without_punch: UnpaidBreakWithoutPunch::NotDeducted,
+        unpaid_break_without_attendance_event: UnpaidBreakWithoutAttendanceEvent::NotDeducted,
         overtime_rate_lower: Percent(50),
         overtime_rate_higher: Percent(100),
         overtime_default: OvertimeDestination::Payout,
@@ -63,8 +63,8 @@ pub struct Scenario {
     base: civil::Date,
     employments: Vec<char>,
     plans: Vec<(char, DayPlan)>,
-    /// Punches with their labels, e.g. `"IN 06:00"` or `"+1 IN 09:00"`.
-    punches: Vec<(String, Punch)>,
+    /// Attendance events with their labels, e.g. `"IN 06:00"` or `"+1 IN 09:00"`.
+    attendance_events: Vec<(String, AttendanceEvent)>,
     corrections: Vec<Correction>,
     policy: PolicyVersion,
     fte: Fte,
@@ -119,11 +119,12 @@ impl Scenario {
         self
     }
 
-    /// Punches like `"IN 06:00"`, `"BREAK_START 10:00"`; prefix `"+1 "` for the next day.
-    pub fn punches<const N: usize>(mut self, labels: [&str; N]) -> Self {
+    /// Attendance events like `"IN 06:00"`, `"BREAK_START 10:00"`; prefix `"+1 "` for the next day.
+    pub fn attendance_events<const N: usize>(mut self, labels: [&str; N]) -> Self {
         for label in labels {
-            let punch = self.parse_punch(label, self.punches.len());
-            self.punches.push((label.to_owned(), punch));
+            let attendance_event = self.parse_attendance_event(label, self.attendance_events.len());
+            self.attendance_events
+                .push((label.to_owned(), attendance_event));
         }
         self
     }
@@ -140,16 +141,16 @@ impl Scenario {
         self
     }
 
-    pub fn punch(&self, label: &str) -> Punch {
-        self.punches
+    pub fn attendance_event(&self, label: &str) -> AttendanceEvent {
+        self.attendance_events
             .iter()
             .find(|(l, _)| l == label)
             .map(|(_, p)| *p)
             .unwrap()
     }
 
-    pub fn id(&self, label: &str) -> PunchId {
-        self.punch(label).id
+    pub fn id(&self, label: &str) -> AttendanceEventId {
+        self.attendance_event(label).id
     }
 
     /// Instant on the base day.
@@ -173,7 +174,7 @@ impl Scenario {
     pub fn input(&self) -> PersonInput {
         PersonInput {
             time_zone: self.tz.clone(),
-            punches: self.punches.iter().map(|(_, p)| *p).collect(),
+            attendance_events: self.attendance_events.iter().map(|(_, p)| *p).collect(),
             corrections: self.corrections.clone(),
             employments: self
                 .employments
@@ -222,7 +223,7 @@ impl Scenario {
         self.base.checked_add(jiff::Span::new().days(days)).unwrap()
     }
 
-    fn parse_punch(&self, label: &str, index: usize) -> Punch {
+    fn parse_attendance_event(&self, label: &str, index: usize) -> AttendanceEvent {
         let (day, rest) = match label.strip_prefix('+') {
             Some(r) => {
                 let (d, rest) = r.split_once(' ').unwrap();
@@ -231,8 +232,8 @@ impl Scenario {
             None => (0, label),
         };
         let (kind, time) = rest.split_once(' ').unwrap();
-        Punch {
-            id: PunchId(Uuid::from_u128(index as u128 + 1)),
+        AttendanceEvent {
+            id: AttendanceEventId(Uuid::from_u128(index as u128 + 1)),
             at: self.at_on(day, time),
             kind: kind_from(kind),
             uncertain: false,
@@ -245,17 +246,17 @@ pub fn employment(name: char) -> EmploymentId {
     EmploymentId(Uuid::from_u128(9_000 + name as u128))
 }
 
-fn kind_from(text: &str) -> PunchKind {
+fn kind_from(text: &str) -> AttendanceEventKind {
     match text {
-        "IN" => PunchKind::In,
-        "OUT" => PunchKind::Out,
-        "BREAK_START" => PunchKind::BreakStart,
-        "BREAK_END" => PunchKind::BreakEnd,
-        "PRIVATE_OUT" => PunchKind::PrivateOut,
-        "PRIVATE_RETURN" => PunchKind::PrivateReturn,
-        "BUSINESS_OUT" => PunchKind::BusinessOut,
-        "BUSINESS_RETURN" => PunchKind::BusinessReturn,
-        other => panic!("unknown punch kind {other}"),
+        "IN" => AttendanceEventKind::In,
+        "OUT" => AttendanceEventKind::Out,
+        "BREAK_START" => AttendanceEventKind::BreakStart,
+        "BREAK_END" => AttendanceEventKind::BreakEnd,
+        "PRIVATE_OUT" => AttendanceEventKind::PrivateOut,
+        "PRIVATE_RETURN" => AttendanceEventKind::PrivateReturn,
+        "BUSINESS_OUT" => AttendanceEventKind::BusinessOut,
+        "BUSINESS_RETURN" => AttendanceEventKind::BusinessReturn,
+        other => panic!("unknown attendance_event kind {other}"),
     }
 }
 

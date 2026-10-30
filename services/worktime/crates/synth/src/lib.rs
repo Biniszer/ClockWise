@@ -5,10 +5,11 @@
 //! Synthetic data only — never personal or production data (D-030).
 
 use engine::{
-    Absence, AbsenceBehaviour, AbsenceId, AbsenceSpan, BankAtPeriodEnd, DateRange, DayPlan,
-    DayType, Employment, EmploymentId, Fte, FullTimeNorm, Minutes, OvertimeDestination, Percent,
-    PeriodDefinition, PersonInput, PolicyVersion, Punch, PunchId, PunchKind, Shift, Temporal,
-    UnpaidBreakWithoutPunch, UnreturnedDayOff, WorkingTimeSystem,
+    Absence, AbsenceBehaviour, AbsenceId, AbsenceSpan, AttendanceEvent, AttendanceEventId,
+    AttendanceEventKind, BankAtPeriodEnd, DateRange, DayPlan, DayType, Employment, EmploymentId,
+    Fte, FullTimeNorm, Minutes, OvertimeDestination, Percent, PeriodDefinition, PersonInput,
+    PolicyVersion, Shift, Temporal, UnpaidBreakWithoutAttendanceEvent, UnreturnedDayOff,
+    WorkingTimeSystem,
 };
 use jiff::civil::{self, Weekday};
 use jiff::tz::TimeZone;
@@ -29,14 +30,14 @@ mod params {
     pub const NIGHT_SHIFT: u64 = 100;
     /// Share of quarterly settlement periods, in per mille (the rest monthly).
     pub const QUARTERLY: u64 = 300;
-    /// Per working day, in per mille: break punched, private exit, business exit.
+    /// Per working day, in per mille: break recorded, private exit, business exit.
     pub const BREAK: u64 = 600;
     pub const PRIVATE_EXIT: u64 = 50;
     pub const BUSINESS_EXIT: u64 = 30;
     /// Record errors per working day, in per mille: forgotten Out, accidental double In.
     pub const MISSING_OUT: u64 = 10;
     pub const DOUBLE_IN: u64 = 10;
-    /// Share of people punching remotely sometimes, and how often they do, in per mille.
+    /// Share of people recording remotely sometimes, and how often they do, in per mille.
     pub const REMOTE_PEOPLE: u64 = 100;
     pub const REMOTE_DAY: u64 = 200;
     /// Annual leave days and blocks.
@@ -47,7 +48,7 @@ mod params {
     pub const SICK_DAYS: (u64, u64) = (2, 7);
     /// Hourly absences per year.
     pub const HOURLY_ABSENCES: (u64, u64) = (0, 3);
-    /// Punch jitter around the plan, minutes.
+    /// Attendance event jitter around the plan, minutes.
     pub const IN_JITTER: i64 = 10;
     pub const OUT_JITTER: i64 = 15;
 }
@@ -110,7 +111,7 @@ pub fn generate(seed: u64, person_index: u64, year: i16) -> PersonInput {
     }
 
     let remote = rng.chance(params::REMOTE_PEOPLE);
-    let mut punches = Vec::new();
+    let mut attendance_events = Vec::new();
     for e in &employments {
         for plan in &e.plans {
             let absent = e
@@ -122,14 +123,20 @@ pub fn generate(seed: u64, person_index: u64, year: i16) -> PersonInput {
             }
             let remote_day = remote && rng.chance(params::REMOTE_DAY);
             for shift in &plan.shifts {
-                day_punches(&mut rng, &mut ids, shift, remote_day, &mut punches);
+                day_attendance_events(
+                    &mut rng,
+                    &mut ids,
+                    shift,
+                    remote_day,
+                    &mut attendance_events,
+                );
             }
         }
     }
 
     PersonInput {
         time_zone: tz,
-        punches,
+        attendance_events,
         corrections: Vec::new(),
         employments,
         holidays,
@@ -325,10 +332,16 @@ fn absences(rng: &mut Rng, ids: &mut Ids, plans: &[DayPlan], year: i16) -> Vec<A
     out
 }
 
-fn day_punches(rng: &mut Rng, ids: &mut Ids, shift: &Shift, remote: bool, out: &mut Vec<Punch>) {
-    let mut punch = |kind, at: Timestamp| {
-        out.push(Punch {
-            id: PunchId(ids.next()),
+fn day_attendance_events(
+    rng: &mut Rng,
+    ids: &mut Ids,
+    shift: &Shift,
+    remote: bool,
+    out: &mut Vec<AttendanceEvent>,
+) {
+    let mut attendance_event = |kind, at: Timestamp| {
+        out.push(AttendanceEvent {
+            id: AttendanceEventId(ids.next()),
             at,
             kind,
             uncertain: false,
@@ -340,36 +353,39 @@ fn day_punches(rng: &mut Rng, ids: &mut Ids, shift: &Shift, remote: bool, out: &
     let end = shift.end + minutes(rng.jitter(params::OUT_JITTER));
     let length = end.duration_since(start).as_mins();
 
-    punch(PunchKind::In, start);
+    attendance_event(AttendanceEventKind::In, start);
     if rng.chance(params::DOUBLE_IN) {
-        punch(PunchKind::In, start + minutes(rng.range((1, 45)) as i64));
+        attendance_event(
+            AttendanceEventKind::In,
+            start + minutes(rng.range((1, 45)) as i64),
+        );
     }
     if length >= 6 * 60 && rng.chance(params::BREAK) {
         let at = start + minutes(length / 2);
-        punch(PunchKind::BreakStart, at);
-        punch(
-            PunchKind::BreakEnd,
+        attendance_event(AttendanceEventKind::BreakStart, at);
+        attendance_event(
+            AttendanceEventKind::BreakEnd,
             at + minutes(rng.range((10, 25)) as i64),
         );
     }
     if rng.chance(params::PRIVATE_EXIT) {
         let at = start + minutes(length / 4);
-        punch(PunchKind::PrivateOut, at);
-        punch(
-            PunchKind::PrivateReturn,
+        attendance_event(AttendanceEventKind::PrivateOut, at);
+        attendance_event(
+            AttendanceEventKind::PrivateReturn,
             at + minutes(rng.range((15, 60)) as i64),
         );
     }
     if rng.chance(params::BUSINESS_EXIT) {
         let at = start + minutes(length * 3 / 4);
-        punch(PunchKind::BusinessOut, at);
-        punch(
-            PunchKind::BusinessReturn,
+        attendance_event(AttendanceEventKind::BusinessOut, at);
+        attendance_event(
+            AttendanceEventKind::BusinessReturn,
             at + minutes(rng.range((15, 45)) as i64),
         );
     }
     if !rng.chance(params::MISSING_OUT) {
-        punch(PunchKind::Out, end);
+        attendance_event(AttendanceEventKind::Out, end);
     }
 }
 
@@ -387,7 +403,7 @@ fn policy(system: WorkingTimeSystem, months: u8) -> PolicyVersion {
         private_exit_counted: false,
         paid_break: Minutes(15),
         unpaid_break: Minutes(0),
-        unpaid_break_without_punch: UnpaidBreakWithoutPunch::NotDeducted,
+        unpaid_break_without_attendance_event: UnpaidBreakWithoutAttendanceEvent::NotDeducted,
         overtime_rate_lower: Percent(50),
         overtime_rate_higher: Percent(100),
         overtime_default: OvertimeDestination::Payout,
@@ -496,19 +512,22 @@ mod tests {
         // ~5% of people (only day shifts up to 8:00 can take a second job, so a bit less).
         assert!((15..=70).contains(&two), "two employments: {two}");
 
-        let (mut punches, mut days) = (0usize, 0usize);
+        let (mut attendance_events, mut days) = (0usize, 0usize);
         for p in &people {
-            punches += p.punches.len();
+            attendance_events += p.attendance_events.len();
             let mut dates: Vec<_> = p
-                .punches
+                .attendance_events
                 .iter()
                 .map(|x| p.time_zone.to_datetime(x.at).date())
                 .collect();
             dates.dedup();
             days += dates.len();
         }
-        let per_day = punches as f64 / days as f64;
-        assert!((2.0..=8.0).contains(&per_day), "punches per day: {per_day}");
+        let per_day = attendance_events as f64 / days as f64;
+        assert!(
+            (2.0..=8.0).contains(&per_day),
+            "attendance_events per day: {per_day}"
+        );
     }
 
     #[test]

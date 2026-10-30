@@ -1,8 +1,8 @@
 permissions:
-  - name: punch.correct
+  - name: attendance_event.correct
     service: worktime
     description: Correct time records within scope.
-  - name: punch.correct_own
+  - name: attendance_event.correct_own
     service: worktime
     description: Correct own time records.
   - name: correction_request.approve
