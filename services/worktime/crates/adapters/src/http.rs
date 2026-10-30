@@ -1,0 +1,444 @@
+use axum::Json;
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{FromRequest, FromRequestParts, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use engine::PolicyVersion;
+use engine::policy::KpViolation;
+use jiff::civil;
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use utoipa::openapi::{OpenApi, RefOr};
+use utoipa::{IntoParams, OpenApi as _, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+use uuid::Uuid;
+
+use crate::policies::{self, Refusal, Target};
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    info(title = "ClockWise worktime API", version = "1.0.0"),
+    servers((url = "/worktime"))
+)]
+struct Doc;
+
+pub fn router(pool: PgPool) -> axum::Router {
+    let (router, _) = parts();
+    router.with_state(pool)
+}
+
+pub fn openapi() -> OpenApi {
+    let mut api = parts().1;
+    api.info.description = None;
+    api.info.license = None;
+    for item in api.paths.paths.values_mut() {
+        for operation in [
+            &mut item.get,
+            &mut item.put,
+            &mut item.post,
+            &mut item.delete,
+            &mut item.patch,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            for (status, response) in &mut operation.responses.responses {
+                if let RefOr::T(response) = response
+                    && response.description.is_empty()
+                {
+                    response.description = status
+                        .parse::<u16>()
+                        .ok()
+                        .and_then(|s| StatusCode::from_u16(s).ok())
+                        .and_then(|s| s.canonical_reason())
+                        .unwrap_or_default()
+                        .to_owned();
+                }
+            }
+        }
+    }
+    api
+}
+
+fn parts() -> (axum::Router<PgPool>, OpenApi) {
+    OpenApiRouter::with_openapi(Doc::openapi())
+        .routes(routes!(create_policy, list_policies))
+        .routes(routes!(get_policy))
+        .routes(routes!(add_version))
+        .routes(routes!(archive_policy))
+        .routes(routes!(assign_department))
+        .routes(routes!(department_timeline))
+        .routes(routes!(assign_employment))
+        .routes(routes!(employment_timeline))
+        .split_for_parts()
+}
+
+#[derive(Debug)]
+enum ApiError {
+    Validation(String),
+    Kp(Vec<KpViolation>),
+    Refused(Refusal),
+    Db(sqlx::Error),
+}
+
+impl From<sqlx::Error> for ApiError {
+    fn from(e: sqlx::Error) -> Self {
+        Self::Db(e)
+    }
+}
+
+impl From<Refusal> for ApiError {
+    fn from(r: Refusal) -> Self {
+        Self::Refused(r)
+    }
+}
+
+impl From<JsonRejection> for ApiError {
+    fn from(r: JsonRejection) -> Self {
+        Self::Validation(r.body_text())
+    }
+}
+
+impl From<PathRejection> for ApiError {
+    fn from(r: PathRejection) -> Self {
+        Self::Validation(r.body_text())
+    }
+}
+
+impl From<QueryRejection> for ApiError {
+    fn from(r: QueryRejection) -> Self {
+        Self::Validation(r.body_text())
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let none = serde_json::Map::new;
+        let (status, code, detail, extensions) = match self {
+            Self::Validation(detail) => {
+                (StatusCode::BAD_REQUEST, "validation", Some(detail), none())
+            }
+            Self::Kp(violations) => {
+                let mut ext = none();
+                ext.insert(
+                    "violations".to_owned(),
+                    serde_json::to_value(violations).unwrap_or_default(),
+                );
+                (StatusCode::UNPROCESSABLE_ENTITY, "kp_violation", None, ext)
+            }
+            Self::Refused(r) => {
+                let (status, code) = match r {
+                    Refusal::PolicyNotFound => (StatusCode::NOT_FOUND, "policy_not_found"),
+                    Refusal::PolicyArchived => (StatusCode::CONFLICT, "policy_archived"),
+                    Refusal::PolicyInUse => (StatusCode::CONFLICT, "policy_in_use"),
+                    Refusal::BeforeCurrent => (StatusCode::CONFLICT, "assignment_before_current"),
+                    Refusal::VersionExists => (StatusCode::BAD_REQUEST, "validation"),
+                };
+                let detail = (r == Refusal::VersionExists)
+                    .then(|| "a version with this validFrom already exists".to_owned());
+                (status, code, detail, none())
+            }
+            Self::Db(e) => {
+                tracing::error!(error = %e, "database");
+                (StatusCode::INTERNAL_SERVER_ERROR, "internal", None, none())
+            }
+        };
+        infra::server::problem(status, code, detail, extensions)
+    }
+}
+
+#[derive(FromRequest)]
+#[from_request(via(axum::Json), rejection(ApiError))]
+struct Body<T>(T);
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Path), rejection(ApiError))]
+struct PathId<T>(T);
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Query), rejection(ApiError))]
+struct Query<T>(T);
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct Problem {
+    #[serde(rename = "type")]
+    kind: String,
+    title: String,
+    status: u16,
+    code: String,
+    detail: Option<String>,
+    trace_id: String,
+    violations: Option<Vec<KpViolation>>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum PolicyStatus {
+    Active,
+    Archived,
+}
+
+impl From<policies::Status> for PolicyStatus {
+    fn from(s: policies::Status) -> Self {
+        match s {
+            policies::Status::Active => Self::Active,
+            policies::Status::Archived => Self::Archived,
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct NewVersion {
+    #[schema(value_type = String, format = Date)]
+    valid_from: civil::Date,
+    content: PolicyVersion,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct NewPolicy {
+    name: String,
+    first_version: NewVersion,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct VersionView {
+    #[schema(value_type = String, format = Date)]
+    valid_from: civil::Date,
+    content: PolicyVersion,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct PolicySummary {
+    id: Uuid,
+    name: String,
+    status: PolicyStatus,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct Policy {
+    id: Uuid,
+    name: String,
+    status: PolicyStatus,
+    versions: Vec<VersionView>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ListQuery {
+    status: Option<PolicyStatus>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct AssignPolicy {
+    policy_id: Option<Uuid>,
+    #[schema(value_type = String, format = Date)]
+    from: civil::Date,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct TimelineEntry {
+    policy_id: Option<Uuid>,
+    #[schema(value_type = String, format = Date)]
+    from: civil::Date,
+    #[schema(value_type = Option<String>, format = Date)]
+    until: Option<civil::Date>,
+}
+
+fn timeline_view(entries: Vec<policies::Assignment>) -> Vec<TimelineEntry> {
+    entries
+        .into_iter()
+        .map(|a| TimelineEntry {
+            policy_id: a.policy,
+            from: a.from,
+            until: a.until,
+        })
+        .collect()
+}
+
+fn checked(version: NewVersion) -> Result<policies::Version, ApiError> {
+    engine::policy::validate(&version.content).map_err(ApiError::Kp)?;
+    Ok(policies::Version {
+        valid_from: version.valid_from,
+        content: version.content,
+    })
+}
+
+async fn policy_view(pool: &PgPool, id: Uuid) -> Result<Policy, ApiError> {
+    let detail = policies::get(pool, id)
+        .await?
+        .ok_or(ApiError::Refused(Refusal::PolicyNotFound))?;
+    Ok(Policy {
+        id: detail.summary.id,
+        name: detail.summary.name,
+        status: detail.summary.status.into(),
+        versions: detail
+            .versions
+            .into_iter()
+            .map(|v| VersionView {
+                valid_from: v.valid_from,
+                content: v.content,
+            })
+            .collect(),
+    })
+}
+
+#[utoipa::path(post, path = "/v1/policies", request_body = NewPolicy, responses(
+    (status = 201, body = Policy),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 422, body = Problem, content_type = "application/problem+json"),
+))]
+async fn create_policy(
+    State(pool): State<PgPool>,
+    Body(body): Body<NewPolicy>,
+) -> Result<(StatusCode, Json<Policy>), ApiError> {
+    if body.name.trim().is_empty() {
+        return Err(ApiError::Validation("name must not be empty".to_owned()));
+    }
+    let first = checked(body.first_version)?;
+    let id = policies::create(&pool, body.name.trim(), &first).await?;
+    Ok((StatusCode::CREATED, Json(policy_view(&pool, id).await?)))
+}
+
+#[utoipa::path(get, path = "/v1/policies", params(ListQuery), responses(
+    (status = 200, body = Vec<PolicySummary>),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+))]
+async fn list_policies(
+    State(pool): State<PgPool>,
+    Query(query): Query<ListQuery>,
+) -> Result<Json<Vec<PolicySummary>>, ApiError> {
+    let status = query.status.map(|s| match s {
+        PolicyStatus::Active => policies::Status::Active,
+        PolicyStatus::Archived => policies::Status::Archived,
+    });
+    let list = policies::list(&pool, status).await?;
+    Ok(Json(
+        list.into_iter()
+            .map(|p| PolicySummary {
+                id: p.id,
+                name: p.name,
+                status: p.status.into(),
+            })
+            .collect(),
+    ))
+}
+
+#[utoipa::path(get, path = "/v1/policies/{id}", params(("id" = Uuid, Path)), responses(
+    (status = 200, body = Policy),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+))]
+async fn get_policy(
+    State(pool): State<PgPool>,
+    PathId(id): PathId<Uuid>,
+) -> Result<Json<Policy>, ApiError> {
+    Ok(Json(policy_view(&pool, id).await?))
+}
+
+#[utoipa::path(post, path = "/v1/policies/{id}/versions", params(("id" = Uuid, Path)),
+    request_body = NewVersion, responses(
+    (status = 201, body = Policy),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+    (status = 409, body = Problem, content_type = "application/problem+json"),
+    (status = 422, body = Problem, content_type = "application/problem+json"),
+))]
+async fn add_version(
+    State(pool): State<PgPool>,
+    PathId(id): PathId<Uuid>,
+    Body(body): Body<NewVersion>,
+) -> Result<(StatusCode, Json<Policy>), ApiError> {
+    let version = checked(body)?;
+    policies::add_version(&pool, id, &version).await??;
+    Ok((StatusCode::CREATED, Json(policy_view(&pool, id).await?)))
+}
+
+#[utoipa::path(post, path = "/v1/policies/{id}/archive", params(("id" = Uuid, Path)), responses(
+    (status = 200, body = Policy),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+    (status = 409, body = Problem, content_type = "application/problem+json"),
+))]
+async fn archive_policy(
+    State(pool): State<PgPool>,
+    PathId(id): PathId<Uuid>,
+) -> Result<Json<Policy>, ApiError> {
+    let today = jiff::Timestamp::now()
+        .to_zoned(jiff::tz::TimeZone::UTC)
+        .date();
+    policies::archive(&pool, id, today).await??;
+    Ok(Json(policy_view(&pool, id).await?))
+}
+
+async fn assign(
+    pool: &PgPool,
+    target: Target,
+    body: AssignPolicy,
+) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+    let timeline = policies::assign(pool, target, body.policy_id, body.from).await??;
+    Ok(Json(timeline_view(timeline)))
+}
+
+#[utoipa::path(put, path = "/v1/departments/{id}/policy", params(("id" = Uuid, Path)),
+    request_body = AssignPolicy, responses(
+    (status = 200, body = Vec<TimelineEntry>),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+    (status = 409, body = Problem, content_type = "application/problem+json"),
+))]
+async fn assign_department(
+    State(pool): State<PgPool>,
+    PathId(id): PathId<Uuid>,
+    Body(body): Body<AssignPolicy>,
+) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+    if body.policy_id.is_none() {
+        return Err(ApiError::Validation(
+            "a department policy cannot be removed, only replaced".to_owned(),
+        ));
+    }
+    assign(&pool, Target::Department(id), body).await
+}
+
+#[utoipa::path(put, path = "/v1/employments/{id}/policy", params(("id" = Uuid, Path)),
+    request_body = AssignPolicy, responses(
+    (status = 200, body = Vec<TimelineEntry>),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+    (status = 409, body = Problem, content_type = "application/problem+json"),
+))]
+async fn assign_employment(
+    State(pool): State<PgPool>,
+    PathId(id): PathId<Uuid>,
+    Body(body): Body<AssignPolicy>,
+) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+    assign(&pool, Target::Employment(id), body).await
+}
+
+#[utoipa::path(get, path = "/v1/departments/{id}/policy-timeline", params(("id" = Uuid, Path)),
+    responses((status = 200, body = Vec<TimelineEntry>)))]
+async fn department_timeline(
+    State(pool): State<PgPool>,
+    PathId(id): PathId<Uuid>,
+) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+    Ok(Json(timeline_view(
+        policies::timeline(&pool, Target::Department(id)).await?,
+    )))
+}
+
+#[utoipa::path(get, path = "/v1/employments/{id}/policy-timeline", params(("id" = Uuid, Path)),
+    responses((status = 200, body = Vec<TimelineEntry>)))]
+async fn employment_timeline(
+    State(pool): State<PgPool>,
+    PathId(id): PathId<Uuid>,
+) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+    Ok(Json(timeline_view(
+        policies::timeline(&pool, Target::Employment(id)).await?,
+    )))
+}

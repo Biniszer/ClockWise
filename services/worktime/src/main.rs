@@ -10,10 +10,25 @@ const SERVICE: &str = "worktime";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["openapi"] {
+        return match adapters::http::openapi().to_yaml() {
+            Ok(yaml) => match std::io::Write::write_all(&mut std::io::stdout(), yaml.as_bytes()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            },
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let role = match args.as_slice() {
         [r] if r == "api" || r == "migrate" => r.clone(),
         _ => {
-            eprintln!("usage: worktime api|migrate");
+            eprintln!("usage: worktime api|migrate|openapi");
             return ExitCode::from(2);
         }
     };
@@ -51,7 +66,10 @@ async fn api(config: Config) -> anyhow::Result<()> {
         .acquire_timeout(std::time::Duration::from_secs(1))
         .connect_lazy(&config.database_url)
         .context("database pool")?;
-    let router = infra::server::layers(infra::health::router(vec![infra::health::database(pool)]));
+    let router = infra::server::layers(
+        infra::health::router(vec![infra::health::database(pool.clone())])
+            .merge(adapters::http::router(pool)),
+    );
 
     let listener = tokio::net::TcpListener::bind(config.http_addr)
         .await

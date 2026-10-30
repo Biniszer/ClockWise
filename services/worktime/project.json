@@ -1,6 +1,7 @@
 {
   "name": "worktime",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "implicitDependencies": ["contracts"],
   "targets": {
     "build": {
       "command": "cargo build --workspace --release",

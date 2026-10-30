@@ -3,6 +3,7 @@ mod ctx;
 mod measures;
 mod model;
 mod output;
+pub mod policy;
 mod segments;
 mod spans;
 mod workday;

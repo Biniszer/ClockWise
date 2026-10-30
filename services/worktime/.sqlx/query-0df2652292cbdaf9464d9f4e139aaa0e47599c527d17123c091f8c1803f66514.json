@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO policies (id, name, status) VALUES ($1, $2, 'active')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0df2652292cbdaf9464d9f4e139aaa0e47599c527d17123c091f8c1803f66514"
+}

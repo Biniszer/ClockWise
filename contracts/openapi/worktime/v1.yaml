@@ -1,7 +1,560 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: ClockWise worktime API
   version: 1.0.0
 servers:
-  - url: /worktime
-paths: {}
+- url: /worktime
+paths:
+  /v1/departments/{id}/policy:
+    put:
+      operationId: assign_department
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignPolicy'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimelineEntry'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/departments/{id}/policy-timeline:
+    get:
+      operationId: department_timeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimelineEntry'
+  /v1/employments/{id}/policy:
+    put:
+      operationId: assign_employment
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignPolicy'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimelineEntry'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/employments/{id}/policy-timeline:
+    get:
+      operationId: employment_timeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimelineEntry'
+  /v1/policies:
+    get:
+      operationId: list_policies
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/PolicyStatus'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PolicySummary'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      operationId: create_policy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPolicy'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/policies/{id}:
+    get:
+      operationId: get_policy
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/policies/{id}/archive:
+    post:
+      operationId: archive_policy
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/policies/{id}/versions:
+    post:
+      operationId: add_version
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewVersion'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  schemas:
+    AssignPolicy:
+      type: object
+      required:
+      - from
+      properties:
+        from:
+          type: string
+          format: date
+        policyId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    BankAtPeriodEnd:
+      type: string
+      enum:
+      - carry_over
+      - payout
+    KpViolation:
+      type: object
+      required:
+      - field
+      - actual
+      properties:
+        actual:
+          $ref: '#/components/schemas/Limit'
+        field:
+          type: string
+        maximum:
+          oneOf:
+          - $ref: '#/components/schemas/Limit'
+          - type: 'null'
+        minimum:
+          oneOf:
+          - $ref: '#/components/schemas/Limit'
+          - type: 'null'
+    Limit:
+      oneOf:
+      - type: integer
+        format: int64
+      - type: string
+    Minutes:
+      type: integer
+      format: int64
+    NewPolicy:
+      type: object
+      required:
+      - name
+      - firstVersion
+      properties:
+        firstVersion:
+          $ref: '#/components/schemas/NewVersion'
+        name:
+          type: string
+    NewVersion:
+      type: object
+      required:
+      - validFrom
+      - content
+      properties:
+        content:
+          $ref: '#/components/schemas/PolicyVersion'
+        validFrom:
+          type: string
+          format: date
+    OvertimeDestination:
+      type: string
+      enum:
+      - bank
+      - payout
+    Percent:
+      type: integer
+      format: int32
+      minimum: 0
+    PeriodDefinition:
+      type: object
+      required:
+      - months
+      - anchorMonth
+      properties:
+        anchorMonth:
+          type: integer
+          format: int32
+          minimum: 0
+        months:
+          type: integer
+          format: int32
+          minimum: 0
+    Policy:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - versions
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/PolicyStatus'
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VersionView'
+    PolicyStatus:
+      type: string
+      enum:
+      - active
+      - archived
+    PolicySummary:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/PolicyStatus'
+    PolicyVersion:
+      type: object
+      required:
+      - system
+      - period
+      - flexibleTime
+      - offPlanThreshold
+      - latenessTolerance
+      - duplicateMergeThreshold
+      - privateExitCounted
+      - paidBreak
+      - unpaidBreak
+      - unpaidBreakWithoutAttendanceEvent
+      - overtimeRateLower
+      - overtimeRateHigher
+      - overtimeDefault
+      - bankAtPeriodEnd
+      - nightStart
+      - sundayHolidayStart
+      - unreturnedDayOff
+      - managerial
+      properties:
+        bankAtPeriodEnd:
+          $ref: '#/components/schemas/BankAtPeriodEnd'
+        duplicateMergeThreshold:
+          $ref: '#/components/schemas/Minutes'
+        flexibleTime:
+          type: boolean
+        latenessTolerance:
+          $ref: '#/components/schemas/Minutes'
+        managerial:
+          type: boolean
+        nightStart:
+          type: string
+          example: 22:00:00
+        offPlanThreshold:
+          $ref: '#/components/schemas/Minutes'
+        overtimeDefault:
+          $ref: '#/components/schemas/OvertimeDestination'
+        overtimeRateHigher:
+          $ref: '#/components/schemas/Percent'
+        overtimeRateLower:
+          $ref: '#/components/schemas/Percent'
+        paidBreak:
+          $ref: '#/components/schemas/Minutes'
+        period:
+          $ref: '#/components/schemas/PeriodDefinition'
+        privateExitCounted:
+          type: boolean
+        sundayHolidayStart:
+          type: string
+          example: 22:00:00
+        system:
+          $ref: '#/components/schemas/WorkingTimeSystem'
+        unpaidBreak:
+          $ref: '#/components/schemas/Minutes'
+        unpaidBreakWithoutAttendanceEvent:
+          $ref: '#/components/schemas/UnpaidBreakWithoutAttendanceEvent'
+        unreturnedDayOff:
+          $ref: '#/components/schemas/UnreturnedDayOff'
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - code
+      - traceId
+      properties:
+        code:
+          type: string
+        detail:
+          type:
+          - string
+          - 'null'
+        status:
+          type: integer
+          format: int32
+          minimum: 0
+        title:
+          type: string
+        traceId:
+          type: string
+        type:
+          type: string
+        violations:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/KpViolation'
+    TimelineEntry:
+      type: object
+      required:
+      - from
+      properties:
+        from:
+          type: string
+          format: date
+        policyId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        until:
+          type:
+          - string
+          - 'null'
+          format: date
+    UnpaidBreakWithoutAttendanceEvent:
+      type: string
+      enum:
+      - deduct_per_plan
+      - not_deducted
+    UnreturnedDayOff:
+      type: string
+      enum:
+      - higher_supplement
+    VersionView:
+      type: object
+      required:
+      - validFrom
+      - content
+      properties:
+        content:
+          $ref: '#/components/schemas/PolicyVersion'
+        validFrom:
+          type: string
+          format: date
+    WorkingTimeSystem:
+      oneOf:
+      - type: string
+        enum:
+        - basic
+      - type: object
+        required:
+        - equivalent
+        properties:
+          equivalent:
+            type: object
+            required:
+            - maxDaily
+            properties:
+              maxDaily:
+                $ref: '#/components/schemas/Minutes'
+      - type: string
+        enum:
+        - interrupted
+      - type: string
+        enum:
+        - task

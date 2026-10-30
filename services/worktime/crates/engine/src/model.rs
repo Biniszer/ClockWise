@@ -2,6 +2,7 @@ use jiff::Timestamp;
 use jiff::civil;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 macro_rules! id {
@@ -21,7 +22,18 @@ id!(EmploymentId);
 id!(AbsenceId);
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    Serialize,
+    Deserialize,
+    ToSchema,
 )]
 #[serde(transparent)]
 pub struct Minutes(pub i64);
@@ -290,7 +302,7 @@ pub enum OffPlanCategory {
     MakeUp,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum OvertimeDestination {
     Bank,
@@ -306,7 +318,7 @@ pub struct SuggestionKey {
     pub missing: AttendanceEventKind,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyVersion {
     pub system: WorkingTimeSystem,
@@ -323,7 +335,9 @@ pub struct PolicyVersion {
     pub overtime_rate_higher: Percent,
     pub overtime_default: OvertimeDestination,
     pub bank_at_period_end: BankAtPeriodEnd,
+    #[schema(value_type = String, example = "22:00:00")]
     pub night_start: civil::Time,
+    #[schema(value_type = String, example = "22:00:00")]
     pub sunday_holiday_start: civil::Time,
     pub unreturned_day_off: UnreturnedDayOff,
     pub managerial: bool,
@@ -335,41 +349,44 @@ impl PolicyVersion {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum WorkingTimeSystem {
     Basic,
-    Equivalent { max_daily: Minutes },
+    Equivalent {
+        #[serde(rename = "maxDaily")]
+        max_daily: Minutes,
+    },
     Interrupted,
     Task,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PeriodDefinition {
     pub months: u8,
     pub anchor_month: u8,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(transparent)]
 pub struct Percent(pub u16);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum UnpaidBreakWithoutAttendanceEvent {
     DeductPerPlan,
     NotDeducted,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum BankAtPeriodEnd {
     CarryOver,
     Payout,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum UnreturnedDayOff {
     HigherSupplement,
