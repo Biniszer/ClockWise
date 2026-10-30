@@ -2,13 +2,16 @@ use std::collections::BTreeMap;
 
 use jiff::Timestamp;
 use jiff::civil;
+use serde::{Serialize, Serializer};
+use utoipa::ToSchema;
 
 use crate::model::{
     AbsenceId, AttendanceEventId, AttendanceEventKind, DateRange, EmploymentId, Minutes,
     SegmentKey, SuggestionKey,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Calculation {
     pub segments: Vec<Segment>,
     pub days: Vec<DayResult>,
@@ -22,56 +25,81 @@ impl Calculation {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Segment {
     pub key: SegmentKey,
+    #[serde(rename = "employmentId")]
     pub employment: Option<EmploymentId>,
+    #[schema(value_type = String, format = Date)]
     pub work_date: civil::Date,
+    #[schema(value_type = String, format = DateTime)]
     pub start: Timestamp,
+    #[schema(value_type = String, format = DateTime)]
     pub end: Timestamp,
     pub certain: bool,
     pub interruptions: Vec<Interruption>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Interruption {
     pub kind: InterruptionKind,
+    #[schema(value_type = String, format = DateTime)]
     pub start: Timestamp,
+    #[schema(value_type = String, format = DateTime)]
     pub end: Timestamp,
     pub certain: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum InterruptionKind {
     Break,
     PrivateExit,
     BusinessExit,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct AttendanceEventSuggestion {
     pub key: SuggestionKey,
     pub kind: AttendanceEventKind,
+    #[schema(value_type = String, format = DateTime)]
     pub at: Timestamp,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct DayResult {
+    #[serde(rename = "employmentId")]
     pub employment: EmploymentId,
+    #[schema(value_type = String, format = Date)]
     pub date: civil::Date,
+    #[schema(value_type = std::collections::BTreeMap<String, i64>)]
     pub measures: Measures,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PeriodResult {
+    #[serde(rename = "employmentId")]
     pub employment: EmploymentId,
+    #[serde(flatten)]
     pub period: DateRange,
     pub partial: bool,
+    #[schema(value_type = std::collections::BTreeMap<String, i64>)]
     pub measures: Measures,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Measures(pub BTreeMap<Measure, Minutes>);
+
+impl Serialize for Measures {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.0.iter().map(|(m, v)| (m.code(), v.0)))
+    }
+}
 
 impl Measures {
     pub fn get(&self, measure: Measure) -> Minutes {
@@ -175,38 +203,50 @@ impl AbsenceKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Issue {
+    #[serde(flatten)]
     pub kind: IssueKind,
+    #[schema(value_type = String, format = Date)]
     pub date: civil::Date,
+    #[serde(rename = "employmentId", skip_serializing_if = "Option::is_none")]
     pub employment: Option<EmploymentId>,
     pub blocks_closing: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(tag = "code", rename_all = "snake_case")]
 pub enum IssueKind {
     ExtraIn {
+        #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
     },
     ExtraOut {
+        #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
     },
     MissingOut {
+        #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
         suggestion: Option<AttendanceEventSuggestion>,
     },
     MissingIn {
+        #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
         suggestion: Option<AttendanceEventSuggestion>,
     },
     OpenBreak {
+        #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
         suggestion: AttendanceEventSuggestion,
     },
     UnmatchedAttendanceEvent {
+        #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
     },
     ExitWithoutReturn {
+        #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
     },
     MultiDayPair {
@@ -221,6 +261,8 @@ pub enum IssueKind {
     },
     NoPresenceOrAbsence,
     DstWorkingDay {
+        #[serde(rename = "workingDayStart")]
+        #[schema(value_type = String, format = DateTime)]
         working_day_start: Timestamp,
     },
     NoPolicy,

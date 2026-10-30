@@ -129,6 +129,47 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/TimelineEntry'
+  /v1/persons/{id}/calculation:
+    get:
+      operationId: calculation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Calculation'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/policies:
     get:
       operationId: list_policies
@@ -281,6 +322,9 @@ paths:
                 $ref: '#/components/schemas/Problem'
 components:
   schemas:
+    AbsenceId:
+      type: string
+      format: uuid
     AssignPolicy:
       type: object
       required:
@@ -294,11 +338,308 @@ components:
           - string
           - 'null'
           format: uuid
+    AttendanceEventId:
+      type: string
+      format: uuid
+    AttendanceEventKind:
+      type: string
+      enum:
+      - in
+      - out
+      - private_out
+      - private_return
+      - business_out
+      - business_return
+      - break_start
+      - break_end
+    AttendanceEventSuggestion:
+      type: object
+      required:
+      - key
+      - kind
+      - at
+      properties:
+        at:
+          type: string
+          format: date-time
+        key:
+          $ref: '#/components/schemas/SuggestionKey'
+        kind:
+          $ref: '#/components/schemas/AttendanceEventKind'
     BankAtPeriodEnd:
       type: string
       enum:
       - carry_over
       - payout
+    Calculation:
+      type: object
+      required:
+      - segments
+      - days
+      - periods
+      - issues
+      properties:
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayResult'
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeriodResult'
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Segment'
+    DateRange:
+      type: object
+      required:
+      - start
+      - end
+      properties:
+        end:
+          type: string
+          format: date
+        start:
+          type: string
+          format: date
+    DayResult:
+      type: object
+      required:
+      - employmentId
+      - date
+      - measures
+      properties:
+        date:
+          type: string
+          format: date
+        employmentId:
+          $ref: '#/components/schemas/EmploymentId'
+        measures:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+          propertyNames:
+            type: string
+    EmploymentId:
+      type: string
+      format: uuid
+    Interruption:
+      type: object
+      required:
+      - kind
+      - start
+      - end
+      - certain
+      properties:
+        certain:
+          type: boolean
+        end:
+          type: string
+          format: date-time
+        kind:
+          $ref: '#/components/schemas/InterruptionKind'
+        start:
+          type: string
+          format: date-time
+    InterruptionKind:
+      type: string
+      enum:
+      - break
+      - private_exit
+      - business_exit
+    Issue:
+      allOf:
+      - $ref: '#/components/schemas/IssueKind'
+      - type: object
+        required:
+        - date
+        - blocksClosing
+        properties:
+          blocksClosing:
+            type: boolean
+          date:
+            type: string
+            format: date
+          employmentId:
+            oneOf:
+            - $ref: '#/components/schemas/EmploymentId'
+            - type: 'null'
+    IssueKind:
+      oneOf:
+      - type: object
+        required:
+        - attendanceEvent
+        - code
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          code:
+            type: string
+            enum:
+            - extra_in
+      - type: object
+        required:
+        - attendanceEvent
+        - code
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          code:
+            type: string
+            enum:
+            - extra_out
+      - type: object
+        required:
+        - attendanceEvent
+        - code
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          code:
+            type: string
+            enum:
+            - missing_out
+          suggestion:
+            oneOf:
+            - $ref: '#/components/schemas/AttendanceEventSuggestion'
+            - type: 'null'
+      - type: object
+        required:
+        - attendanceEvent
+        - code
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          code:
+            type: string
+            enum:
+            - missing_in
+          suggestion:
+            oneOf:
+            - $ref: '#/components/schemas/AttendanceEventSuggestion'
+            - type: 'null'
+      - type: object
+        required:
+        - attendanceEvent
+        - suggestion
+        - code
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          code:
+            type: string
+            enum:
+            - open_break
+          suggestion:
+            $ref: '#/components/schemas/AttendanceEventSuggestion'
+      - type: object
+        required:
+        - attendanceEvent
+        - code
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          code:
+            type: string
+            enum:
+            - unmatched_attendance_event
+      - type: object
+        required:
+        - attendanceEvent
+        - code
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          code:
+            type: string
+            enum:
+            - exit_without_return
+      - type: object
+        required:
+        - segment
+        - code
+        properties:
+          code:
+            type: string
+            enum:
+            - multi_day_pair
+          segment:
+            $ref: '#/components/schemas/SegmentKey'
+      - type: object
+        required:
+        - segment
+        - code
+        properties:
+          code:
+            type: string
+            enum:
+            - uncertain_segment
+          segment:
+            $ref: '#/components/schemas/SegmentKey'
+      - type: object
+        required:
+        - segment
+        - absence
+        - code
+        properties:
+          absence:
+            $ref: '#/components/schemas/AbsenceId'
+          code:
+            type: string
+            enum:
+            - absence_overlap
+          segment:
+            $ref: '#/components/schemas/SegmentKey'
+      - type: object
+        required:
+        - code
+        properties:
+          code:
+            type: string
+            enum:
+            - no_presence_or_absence
+      - type: object
+        required:
+        - workingDayStart
+        - code
+        properties:
+          code:
+            type: string
+            enum:
+            - dst_working_day
+          workingDayStart:
+            type: string
+            format: date-time
+      - type: object
+        required:
+        - code
+        properties:
+          code:
+            type: string
+            enum:
+            - no_policy
+      - type: object
+        required:
+        - code
+        properties:
+          code:
+            type: string
+            enum:
+            - overlapping_plans
+      - type: object
+        required:
+        - code
+        properties:
+          code:
+            type: string
+            enum:
+            - time_zone_conflict
     KpViolation:
       type: object
       required:
@@ -369,6 +710,26 @@ components:
           type: integer
           format: int32
           minimum: 0
+    PeriodResult:
+      allOf:
+      - $ref: '#/components/schemas/DateRange'
+      - type: object
+        required:
+        - employmentId
+        - partial
+        - measures
+        properties:
+          employmentId:
+            $ref: '#/components/schemas/EmploymentId'
+          measures:
+            type: object
+            additionalProperties:
+              type: integer
+              format: int64
+            propertyNames:
+              type: string
+          partial:
+            type: boolean
     Policy:
       type: object
       required:
@@ -498,6 +859,49 @@ components:
           - 'null'
           items:
             $ref: '#/components/schemas/KpViolation'
+    Segment:
+      type: object
+      required:
+      - key
+      - workDate
+      - start
+      - end
+      - certain
+      - interruptions
+      properties:
+        certain:
+          type: boolean
+        employmentId:
+          oneOf:
+          - $ref: '#/components/schemas/EmploymentId'
+          - type: 'null'
+        end:
+          type: string
+          format: date-time
+        interruptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Interruption'
+        key:
+          $ref: '#/components/schemas/SegmentKey'
+        start:
+          type: string
+          format: date-time
+        workDate:
+          type: string
+          format: date
+    SegmentKey:
+      $ref: '#/components/schemas/AttendanceEventId'
+    SuggestionKey:
+      type: object
+      required:
+      - anchor
+      - missing
+      properties:
+        anchor:
+          $ref: '#/components/schemas/AttendanceEventId'
+        missing:
+          $ref: '#/components/schemas/AttendanceEventKind'
     TimelineEntry:
       type: object
       required:

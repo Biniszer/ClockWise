@@ -3,8 +3,8 @@ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use engine::PolicyVersion;
 use engine::policy::KpViolation;
+use engine::{Calculation, DateRange, PersonId, PolicyVersion};
 use jiff::civil;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -71,6 +71,7 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
         .routes(routes!(department_timeline))
         .routes(routes!(assign_employment))
         .routes(routes!(employment_timeline))
+        .routes(routes!(calculation))
         .split_for_parts()
 }
 
@@ -79,7 +80,9 @@ enum ApiError {
     Validation(String),
     Kp(Vec<KpViolation>),
     Refused(Refusal),
+    PersonNotFound,
     Db(sqlx::Error),
+    Internal(String),
 }
 
 impl From<sqlx::Error> for ApiError {
@@ -139,8 +142,13 @@ impl IntoResponse for ApiError {
                     .then(|| "a version with this validFrom already exists".to_owned());
                 (status, code, detail, none())
             }
+            Self::PersonNotFound => (StatusCode::NOT_FOUND, "person_not_found", None, none()),
             Self::Db(e) => {
                 tracing::error!(error = %e, "database");
+                (StatusCode::INTERNAL_SERVER_ERROR, "internal", None, none())
+            }
+            Self::Internal(e) => {
+                tracing::error!(error = %e, "internal");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal", None, none())
             }
         };
@@ -441,4 +449,66 @@ async fn employment_timeline(
     Ok(Json(timeline_view(
         policies::timeline(&pool, Target::Employment(id)).await?,
     )))
+}
+
+const MAX_RANGE_DAYS: i64 = 366;
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CalculationRange {
+    #[param(value_type = String, format = Date)]
+    from: civil::Date,
+    #[param(value_type = String, format = Date)]
+    to: civil::Date,
+}
+
+impl From<crate::LoadError> for ApiError {
+    fn from(e: crate::LoadError) -> Self {
+        match e {
+            crate::LoadError::Db(e) => Self::Db(e),
+            crate::LoadError::Data(e) => Self::Internal(e),
+        }
+    }
+}
+
+#[utoipa::path(get, path = "/v1/persons/{id}/calculation",
+    params(("id" = Uuid, Path), CalculationRange), responses(
+    (status = 200, body = Calculation),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+))]
+async fn calculation(
+    State(pool): State<PgPool>,
+    PathId(id): PathId<Uuid>,
+    Query(range): Query<CalculationRange>,
+) -> Result<Json<Calculation>, ApiError> {
+    if range.from > range.to {
+        return Err(ApiError::Validation("from is after to".to_owned()));
+    }
+    let days = range
+        .from
+        .until(range.to)
+        .map_err(|e| ApiError::Validation(e.to_string()))?
+        .get_days();
+    if i64::from(days) + 1 > MAX_RANGE_DAYS {
+        return Err(ApiError::Validation(format!(
+            "the range is longer than {MAX_RANGE_DAYS} days"
+        )));
+    }
+    let range = DateRange {
+        start: range.from,
+        end: range.to,
+    };
+    let loaded = crate::load(&pool, &[PersonId(id)], range)
+        .await?
+        .pop()
+        .ok_or(ApiError::PersonNotFound)?;
+    let result = tokio::task::spawn_blocking(move || {
+        let mut calculation = engine::calculate(&loaded.input, range);
+        calculation.issues.extend(loaded.issues);
+        calculation
+    })
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    Ok(Json(result))
 }
