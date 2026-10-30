@@ -339,7 +339,7 @@ impl Day<'_> {
 
     fn approvals(&self, category: OffPlanCategory) -> Vec<Span> {
         let id = self.e.id;
-        // ponytail: approvals of every date are scanned per day; index them if correction lists grow long.
+        // Simplification: approvals of every date are scanned per day; index them if correction lists grow long.
         spans::normalize(
             self.ctx_corrections()
                 .filter_map(|op| match *op {
@@ -704,7 +704,8 @@ fn periods(
 
 /// Periods from the policy's definitions; a change of definition mid-period cuts it, the same
 /// definition does not (D-024).
-pub(crate) fn settlement_periods(e: &Employment, range: DateRange) -> Vec<DateRange> {
+/// Settlement periods of `e` intersecting `range`, cut at changes of the period definition (D-024).
+pub fn settlement_periods(e: &Employment, range: DateRange) -> Vec<DateRange> {
     // Consecutive versions with the same definition form one window.
     let mut windows: Vec<(civil::Date, Option<civil::Date>, (u8, u8))> = Vec::new();
     let mut versions: Vec<_> = e.policy.0.iter().collect();

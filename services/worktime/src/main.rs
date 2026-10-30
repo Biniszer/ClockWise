@@ -1,4 +1,4 @@
-//! worktime: one binary, roles as subcommands (D-018). Roles so far: `api`.
+//! worktime: one binary, roles as subcommands (D-018). Roles so far: `api`, `migrate`.
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
@@ -11,10 +11,13 @@ const SERVICE: &str = "worktime";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args != ["api"] {
-        eprintln!("usage: worktime api");
-        return ExitCode::from(2);
-    }
+    let role = match args.as_slice() {
+        [r] if r == "api" || r == "migrate" => r.clone(),
+        _ => {
+            eprintln!("usage: worktime api|migrate");
+            return ExitCode::from(2);
+        }
+    };
     let config = match Config::from_env(SERVICE, ":8105") {
         Ok(c) => c,
         Err(e) => {
@@ -24,7 +27,15 @@ fn main() -> ExitCode {
     };
     let result = tokio::runtime::Runtime::new()
         .context("start tokio runtime")
-        .and_then(|rt| rt.block_on(api(config)));
+        .and_then(|rt| {
+            rt.block_on(async {
+                if role == "migrate" {
+                    migrate(config).await
+                } else {
+                    api(config).await
+                }
+            })
+        });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -58,4 +69,14 @@ async fn api(config: Config) -> anyhow::Result<()> {
     tracing::info!("stopped");
     telemetry.shutdown();
     result.context("serve")
+}
+
+async fn migrate(config: Config) -> anyhow::Result<()> {
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&config.database_url)
+        .await
+        .context("connect to the database")?;
+    adapters::MIGRATOR.run(&pool).await.context("migrate")?;
+    Ok(())
 }

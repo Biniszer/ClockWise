@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO persons_copy (id, version)\n         SELECT * FROM UNNEST($1::uuid[], $2::int8[])\n         ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version\n         WHERE persons_copy.version < EXCLUDED.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d5810c754740525ff64954ce6c4d3545b66793d57b470aef48e2615791001162"
+}

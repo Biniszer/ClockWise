@@ -3,16 +3,22 @@
 use jiff::Timestamp;
 use jiff::civil;
 use jiff::tz::TimeZone;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
         pub struct $name(pub Uuid);
     };
 }
 
+id!(
+    /// Identifier of a person; attendance events belong to the person (D-005).
+    PersonId
+);
 id!(
     /// Identifier of a raw attendance event.
     AttendanceEventId
@@ -31,7 +37,10 @@ id!(
 );
 
 /// A duration in whole minutes. Never a float (core §5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+#[serde(transparent)]
 pub struct Minutes(pub i64);
 
 impl Minutes {
@@ -53,7 +62,8 @@ impl Minutes {
 }
 
 /// Inclusive range of calendar dates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DateRange {
     /// First date in the range.
     pub start: civil::Date,
@@ -69,7 +79,8 @@ impl DateRange {
 }
 
 /// A value valid from a date, optionally until a date (inclusive), D-004, D-005.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Validity<T> {
     /// First date the value applies to.
     pub from: civil::Date,
@@ -80,7 +91,8 @@ pub struct Validity<T> {
 }
 
 /// A property that changes over time: non-overlapping validity windows (D-018 "temporal property").
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct Temporal<T>(pub Vec<Validity<T>>);
 
 impl<T> Temporal<T> {
@@ -103,10 +115,30 @@ impl<T> Temporal<T> {
 }
 
 /// Employment fraction (FTE) as an exact ratio, e.g. 1/2, 7/8 (D-005).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RawFte")]
 pub struct Fte {
     numerator: u32,
     denominator: u32,
+}
+
+#[derive(Deserialize)]
+struct RawFte {
+    numerator: u32,
+    denominator: u32,
+}
+
+impl TryFrom<RawFte> for Fte {
+    type Error = String;
+
+    fn try_from(raw: RawFte) -> Result<Self, Self::Error> {
+        Self::new(raw.numerator, raw.denominator).ok_or_else(|| {
+            format!(
+                "fte {}/{} outside 0 < n <= d",
+                raw.numerator, raw.denominator
+            )
+        })
+    }
 }
 
 impl Fte {
@@ -136,7 +168,8 @@ impl Fte {
 }
 
 /// Full-time norm of an employment: daily and weekly, default 8 h / 40 h (D-005).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FullTimeNorm {
     /// Daily full-time norm.
     pub daily: Minutes,
@@ -184,7 +217,8 @@ pub struct AttendanceEvent {
 }
 
 /// Attendance event kinds catalog; a new kind is a contract change (D-023, D-025).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum AttendanceEventKind {
     /// Start of work.
     In,
@@ -226,7 +260,8 @@ pub struct Employment {
 }
 
 /// Plan of one day of an employment (D-026).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DayPlan {
     /// The day the plan is for (a night shift belongs to the day it starts on).
     pub date: civil::Date,
@@ -237,7 +272,8 @@ pub struct DayPlan {
 }
 
 /// Type of a planned day (D-026).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum DayType {
     /// Working day.
     Work,
@@ -248,7 +284,8 @@ pub enum DayType {
 }
 
 /// One planned shift.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Shift {
     /// Start of the shift.
     pub start: Timestamp,
@@ -259,7 +296,8 @@ pub struct Shift {
 }
 
 /// An approved absence (D-027).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Absence {
     /// Identifier.
     pub id: AbsenceId,
@@ -270,7 +308,8 @@ pub struct Absence {
 }
 
 /// Extent of an absence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum AbsenceSpan {
     /// Whole days.
     Days(DateRange),
@@ -284,7 +323,8 @@ pub enum AbsenceSpan {
 }
 
 /// Absence behaviour catalog (D-027, D-029).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum AbsenceBehaviour {
     /// Annual leave.
     AnnualLeave,
@@ -387,7 +427,8 @@ pub enum OffPlanCategory {
 }
 
 /// Where overtime goes (D-024).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum OvertimeDestination {
     /// Time bank.
     Bank,
@@ -409,7 +450,8 @@ pub struct SuggestionKey {
 }
 
 /// One version of a settlement policy (D-029). The engine has no defaults: every value comes from here.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PolicyVersion {
     /// Working-time system.
     pub system: WorkingTimeSystem,
@@ -457,7 +499,8 @@ impl PolicyVersion {
 }
 
 /// Working-time system (D-029).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum WorkingTimeSystem {
     /// Basic system.
     Basic,
@@ -473,7 +516,8 @@ pub enum WorkingTimeSystem {
 }
 
 /// Settlement period: length in months and the month it is anchored to (D-024).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PeriodDefinition {
     /// Length in months.
     pub months: u8,
@@ -482,11 +526,13 @@ pub struct PeriodDefinition {
 }
 
 /// A percentage, e.g. 50 or 100.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct Percent(pub u16);
 
 /// Unpaid break when nobody recorded it (D-029 C).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum UnpaidBreakWithoutAttendanceEvent {
     /// Deducted per plan.
     DeductPerPlan,
@@ -495,7 +541,8 @@ pub enum UnpaidBreakWithoutAttendanceEvent {
 }
 
 /// Time bank at the end of a period (D-024).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum BankAtPeriodEnd {
     /// Balance carries over.
     CarryOver,
@@ -505,7 +552,8 @@ pub enum BankAtPeriodEnd {
 
 /// Effect of a day off not given back by the end of the period (D-029 F).
 // TODO(decyzja): variants beyond the labour-code default are open until brief 08.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum UnreturnedDayOff {
     /// Labour-code default: paid with the higher overtime supplement.
     HigherSupplement,
