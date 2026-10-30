@@ -1,10 +1,12 @@
 use engine::{
-    Absence, AbsenceBehaviour, AbsenceSpan, AttendanceEvent, AttendanceEventKind, DayPlan,
-    EmploymentId, Fte, FullTimeNorm, Minutes, PersonId, Temporal,
+    Absence, AbsenceBehaviour, AbsenceSpan, AttendanceEvent, AttendanceEventKind, DayPlan, DayType,
+    EmploymentId, Fte, FullTimeNorm, Minutes, PersonId, Shift, Temporal,
 };
+use jiff::Timestamp;
 use jiff::ToSpan;
 use jiff::civil;
 use jiff_sqlx::ToSqlx;
+use prost::Message;
 use serde::{Deserialize, Serialize};
 use sqlx::PgExecutor;
 use uuid::Uuid;
@@ -195,11 +197,14 @@ pub async fn upsert_plans(
     let employments: Vec<Uuid> = rows.iter().map(|r| r.value.employment.0).collect();
     let months: Vec<jiff_sqlx::Date> = rows.iter().map(|r| r.value.month.to_sqlx()).collect();
     let persons: Vec<Uuid> = rows.iter().map(|r| r.value.person.0).collect();
-    let days = json(rows.iter().map(|r| &r.value.days))?;
+    let days: Vec<Vec<u8>> = rows
+        .iter()
+        .map(|r| encode_plan_days(&r.value.days))
+        .collect();
     let versions: Vec<i64> = rows.iter().map(|r| r.version).collect();
     sqlx::query!(
         "INSERT INTO plans_copy (employment_id, month, person_id, days, version)
-         SELECT * FROM UNNEST($1::uuid[], $2::date[], $3::uuid[], $4::jsonb[], $5::int8[])
+         SELECT * FROM UNNEST($1::uuid[], $2::date[], $3::uuid[], $4::bytea[], $5::int8[])
          ON CONFLICT (employment_id, month) DO UPDATE
          SET person_id = EXCLUDED.person_id, days = EXCLUDED.days, version = EXCLUDED.version
          WHERE plans_copy.version < EXCLUDED.version",
@@ -293,4 +298,105 @@ fn json<T: Serialize>(
     values
         .map(|v| serde_json::to_value(v).map_err(|e| sqlx::Error::Encode(Box::new(e))))
         .collect()
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct PlanMonthBytes {
+    #[prost(message, repeated, tag = "1")]
+    days: Vec<PlanDayBytes>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct PlanDayBytes {
+    #[prost(int32, tag = "1")]
+    days_since_epoch: i32,
+    #[prost(int32, tag = "2")]
+    day_type: i32,
+    #[prost(message, repeated, tag = "3")]
+    shifts: Vec<ShiftBytes>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct ShiftBytes {
+    #[prost(int64, tag = "1")]
+    start_second: i64,
+    #[prost(int64, tag = "2")]
+    end_second: i64,
+    #[prost(int64, optional, tag = "3")]
+    break_minutes: Option<i64>,
+}
+
+const EPOCH: civil::Date = civil::date(1970, 1, 1);
+
+pub(crate) fn encode_plan_days(days: &[DayPlan]) -> Vec<u8> {
+    PlanMonthBytes {
+        days: days
+            .iter()
+            .map(|d| PlanDayBytes {
+                days_since_epoch: (d.date - EPOCH).get_days(),
+                day_type: match d.day_type {
+                    DayType::Work => 0,
+                    DayType::DayOff => 1,
+                    DayType::SundayHoliday => 2,
+                },
+                shifts: d
+                    .shifts
+                    .iter()
+                    .map(|s| ShiftBytes {
+                        start_second: s.start.as_second(),
+                        end_second: s.end.as_second(),
+                        break_minutes: s.break_minutes.map(|m| m.0),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+    .encode_to_vec()
+}
+
+pub(crate) fn decode_plan_days(bytes: &[u8]) -> Result<Vec<DayPlan>, String> {
+    let month = PlanMonthBytes::decode(bytes).map_err(|e| e.to_string())?;
+    let timestamp = |s: i64| Timestamp::from_second(s).map_err(|e| e.to_string());
+    month
+        .days
+        .into_iter()
+        .map(|d| {
+            Ok(DayPlan {
+                date: EPOCH
+                    .checked_add(i64::from(d.days_since_epoch).days())
+                    .map_err(|e| e.to_string())?,
+                day_type: match d.day_type {
+                    0 => DayType::Work,
+                    1 => DayType::DayOff,
+                    2 => DayType::SundayHoliday,
+                    other => return Err(format!("day type {other}")),
+                },
+                shifts: d
+                    .shifts
+                    .into_iter()
+                    .map(|s| {
+                        Ok(Shift {
+                            start: timestamp(s.start_second)?,
+                            end: timestamp(s.end_second)?,
+                            break_minutes: s.break_minutes.map(Minutes),
+                        })
+                    })
+                    .collect::<Result<_, String>>()?,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plan_days_survive_the_binary_format() {
+        for i in 0..50 {
+            for e in synth::generate(synth::DEFAULT_SEED, i, 2026).employments {
+                assert_eq!(decode_plan_days(&encode_plan_days(&e.plans)), Ok(e.plans));
+            }
+        }
+    }
 }

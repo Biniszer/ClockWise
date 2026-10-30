@@ -153,7 +153,7 @@ pub async fn process_next(
     let Some(job) = claim(pool).await? else {
         return Ok(None);
     };
-    match run(pool, store, threads, &job).await {
+    match run(pool, store, threads, &job, BATCH).await {
         Ok(url) => finish(pool, job.id, &url).await?,
         Err(e) => {
             tracing::error!(job = %job.id, error = %e, "report failed");
@@ -168,25 +168,31 @@ pub async fn run(
     store: &Arc<AmazonS3>,
     threads: &Arc<ThreadPool>,
     job: &Job,
+    batch: usize,
 ) -> Result<String, ReportError> {
     let path = object_path(job.id);
     let object: Arc<dyn ObjectStore> = store.clone();
     let mut writer = BufWriter::new(object, path.clone());
     let mut encoder = zstd::Encoder::new(Vec::new(), 3)?;
     let range = job.range;
-    let batches: Vec<Vec<PersonId>> = job.persons.chunks(BATCH).map(<[_]>::to_vec).collect();
+    let batches: Vec<Vec<PersonId>> = job
+        .persons
+        .chunks(batch.max(1))
+        .map(<[_]>::to_vec)
+        .collect();
     let load = |batch: Vec<PersonId>| {
         let pool = pool.clone();
         tokio::spawn(async move { crate::load(&pool, &batch, range).await })
     };
-    let mut next = batches.first().cloned().map(load);
-    let mut index = 0;
-    while let Some(loading) = next.take() {
-        let loaded = loading
-            .await
-            .map_err(|e| ReportError::Task(e.to_string()))??;
-        index += 1;
-        next = batches.get(index).cloned().map(load);
+    let ahead = (pool.options().get_max_connections() as usize)
+        .saturating_sub(1)
+        .max(1);
+    let mut pending = batches.into_iter();
+    let mut loading: std::collections::VecDeque<_> =
+        pending.by_ref().take(ahead).map(load).collect();
+    while let Some(next) = loading.pop_front() {
+        let loaded = next.await.map_err(|e| ReportError::Task(e.to_string()))??;
+        loading.extend(pending.next().map(load));
         let threads = threads.clone();
         let (returned, bytes) =
             tokio::task::spawn_blocking(move || encode_batch(&threads, &loaded, range, encoder))

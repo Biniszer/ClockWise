@@ -79,8 +79,10 @@ fn valid_timeout(v: &str) -> bool {
 }
 
 pub fn pool(database_url: &str, settings: &PoolSettings) -> Result<PgPool, sqlx::Error> {
-    let options = PgConnectOptions::from_str(database_url)?
-        .options([("statement_timeout", settings.statement_timeout.as_str())]);
+    let options = PgConnectOptions::from_str(database_url)?.options([
+        ("statement_timeout", settings.statement_timeout.as_str()),
+        ("jit", "off"),
+    ]);
     Ok(PgPoolOptions::new()
         .max_connections(settings.max_connections)
         .acquire_timeout(Duration::from_secs(1))

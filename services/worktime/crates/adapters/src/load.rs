@@ -1,9 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use engine::{
-    Absence, AbsenceId, AttendanceEvent, AttendanceEventId, DateRange, DayPlan, Employment,
-    EmploymentId, Issue, IssueKind, Minutes, PersonId, PersonInput, PolicyVersion, Temporal,
-    Validity,
+    Absence, AbsenceId, AttendanceEvent, AttendanceEventId, DateRange, Employment, EmploymentId,
+    Issue, IssueKind, Minutes, PersonId, PersonInput, PolicyVersion, Temporal, Validity,
 };
 use jiff::ToSpan;
 use jiff::civil;
@@ -44,15 +43,18 @@ pub async fn load(
     range: DateRange,
 ) -> Result<Vec<Loaded>, LoadError> {
     let ids: Vec<Uuid> = persons.iter().map(|p| p.0).collect();
-    let known: BTreeSet<Uuid> =
-        sqlx::query_scalar!("SELECT id FROM persons_copy WHERE id = ANY($1)", &ids)
-            .fetch_all(pool)
-            .await?
-            .into_iter()
-            .collect();
+    let known: BTreeSet<Uuid> = sqlx::query_scalar!(
+        "SELECT c.id FROM unnest($1::uuid[]) AS p(id) JOIN persons_copy c ON c.id = p.id",
+        &ids
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
     let employments = sqlx::query!(
-        r#"SELECT id, person_id, data AS "data: Json<EmploymentData>"
-           FROM employments_copy WHERE person_id = ANY($1) ORDER BY id"#,
+        r#"SELECT e.id, e.person_id, e.data AS "data: Json<EmploymentData>"
+           FROM unnest($1::uuid[]) AS p(id) JOIN employments_copy e ON e.person_id = p.id
+           ORDER BY e.id"#,
         &ids
     )
     .fetch_all(pool)
@@ -111,9 +113,9 @@ pub async fn load(
         .timestamp();
 
     let events = sqlx::query!(
-        r#"SELECT id, person_id, at AS "at: jiff_sqlx::Timestamp", kind, uncertain, remote
-           FROM attendance_events_copy
-           WHERE person_id = ANY($1) AND at >= $2 AND at < $3"#,
+        r#"SELECT e.id, e.person_id, e.at AS "at: jiff_sqlx::Timestamp", e.kind, e.uncertain, e.remote
+           FROM unnest($1::uuid[]) AS p(id) JOIN attendance_events_copy e ON e.person_id = p.id
+           WHERE e.at >= $2 AND e.at < $3"#,
         &ids,
         from.to_sqlx() as _,
         until.to_sqlx() as _,
@@ -122,8 +124,9 @@ pub async fn load(
     .await?;
     let first_month = lo.first_of_month();
     let plans = sqlx::query!(
-        r#"SELECT employment_id, days AS "days: Json<Vec<DayPlan>>"
-           FROM plans_copy WHERE person_id = ANY($1) AND month BETWEEN $2 AND $3"#,
+        r#"SELECT e.employment_id, e.days
+           FROM unnest($1::uuid[]) AS p(id) JOIN plans_copy e ON e.person_id = p.id
+           WHERE e.month BETWEEN $2 AND $3"#,
         &ids,
         first_month.to_sqlx() as _,
         hi.to_sqlx() as _,
@@ -131,9 +134,10 @@ pub async fn load(
     .fetch_all(pool)
     .await?;
     let absences = sqlx::query!(
-        r#"SELECT id, employment_id, data AS "data: Json<AbsenceData>"
-           FROM absences_copy WHERE person_id = ANY($1) AND dates && daterange($2, $3, '[]')
-           ORDER BY id"#,
+        r#"SELECT e.id, e.employment_id, e.data AS "data: Json<AbsenceData>"
+           FROM unnest($1::uuid[]) AS p(id) JOIN absences_copy e ON e.person_id = p.id
+           WHERE e.dates && daterange($2, $3, '[]')
+           ORDER BY e.id"#,
         &ids,
         lo.to_sqlx() as _,
         hi.to_sqlx() as _,
@@ -158,13 +162,14 @@ pub async fn load(
         }
     }
     for row in plans {
+        let days = crate::copies::decode_plan_days(&row.days).map_err(LoadError::Data)?;
         if let Some(&(person, i)) = employment_owner.get(&row.employment_id) {
             let w = windows[&person];
             if let Some(list) = by_person.get_mut(&person) {
                 list[i]
                     .0
                     .plans
-                    .extend(row.days.0.into_iter().filter(|d| w.contains(d.date)));
+                    .extend(days.into_iter().filter(|d| w.contains(d.date)));
             }
         }
     }

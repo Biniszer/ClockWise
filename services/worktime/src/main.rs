@@ -96,6 +96,7 @@ const STALE_JOB: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 const IDLE_POLL: std::time::Duration = std::time::Duration::from_secs(1);
 
 async fn worker_reports(config: Config) -> anyhow::Result<()> {
+    let report_threads = report_threads()?;
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
     let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(4, "120s"))?;
@@ -106,7 +107,7 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
     );
     let threads = std::sync::Arc::new(
         rayon::ThreadPoolBuilder::new()
-            .num_threads(std::thread::available_parallelism()?.get())
+            .num_threads(report_threads)
             .build()?,
     );
     let health = infra::server::layers(infra::health::router(vec![infra::health::database(
@@ -150,4 +151,19 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
     tracing::info!("stopped");
     telemetry.shutdown();
     result.context("serve")
+}
+
+fn report_threads() -> anyhow::Result<usize> {
+    match std::env::var("WORKTIME_REPORT_THREADS") {
+        Ok(v) => v
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| *n > 0)
+            .with_context(|| format!("WORKTIME_REPORT_THREADS: {v:?} is not a positive integer")),
+        Err(_) => Ok(std::thread::available_parallelism()?
+            .get()
+            .saturating_sub(2)
+            .max(1)),
+    }
 }
