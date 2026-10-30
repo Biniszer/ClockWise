@@ -94,12 +94,12 @@ measured time and calculated on a `rayon` pool.
 
 AMD Ryzen 9 7900X (24 threads), seed `0xC10C4715E`, year 2026, engine only (no database):
 
-| Scenario | Time | Target |
-|---|---|---|
-| 400 people × year | 0.043 s | < 1 s (legacy .NET system: 3 s) |
-| 10 000 people × year | 1.06 s | < 30 s |
-| 100 000 people × year | 10.8 s | < 5 min |
-| 1 person × month, single thread | p50 0.054 ms, p95 0.077 ms | p95 < 100 ms |
+| Scenario | Time |
+|---|---|
+| 400 people × year | 0.043 s (legacy .NET system: 3 s) |
+| 10 000 people × year | 1.06 s |
+| 100 000 people × year | 10.8 s |
+| 1 person × month, single thread | p50 0.054 ms, p95 0.077 ms |
 
 Throughput stays at ~0.11 ms per person-year from 400 to 100 000 people; peak memory 340 MB.
 
@@ -107,6 +107,18 @@ The first version took 78 s for 100 000 people. Timing each pipeline step showed
 per-day measures loop, which scanned every attendance event, segment and plan of the year for every day. Indexing those
 facts by date once, and finding shifts and working days by binary search instead of linear scans, made one
 person-year 6.8× faster on one thread (4.89 ms → 0.72 ms) and the 100 000-people run 7.3× faster.
+
+With the database, `pnpm nx run worktime:bench-live` serves `GET /v1/persons/{id}/calculation` for a random person ×
+month out of 100 000 people × year in Postgres (20 s per run):
+
+| Clients | Requests/s | p50 | p95 | p99 |
+|---|---|---|---|---|
+| 1 | 538 | 1.8 ms | 2.5 ms | 3.0 ms |
+| 16 | 3 785 | 3.9 ms | 6.9 ms | 9.5 ms |
+| 64 | 4 156 | 15.1 ms | 17.6 ms | 19.9 ms |
+
+Target: p95 < 5 ms with one client; report targets are set at twice the measured time once reports run against
+the database.
 
 ## Contracts
 

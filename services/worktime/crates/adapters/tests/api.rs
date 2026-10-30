@@ -8,11 +8,16 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use common::*;
-use engine::{DayPlan, DayType, EmploymentId, IssueKind, PersonId, Shift};
+use engine::{
+    AttendanceEvent, AttendanceEventId, AttendanceEventKind, DayPlan, DayType, EmploymentId,
+    IssueKind, PersonId, Shift,
+};
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use testcontainers_modules::postgres::Postgres;
+use testcontainers_modules::testcontainers::ContainerAsync;
 use tower::ServiceExt;
 
 async fn call(
@@ -54,7 +59,7 @@ async fn create(router: &Router, name: &str, monthly: bool) -> String {
     body["id"].as_str().unwrap().to_owned()
 }
 
-async fn setup() -> (impl Drop, PgPool, Router) {
+async fn setup() -> (ContainerAsync<Postgres>, PgPool, Router) {
     let (pg, pool) = db().await;
     let router = adapters::http::router(pool.clone());
     (pg, pool, router)
@@ -304,4 +309,173 @@ async fn malformed_requests_are_problem_details() {
 fn spec_from_code_matches_the_contract() {
     let contract = include_str!("../../../../../contracts/openapi/worktime/v1.yaml");
     assert_eq!(adapters::http::openapi().to_yaml().unwrap(), contract);
+}
+
+async fn person_with_day(pool: &PgPool, events: &[(u128, i8, AttendanceEventKind)]) -> PersonId {
+    let (root, dept) = (id(100), id(101));
+    department(pool, root, None, Some("Europe/Warsaw")).await;
+    department(pool, dept, Some(root), None).await;
+    policy(pool, id(200), &sample_policy(true)).await;
+    assign(pool, "department", dept, Some(id(200)), "2000-01-01").await;
+    let person = PersonId(id(1));
+    employment(pool, person, id(11), dept).await;
+    let day = date(2026, 3, 2);
+    let tz = TimeZone::get("Europe/Warsaw").unwrap();
+    let at = |h| day.at(h, 0, 0, 0).to_zoned(tz.clone()).unwrap().timestamp();
+    let plan = PlanMonth {
+        employment: EmploymentId(id(11)),
+        person,
+        month: day.first_of_month(),
+        days: vec![DayPlan {
+            date: day,
+            day_type: DayType::Work,
+            shifts: vec![Shift {
+                start: at(6),
+                end: at(14),
+                break_minutes: None,
+            }],
+        }],
+    };
+    copies::upsert_plans(pool, &[v(plan)]).await.unwrap();
+    let rows: Vec<_> = events
+        .iter()
+        .map(|&(n, h, kind)| {
+            v((
+                person,
+                AttendanceEvent {
+                    id: AttendanceEventId(id(n)),
+                    at: at(h),
+                    kind,
+                    uncertain: false,
+                    remote: false,
+                },
+            ))
+        })
+        .collect();
+    copies::upsert_attendance_events(pool, &rows).await.unwrap();
+    person
+}
+
+#[tokio::test]
+async fn calculation_of_a_day_matches_the_engine() {
+    let (_pg, pool, router) = setup().await;
+    let person = person_with_day(
+        &pool,
+        &[
+            (1, 6, AttendanceEventKind::In),
+            (2, 14, AttendanceEventKind::Out),
+        ],
+    )
+    .await;
+
+    let (status, body) = call(
+        &router,
+        "GET",
+        &format!(
+            "/v1/persons/{}/calculation?from=2026-03-02&to=2026-03-02",
+            person.0
+        ),
+        None,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["days"][0]["measures"]["worked"], 480);
+    assert_eq!(body["days"][0]["employmentId"], id(11).to_string());
+    let r = engine::DateRange {
+        start: date(2026, 3, 2),
+        end: date(2026, 3, 2),
+    };
+    let loaded = adapters::load(&pool, &[person], r).await.unwrap();
+    assert_eq!(
+        body,
+        serde_json::to_value(engine::calculate(&loaded[0].input, r)).unwrap()
+    );
+}
+
+#[tokio::test]
+async fn missing_out_is_a_blocking_issue_with_a_suggestion() {
+    let (_pg, pool, router) = setup().await;
+    let person = person_with_day(&pool, &[(1, 6, AttendanceEventKind::In)]).await;
+
+    let (status, body) = call(
+        &router,
+        "GET",
+        &format!(
+            "/v1/persons/{}/calculation?from=2026-03-02&to=2026-03-02",
+            person.0
+        ),
+        None,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let issue = body["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["code"] == "missing_out")
+        .unwrap();
+    assert_eq!(issue["blocksClosing"], true);
+    assert_eq!(issue["attendanceEvent"], id(1).to_string());
+    assert_eq!(issue["suggestion"]["kind"], "out");
+}
+
+#[tokio::test]
+async fn calculation_rejects_bad_ranges_and_unknown_people() {
+    let (_pg, _pool, router) = setup().await;
+    let person = id(1);
+    let get = |query: &str| {
+        let router = router.clone();
+        let uri = format!("/v1/persons/{person}/calculation?{query}");
+        async move { call(&router, "GET", &uri, None).await }
+    };
+
+    let (status, body) = get("from=2026-03-02&to=2026-03-01").await;
+    assert_eq!(
+        (status, body["code"].clone()),
+        (StatusCode::BAD_REQUEST, json!("validation"))
+    );
+    let (status, _) = get("from=2026-01-01&to=2027-01-02").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = get("from=2026-01-01&to=2027-01-01").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = get("from=2026-03-01&to=2026-03-31").await;
+    assert_eq!(
+        (status, body["code"].clone()),
+        (StatusCode::NOT_FOUND, json!("person_not_found"))
+    );
+}
+
+#[tokio::test]
+async fn statement_timeout_ends_a_blocked_request() {
+    let (pg, pool, _) = setup().await;
+    let port = pg.get_host_port_ipv4(5432).await.unwrap();
+    let url = format!("postgres://postgres:postgres@127.0.0.1:{port}/postgres");
+    let limited = infra::db::pool(&url, &infra::db::PoolSettings::new(2, "200ms")).unwrap();
+    let router = adapters::http::router(limited);
+    let mut lock = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE persons_copy IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await
+        .unwrap();
+
+    let started = std::time::Instant::now();
+    let (status, body) = call(
+        &router,
+        "GET",
+        &format!(
+            "/v1/persons/{}/calculation?from=2026-03-01&to=2026-03-31",
+            id(1)
+        ),
+        None,
+    )
+    .await;
+
+    assert_eq!(
+        (status, body["code"].clone()),
+        (StatusCode::INTERNAL_SERVER_ERROR, json!("internal"))
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    lock.rollback().await.unwrap();
 }

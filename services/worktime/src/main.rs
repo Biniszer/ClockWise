@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use anyhow::Context as _;
 use infra::config::Config;
-use sqlx::postgres::PgPoolOptions;
+use infra::db::PoolSettings;
 
 const SERVICE: &str = "worktime";
 
@@ -62,10 +62,8 @@ fn main() -> ExitCode {
 async fn api(config: Config) -> anyhow::Result<()> {
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
-    let pool = PgPoolOptions::new()
-        .acquire_timeout(std::time::Duration::from_secs(1))
-        .connect_lazy(&config.database_url)
-        .context("database pool")?;
+    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(16, "2s"))?;
+    let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
     let router = infra::server::layers(
         infra::health::router(vec![infra::health::database(pool.clone())])
             .merge(adapters::http::router(pool)),
@@ -88,11 +86,8 @@ async fn api(config: Config) -> anyhow::Result<()> {
 }
 
 async fn migrate(config: Config) -> anyhow::Result<()> {
-    let pool = PgPoolOptions::new()
-        .max_connections(1)
-        .connect(&config.database_url)
-        .await
-        .context("connect to the database")?;
+    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(1, "0"))
+        .context("database pool")?;
     adapters::MIGRATOR.run(&pool).await.context("migrate")?;
     Ok(())
 }

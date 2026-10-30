@@ -3719,7 +3719,10 @@ version = "0.1.0"
 dependencies = [
  "adapters",
  "anyhow",
+ "axum",
  "infra",
+ "jiff",
+ "reqwest",
  "sqlx",
  "synth",
  "tokio",
