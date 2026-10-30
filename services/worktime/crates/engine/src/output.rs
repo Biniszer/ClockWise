@@ -6,7 +6,8 @@ use jiff::Timestamp;
 use jiff::civil;
 
 use crate::model::{
-    AbsenceId, DateRange, EmploymentId, Minutes, PunchId, PunchKind, SegmentKey, SuggestionKey,
+    AbsenceId, AttendanceEventId, AttendanceEventKind, DateRange, EmploymentId, Minutes,
+    SegmentKey, SuggestionKey,
 };
 
 /// Result of [`crate::calculate`] for one person and a range of work dates.
@@ -29,7 +30,7 @@ impl Calculation {
     }
 }
 
-/// A pair of punches (in–out) after corrections; the unit assigned to an employment (D-005, D-023).
+/// A pair of attendance events (in–out) after corrections; the unit assigned to an employment (D-005, D-023).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     /// Stable key, used by corrections.
@@ -40,7 +41,7 @@ pub struct Segment {
     pub work_date: civil::Date,
     /// Start of work.
     pub start: Timestamp,
-    /// End of work (a suggested end when the closing punch is missing).
+    /// End of work (a suggested end when the closing attendance event is missing).
     pub end: Timestamp,
     /// `false` when the segment rests on a suggestion or has a record error; blocks closing.
     pub certain: bool,
@@ -55,7 +56,7 @@ pub struct Interruption {
     pub kind: InterruptionKind,
     /// Start.
     pub start: Timestamp,
-    /// End (a suggested end for a break without its end punch).
+    /// End (a suggested end for a break without its end attendance event).
     pub end: Timestamp,
     /// `false` when the end is only suggested.
     pub certain: bool,
@@ -72,13 +73,13 @@ pub enum InterruptionKind {
     BusinessExit,
 }
 
-/// A missing punch computed from the plan or the break limit; never a fact without a correction (D-023).
+/// A missing attendance event computed from the plan or the break limit; never a fact without a correction (D-023).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PunchSuggestion {
+pub struct AttendanceEventSuggestion {
     /// Stable key for `AcceptSuggestion`.
     pub key: SuggestionKey,
-    /// Suggested punch kind.
-    pub kind: PunchKind,
+    /// Suggested attendance event kind.
+    pub kind: AttendanceEventKind,
     /// Suggested instant.
     pub at: Timestamp,
 }
@@ -238,43 +239,43 @@ pub enum IssueKind {
     /// Second `In` above the merge threshold; fixes: cancel it or add an `Out` (D-031).
     ExtraIn {
         /// The extra (later) `In`.
-        punch: PunchId,
+        attendance_event: AttendanceEventId,
     },
     /// Second `Out` above the merge threshold; fixes: cancel the earlier one or add an `In` (D-031).
     ExtraOut {
         /// The earlier `Out`.
-        punch: PunchId,
+        attendance_event: AttendanceEventId,
     },
     /// `In` without `Out`.
     MissingOut {
         /// The `In`.
-        punch: PunchId,
+        attendance_event: AttendanceEventId,
         /// Suggested `Out`, when a plan exists on the same work date.
-        suggestion: Option<PunchSuggestion>,
+        suggestion: Option<AttendanceEventSuggestion>,
     },
     /// `Out` without `In`.
     MissingIn {
         /// The `Out`.
-        punch: PunchId,
+        attendance_event: AttendanceEventId,
         /// Suggested `In`, when a plan exists on the same work date.
-        suggestion: Option<PunchSuggestion>,
+        suggestion: Option<AttendanceEventSuggestion>,
     },
     /// Break without its end; suggestion = start + remaining break limit (D-031).
     OpenBreak {
         /// The `BreakStart`.
-        punch: PunchId,
+        attendance_event: AttendanceEventId,
         /// Suggested `BreakEnd`.
-        suggestion: PunchSuggestion,
+        suggestion: AttendanceEventSuggestion,
     },
-    /// Break or exit punch without its counterpart, or outside work (D-031).
-    UnmatchedPunch {
-        /// The punch.
-        punch: PunchId,
+    /// Break or exit attendance event without its counterpart, or outside work (D-031).
+    UnmatchedAttendanceEvent {
+        /// The attendance event.
+        attendance_event: AttendanceEventId,
     },
     /// Private or business exit without return (D-031).
     ExitWithoutReturn {
-        /// The exit punch.
-        punch: PunchId,
+        /// The exit attendance event.
+        attendance_event: AttendanceEventId,
     },
     /// A pair longer than 24 hours (D-031).
     MultiDayPair {

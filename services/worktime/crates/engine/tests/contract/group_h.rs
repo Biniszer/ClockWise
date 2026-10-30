@@ -1,6 +1,6 @@
 //! Group H: policy content (D-029, D-031, D-036).
 //! Common input: basic system, plan 6–14, off-plan threshold 15 min, lateness tolerance 5 min, paid break
-//! 15 min, unpaid 0. Where a case lists only the punches in the middle of the day, In/Out follow the plan.
+//! 15 min, unpaid 0. Where a case lists only the attendance events in the middle of the day, In/Out follow the plan.
 
 use engine::{AbsenceBehaviour, IssueKind, Measure, Minutes, OffPlanCategory, WorkingTimeSystem};
 
@@ -20,7 +20,7 @@ fn h(hours: i64, minutes: i64) -> Minutes {
 
 #[test]
 fn t30_off_plan_time() {
-    let s = common().punches(["IN 05:40", "OUT 14:25"]);
+    let s = common().attendance_events(["IN 05:40", "OUT 14:25"]);
     assert_eq!(m(&s, Measure::OffPlanUnapproved), h(0, 45));
     assert_eq!(m(&s, Measure::Worked), h(8, 0));
 
@@ -31,24 +31,24 @@ fn t30_off_plan_time() {
 
 #[test]
 fn t31_below_threshold() {
-    let s = common().punches(["IN 05:50", "OUT 14:10"]);
+    let s = common().attendance_events(["IN 05:50", "OUT 14:10"]);
     assert_eq!(m(&s, Measure::OffPlanUnapproved), Minutes::ZERO);
     assert_eq!(m(&s, Measure::Worked), h(8, 0));
 }
 
 #[test]
 fn t32_lateness() {
-    let within = common().punches(["IN 06:04", "OUT 14:00"]);
+    let within = common().attendance_events(["IN 06:04", "OUT 14:00"]);
     assert_eq!(m(&within, Measure::Lateness), Minutes::ZERO);
     // Counted from the actual start, not from the tolerance.
-    let late = common().punches(["IN 06:07", "OUT 14:00"]);
+    let late = common().attendance_events(["IN 06:07", "OUT 14:00"]);
     assert_eq!(m(&late, Measure::Lateness), h(0, 7));
 }
 
 #[test]
 fn t33_making_up() {
     let s = common()
-        .punches([
+        .attendance_events([
             "IN 06:00",
             "PRIVATE_OUT 10:00",
             "PRIVATE_RETURN 11:00",
@@ -65,12 +65,14 @@ fn t33_making_up() {
 
 #[test]
 fn t34_break_overrun() {
-    let s = common().policy(|p| p.unpaid_break = Minutes(30)).punches([
-        "IN 06:00",
-        "BREAK_START 10:00",
-        "BREAK_END 11:10",
-        "OUT 14:00",
-    ]);
+    let s = common()
+        .policy(|p| p.unpaid_break = Minutes(30))
+        .attendance_events([
+            "IN 06:00",
+            "BREAK_START 10:00",
+            "BREAK_END 11:10",
+            "OUT 14:00",
+        ]);
     // 45 min within the limit (15 paid + 30 unpaid), 25 min over it; all but the paid part deducted.
     assert_eq!(m(&s, Measure::PaidBreaks), h(0, 15));
     assert_eq!(m(&s, Measure::BreakOverrun), h(0, 25));
@@ -78,10 +80,10 @@ fn t34_break_overrun() {
 }
 
 #[test]
-fn t35_absence_and_punches() {
+fn t35_absence_and_attendance_events() {
     let r = common()
         .absence_days(AbsenceBehaviour::AnnualLeave, 0, 0)
-        .punches(["IN 06:00", "OUT 14:00"])
+        .attendance_events(["IN 06:00", "OUT 14:00"])
         .run();
     assert!(
         r.issues
@@ -100,7 +102,7 @@ fn t55_hourly_absence() {
         0,
         "16:00",
     );
-    let s = base.clone().punches(["IN 08:00", "OUT 12:00"]);
+    let s = base.clone().attendance_events(["IN 08:00", "OUT 12:00"]);
     let r = s.run();
     let day = Scenario::day(&r, s.date(0));
     assert_eq!(day.get(Measure::Worked), h(4, 0));
@@ -110,7 +112,7 @@ fn t55_hourly_absence() {
     );
     assert!(r.issues.is_empty(), "{:?}", r.issues);
 
-    let overlap = base.punches(["IN 08:00", "OUT 14:00"]).run();
+    let overlap = base.attendance_events(["IN 08:00", "OUT 14:00"]).run();
     assert!(
         overlap
             .issues
@@ -127,10 +129,10 @@ fn t56_business_trip_from_noon() {
         .plan_on(1, "08:00", "16:00")
         .plan_on(2, "08:00", "16:00")
         .absence_hours(AbsenceBehaviour::WorkEquivalent, 0, "12:00", 2, "16:00")
-        .punches(["IN 08:00", "BUSINESS_OUT 12:00"]);
+        .attendance_events(["IN 08:00", "BUSINESS_OUT 12:00"]);
     let r = s.run();
 
-    // Day 1: 4 h from punches + 4 h of the trip; days 2–3: hours from the plan.
+    // Day 1: 4 h from attendance events + 4 h of the trip; days 2–3: hours from the plan.
     for day in 0..3 {
         assert_eq!(
             Scenario::day(&r, s.date(day)).get(Measure::Worked),
@@ -146,7 +148,7 @@ fn t57_suggestion_ends_at_absence() {
     let r = scenario()
         .plan("08:00", "16:00")
         .absence_hours(AbsenceBehaviour::PaidAbsence, 0, "12:00", 0, "16:00")
-        .punches(["IN 08:00"]);
+        .attendance_events(["IN 08:00"]);
     let at = r.at("12:00");
     let r = r.run();
     assert!(r.issues.iter().any(
@@ -162,7 +164,7 @@ fn t40_plan_outside_entry_hours() {
         .plan_on(0, "12:00", "16:00")
         .plan_on(1, "12:00", "16:00")
         .plan_on(2, "12:00", "16:00")
-        .punches(["IN 12:00", "OUT 16:00", "+1 IN 07:00", "+1 OUT 16:00"]);
+        .attendance_events(["IN 12:00", "OUT 16:00", "+1 IN 07:00", "+1 OUT 16:00"]);
     let r = s.run();
     let tue = Scenario::day(&r, s.date(1));
     assert_eq!(
@@ -198,7 +200,7 @@ fn r_at(day: i64, time: &str) -> jiff::Timestamp {
 
 #[test]
 fn t41_private_exit_counted() {
-    let punches = [
+    let attendance_events = [
         "IN 06:00",
         "PRIVATE_OUT 10:00",
         "PRIVATE_RETURN 11:00",
@@ -206,12 +208,12 @@ fn t41_private_exit_counted() {
     ];
     let counted = common()
         .policy(|p| p.private_exit_counted = true)
-        .punches(punches);
+        .attendance_events(attendance_events);
     assert_eq!(m(&counted, Measure::Worked), h(8, 0));
     assert_eq!(m(&counted, Measure::PrivateExits), h(1, 0));
     assert_eq!(m(&counted, Measure::MakeUp), Minutes::ZERO);
 
-    let deducted = common().punches(punches);
+    let deducted = common().attendance_events(attendance_events);
     assert_eq!(m(&deducted, Measure::Worked), h(7, 0));
 }
 
@@ -227,7 +229,7 @@ fn equivalent() -> Scenario {
 
 #[test]
 fn t58_equivalent_in_plan() {
-    let s = equivalent().punches(["IN 07:00", "OUT 19:00"]);
+    let s = equivalent().attendance_events(["IN 07:00", "OUT 19:00"]);
     assert_eq!(m(&s, Measure::Worked), h(12, 0));
     assert_eq!(m(&s, Measure::DayNorm), h(12, 0));
     assert_eq!(
@@ -238,7 +240,7 @@ fn t58_equivalent_in_plan() {
 
 #[test]
 fn t59_equivalent_over_plan() {
-    let s = equivalent().punches(["IN 07:00", "OUT 20:00"]);
+    let s = equivalent().attendance_events(["IN 07:00", "OUT 20:00"]);
     assert_eq!(m(&s, Measure::OffPlanUnapproved), h(1, 0));
     assert_eq!(m(&s, Measure::Worked), h(12, 0));
 
@@ -254,7 +256,7 @@ fn interrupted() -> Scenario {
 
 #[test]
 fn t60_interrupted_in_plan() {
-    let s = interrupted().punches(["IN 06:00", "OUT 10:00", "IN 14:00", "OUT 18:00"]);
+    let s = interrupted().attendance_events(["IN 06:00", "OUT 10:00", "IN 14:00", "OUT 18:00"]);
     assert_eq!(m(&s, Measure::Worked), h(8, 0));
     assert_eq!(m(&s, Measure::InterruptedGap), h(4, 0));
     assert_eq!(
@@ -266,7 +268,7 @@ fn t60_interrupted_in_plan() {
 
 #[test]
 fn t61_interrupted_early_return() {
-    let s = interrupted().punches(["IN 06:00", "OUT 10:00", "IN 13:30", "OUT 18:00"]);
+    let s = interrupted().attendance_events(["IN 06:00", "OUT 10:00", "IN 13:30", "OUT 18:00"]);
     assert_eq!(m(&s, Measure::OffPlanUnapproved), h(0, 30));
     assert_eq!(m(&s, Measure::InterruptedGap), h(3, 30));
     assert_eq!(m(&s, Measure::Worked), h(8, 0));
@@ -274,7 +276,7 @@ fn t61_interrupted_early_return() {
 
 #[test]
 fn t62_interrupted_longer_first_part() {
-    let s = interrupted().punches(["IN 06:00", "OUT 11:00", "IN 14:00", "OUT 18:00"]);
+    let s = interrupted().attendance_events(["IN 06:00", "OUT 11:00", "IN 14:00", "OUT 18:00"]);
     assert_eq!(m(&s, Measure::OffPlanUnapproved), h(1, 0));
     assert_eq!(m(&s, Measure::InterruptedGap), h(3, 0));
     assert_eq!(m(&s, Measure::Worked), h(8, 0));
@@ -286,8 +288,8 @@ fn t62_interrupted_longer_first_part() {
 
 #[test]
 fn t63_interrupted_shift() {
-    let punches = ["IN 06:00", "OUT 11:00", "IN 15:00", "OUT 18:00"];
-    let s = interrupted().punches(punches);
+    let attendance_events = ["IN 06:00", "OUT 11:00", "IN 15:00", "OUT 18:00"];
+    let s = interrupted().attendance_events(attendance_events);
     assert_eq!(m(&s, Measure::OffPlanUnapproved), h(1, 0));
     assert_eq!(m(&s, Measure::Lateness), h(1, 0));
     assert_eq!(m(&s, Measure::InterruptedGap), h(3, 0));
@@ -297,7 +299,7 @@ fn t63_interrupted_shift() {
     let replanned = scenario()
         .policy(|p| p.system = WorkingTimeSystem::Interrupted)
         .plan_shifts(0, [("06:00", "11:00"), ("15:00", "18:00")])
-        .punches(punches);
+        .attendance_events(attendance_events);
     assert_eq!(m(&replanned, Measure::Worked), h(8, 0));
     assert_eq!(m(&replanned, Measure::InterruptedGap), h(4, 0));
     assert_eq!(m(&replanned, Measure::OffPlanUnapproved), Minutes::ZERO);
@@ -313,7 +315,7 @@ fn t64_task_system() {
     }
     let s = s
         .absence_days(AbsenceBehaviour::AnnualLeave, 2, 2)
-        .punches(["IN 09:00", "OUT 17:30", "+1 IN 08:00"]);
+        .attendance_events(["IN 09:00", "OUT 17:30", "+1 IN 08:00"]);
     let r = s.run();
 
     let period = &r.periods[0].measures;

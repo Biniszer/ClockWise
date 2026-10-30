@@ -6,48 +6,52 @@ use jiff::{SignedDuration, Timestamp, civil};
 
 use crate::ctx::Ctx;
 use crate::model::{
-    CorrectionOp, Minutes, PersonInput, PolicyVersion, Punch, PunchId, PunchKind, SegmentKey,
-    SuggestionKey,
+    AttendanceEvent, AttendanceEventId, AttendanceEventKind, CorrectionOp, Minutes, PersonInput,
+    PolicyVersion, SegmentKey, SuggestionKey,
 };
-use crate::output::{Interruption, InterruptionKind, Issue, IssueKind, PunchSuggestion, Segment};
+use crate::output::{
+    AttendanceEventSuggestion, Interruption, InterruptionKind, Issue, IssueKind, Segment,
+};
 
 /// A pair longer than this is a record error (D-031).
 const MAX_PAIR: SignedDuration = SignedDuration::from_hours(24);
 
-/// Segments and step-1 issues for the whole input; `accepted` are suggestions turned into punches.
+/// Segments and step-1 issues for the whole input; `accepted` are suggestions turned into attendance events.
 pub(crate) fn build(
     ctx: &Ctx<'_>,
     input: &PersonInput,
-    accepted: &[Punch],
+    accepted: &[AttendanceEvent],
 ) -> (Vec<Segment>, Vec<Issue>) {
-    let punches = merge_duplicates(ctx, apply_corrections(input, accepted));
+    let attendance_events = merge_duplicates(ctx, apply_corrections(input, accepted));
     let mut parser = Parser::new(ctx);
-    for p in punches {
-        parser.punch(p);
+    for p in attendance_events {
+        parser.attendance_event(p);
     }
     parser.finish()
 }
 
 /// Accepted suggestions from `AcceptSuggestion` corrections whose key is still suggested; a fact that
 /// arrived meanwhile wins (D-023).
-pub(crate) fn accepted_suggestions(input: &PersonInput, issues: &[Issue]) -> Vec<Punch> {
+pub(crate) fn accepted_suggestions(input: &PersonInput, issues: &[Issue]) -> Vec<AttendanceEvent> {
     input
         .corrections
         .iter()
         .filter_map(|c| match c.op {
-            CorrectionOp::AcceptSuggestion(key) => suggestion(issues, key).map(|s| Punch {
-                id: PunchId(c.id.0),
-                at: s.at,
-                kind: s.kind,
-                uncertain: false,
-                remote: false,
-            }),
+            CorrectionOp::AcceptSuggestion(key) => {
+                suggestion(issues, key).map(|s| AttendanceEvent {
+                    id: AttendanceEventId(c.id.0),
+                    at: s.at,
+                    kind: s.kind,
+                    uncertain: false,
+                    remote: false,
+                })
+            }
             _ => None,
         })
         .collect()
 }
 
-fn suggestion(issues: &[Issue], key: SuggestionKey) -> Option<PunchSuggestion> {
+fn suggestion(issues: &[Issue], key: SuggestionKey) -> Option<AttendanceEventSuggestion> {
     issues.iter().find_map(|i| match i.kind {
         IssueKind::MissingOut {
             suggestion: Some(s),
@@ -66,15 +70,18 @@ fn suggestion(issues: &[Issue], key: SuggestionKey) -> Option<PunchSuggestion> {
     })
 }
 
-pub(crate) fn apply_corrections(input: &PersonInput, accepted: &[Punch]) -> Vec<Punch> {
-    let mut punches = input.punches.clone();
+pub(crate) fn apply_corrections(
+    input: &PersonInput,
+    accepted: &[AttendanceEvent],
+) -> Vec<AttendanceEvent> {
+    let mut attendance_events = input.attendance_events.clone();
     for c in &input.corrections {
         match c.op {
-            CorrectionOp::AddPunch(p) => punches.push(p),
-            CorrectionOp::CancelPunch(id) => punches.retain(|p| p.id != id),
-            CorrectionOp::ReplacePunch { cancel, add } => {
-                punches.retain(|p| p.id != cancel);
-                punches.push(add);
+            CorrectionOp::AddAttendanceEvent(p) => attendance_events.push(p),
+            CorrectionOp::CancelAttendanceEvent(id) => attendance_events.retain(|p| p.id != id),
+            CorrectionOp::ReplaceAttendanceEvent { cancel, add } => {
+                attendance_events.retain(|p| p.id != cancel);
+                attendance_events.push(add);
             }
             // Later pipeline steps or suggestions (`accepted`).
             CorrectionOp::AssignSegment { .. }
@@ -84,16 +91,19 @@ pub(crate) fn apply_corrections(input: &PersonInput, accepted: &[Punch]) -> Vec<
             | CorrectionOp::AcceptDstWarning { .. } => {}
         }
     }
-    punches.extend_from_slice(accepted);
+    attendance_events.extend_from_slice(accepted);
     // Input order must not matter.
-    punches.sort_by_key(|p| (p.at, p.kind, p.id));
-    punches
+    attendance_events.sort_by_key(|p| (p.at, p.kind, p.id));
+    attendance_events
 }
 
-/// Drops a punch repeating the previous kind within the merge threshold; the first one stays (D-023).
-fn merge_duplicates(ctx: &Ctx<'_>, punches: Vec<Punch>) -> Vec<Punch> {
-    let mut kept: Vec<Punch> = Vec::with_capacity(punches.len());
-    for p in punches {
+/// Drops an attendance event repeating the previous kind within the merge threshold; the first one stays (D-023).
+fn merge_duplicates(
+    ctx: &Ctx<'_>,
+    attendance_events: Vec<AttendanceEvent>,
+) -> Vec<AttendanceEvent> {
+    let mut kept: Vec<AttendanceEvent> = Vec::with_capacity(attendance_events.len());
+    for p in attendance_events {
         let threshold = ctx
             .person_policy(ctx.local_date(p.at))
             .map_or(Minutes::ZERO, |pol| pol.duplicate_merge_threshold);
@@ -107,13 +117,13 @@ fn merge_duplicates(ctx: &Ctx<'_>, punches: Vec<Punch>) -> Vec<Punch> {
     kept
 }
 
-/// A segment between its `In` and the punch (or suggestion) that ends it.
+/// A segment between its `In` and the attendance event (or suggestion) that ends it.
 struct OpenSegment {
-    first: Punch,
+    first: AttendanceEvent,
     work_date: civil::Date,
     certain: bool,
     interruptions: Vec<Interruption>,
-    sub: Option<(InterruptionKind, Punch)>,
+    sub: Option<(InterruptionKind, AttendanceEvent)>,
     issues: Vec<IssueKind>,
 }
 
@@ -121,7 +131,7 @@ struct Parser<'a> {
     ctx: &'a Ctx<'a>,
     open: Option<OpenSegment>,
     /// Last segment closed by an `Out`, while no `In` followed: a second `Out` extends it.
-    last_closed: Option<(usize, PunchId)>,
+    last_closed: Option<(usize, AttendanceEventId)>,
     segments: Vec<Segment>,
     issues: Vec<Issue>,
     used_breaks: HashMap<civil::Date, Minutes>,
@@ -139,26 +149,34 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn punch(&mut self, p: Punch) {
+    fn attendance_event(&mut self, p: AttendanceEvent) {
         match p.kind {
-            PunchKind::In => self.on_in(p),
-            PunchKind::Out => self.on_out(p),
-            PunchKind::BreakStart => self.on_exit_start(InterruptionKind::Break, p),
-            PunchKind::PrivateOut => self.on_exit_start(InterruptionKind::PrivateExit, p),
-            PunchKind::BusinessOut => self.on_exit_start(InterruptionKind::BusinessExit, p),
-            PunchKind::BreakEnd => self.on_exit_end(InterruptionKind::Break, p),
-            PunchKind::PrivateReturn => self.on_exit_end(InterruptionKind::PrivateExit, p),
-            PunchKind::BusinessReturn => self.on_exit_end(InterruptionKind::BusinessExit, p),
+            AttendanceEventKind::In => self.on_in(p),
+            AttendanceEventKind::Out => self.on_out(p),
+            AttendanceEventKind::BreakStart => self.on_exit_start(InterruptionKind::Break, p),
+            AttendanceEventKind::PrivateOut => self.on_exit_start(InterruptionKind::PrivateExit, p),
+            AttendanceEventKind::BusinessOut => {
+                self.on_exit_start(InterruptionKind::BusinessExit, p)
+            }
+            AttendanceEventKind::BreakEnd => self.on_exit_end(InterruptionKind::Break, p),
+            AttendanceEventKind::PrivateReturn => {
+                self.on_exit_end(InterruptionKind::PrivateExit, p)
+            }
+            AttendanceEventKind::BusinessReturn => {
+                self.on_exit_end(InterruptionKind::BusinessExit, p)
+            }
         }
     }
 
-    fn on_in(&mut self, p: Punch) {
+    fn on_in(&mut self, p: AttendanceEvent) {
         let date = self.ctx.work_date(p.at, p.at);
         match &mut self.open {
             // A second `In` the same work date (D-031): keep the first, flag, let the manager pick a fix.
             Some(open) if open.work_date == date => {
                 open.certain = false;
-                open.issues.push(IssueKind::ExtraIn { punch: p.id });
+                open.issues.push(IssueKind::ExtraIn {
+                    attendance_event: p.id,
+                });
                 return;
             }
             // Another work date: yesterday's `Out` is missing.
@@ -176,7 +194,7 @@ impl<'a> Parser<'a> {
         });
     }
 
-    fn on_out(&mut self, p: Punch) {
+    fn on_out(&mut self, p: AttendanceEvent) {
         if let Some(open) = self.open.take() {
             let index = self.close(open, p.at, true);
             self.last_closed = Some((index, p.id));
@@ -191,7 +209,12 @@ impl<'a> Parser<'a> {
             segment.end = p.at;
             segment.certain = false;
             self.last_closed = Some((index, p.id));
-            self.issue(date, IssueKind::ExtraOut { punch: earlier });
+            self.issue(
+                date,
+                IssueKind::ExtraOut {
+                    attendance_event: earlier,
+                },
+            );
             return;
         }
         let previous_end = self.segments.last().map(|s| s.end);
@@ -199,7 +222,7 @@ impl<'a> Parser<'a> {
         self.issue(
             date,
             IssueKind::MissingIn {
-                punch: p.id,
+                attendance_event: p.id,
                 suggestion,
             },
         );
@@ -217,10 +240,15 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn on_exit_start(&mut self, kind: InterruptionKind, p: Punch) {
+    fn on_exit_start(&mut self, kind: InterruptionKind, p: AttendanceEvent) {
         let Some(mut open) = self.open.take() else {
             let date = self.ctx.work_date(p.at, p.at);
-            self.issue(date, IssueKind::UnmatchedPunch { punch: p.id });
+            self.issue(
+                date,
+                IssueKind::UnmatchedAttendanceEvent {
+                    attendance_event: p.id,
+                },
+            );
             return;
         };
         if let Some(previous) = open.sub.take() {
@@ -230,10 +258,15 @@ impl<'a> Parser<'a> {
         self.open = Some(open);
     }
 
-    fn on_exit_end(&mut self, kind: InterruptionKind, p: Punch) {
+    fn on_exit_end(&mut self, kind: InterruptionKind, p: AttendanceEvent) {
         let Some(open) = &mut self.open else {
             let date = self.ctx.work_date(p.at, p.at);
-            self.issue(date, IssueKind::UnmatchedPunch { punch: p.id });
+            self.issue(
+                date,
+                IssueKind::UnmatchedAttendanceEvent {
+                    attendance_event: p.id,
+                },
+            );
             return;
         };
         match open.sub.take() {
@@ -252,26 +285,29 @@ impl<'a> Parser<'a> {
             other => {
                 open.sub = other;
                 open.certain = false;
-                open.issues.push(IssueKind::UnmatchedPunch { punch: p.id });
+                open.issues.push(IssueKind::UnmatchedAttendanceEvent {
+                    attendance_event: p.id,
+                });
             }
         }
     }
 
-    /// An exit still open when the next punch arrives at `next`.
+    /// An exit still open when the next attendance event arrives at `next`.
     fn resolve_open_exit(
         &mut self,
         open: &mut OpenSegment,
-        (kind, start): (InterruptionKind, Punch),
+        (kind, start): (InterruptionKind, AttendanceEvent),
         next: Timestamp,
     ) {
         open.certain = false;
         if kind != InterruptionKind::Break {
             // No natural length, so no suggestion (D-031).
-            open.issues
-                .push(IssueKind::ExitWithoutReturn { punch: start.id });
+            open.issues.push(IssueKind::ExitWithoutReturn {
+                attendance_event: start.id,
+            });
             return;
         }
-        // End = start + remaining daily break limit, clipped to the next punch (D-031).
+        // End = start + remaining daily break limit, clipped to the next attendance event (D-031).
         let limit = self
             .ctx
             .person_policy(open.work_date)
@@ -287,20 +323,20 @@ impl<'a> Parser<'a> {
             certain: false,
         });
         open.issues.push(IssueKind::OpenBreak {
-            punch: start.id,
-            suggestion: PunchSuggestion {
+            attendance_event: start.id,
+            suggestion: AttendanceEventSuggestion {
                 key: SuggestionKey {
                     anchor: start.id,
-                    missing: PunchKind::BreakEnd,
+                    missing: AttendanceEventKind::BreakEnd,
                 },
-                kind: PunchKind::BreakEnd,
+                kind: AttendanceEventKind::BreakEnd,
                 at,
             },
         });
     }
 
     /// The open segment has no `Out`: suggest one from the plan, or report the error alone.
-    /// `next`: the punch that interrupted the segment, if any; the suggestion cannot pass it.
+    /// `next`: the attendance event that interrupted the segment, if any; the suggestion cannot pass it.
     fn close_without_out(&mut self, next: Option<Timestamp>) {
         let Some(mut open) = self.open.take() else {
             return;
@@ -315,7 +351,7 @@ impl<'a> Parser<'a> {
         }
         let suggestion = self.ctx.suggest_out(&open.first, open.work_date, next);
         open.issues.push(IssueKind::MissingOut {
-            punch: open.first.id,
+            attendance_event: open.first.id,
             suggestion,
         });
         match suggestion {

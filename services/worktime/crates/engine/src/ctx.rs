@@ -4,10 +4,10 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, civil};
 
 use crate::model::{
-    AbsenceSpan, Correction, DayType, Employment, EmploymentId, PersonInput, PolicyVersion, Punch,
-    PunchKind, SuggestionKey,
+    AbsenceSpan, AttendanceEvent, AttendanceEventKind, Correction, DayType, Employment,
+    EmploymentId, PersonInput, PolicyVersion, SuggestionKey,
 };
-use crate::output::PunchSuggestion;
+use crate::output::AttendanceEventSuggestion;
 
 /// A planned shift of one employment.
 #[derive(Debug, Clone, Copy)]
@@ -139,10 +139,10 @@ impl<'a> Ctx<'a> {
     /// the next fact (`before`), so segments do not overlap.
     pub fn suggest_out(
         &self,
-        opening: &Punch,
+        opening: &AttendanceEvent,
         date: civil::Date,
         before: Option<Timestamp>,
-    ) -> Option<PunchSuggestion> {
+    ) -> Option<AttendanceEventSuggestion> {
         let shift = self.shifts_on(date).find(|s| s.end > opening.at)?;
         let at = self
             .hour_absences()
@@ -150,12 +150,12 @@ impl<'a> Ctx<'a> {
             .filter(|&start| start > opening.at)
             .fold(shift.end, Timestamp::min);
         let at = before.map_or(at, |b| at.min(b));
-        (at > opening.at).then_some(PunchSuggestion {
+        (at > opening.at).then_some(AttendanceEventSuggestion {
             key: SuggestionKey {
                 anchor: opening.id,
-                missing: PunchKind::Out,
+                missing: AttendanceEventKind::Out,
             },
-            kind: PunchKind::Out,
+            kind: AttendanceEventKind::Out,
             at,
         })
     }
@@ -164,10 +164,10 @@ impl<'a> Ctx<'a> {
     /// the previous segment ends (`after`).
     pub fn suggest_in(
         &self,
-        closing: &Punch,
+        closing: &AttendanceEvent,
         date: civil::Date,
         after: Option<Timestamp>,
-    ) -> Option<PunchSuggestion> {
+    ) -> Option<AttendanceEventSuggestion> {
         let shift = self.shifts_on(date).rev().find(|s| s.start < closing.at)?;
         let at = self
             .hour_absences()
@@ -175,12 +175,12 @@ impl<'a> Ctx<'a> {
             .filter(|&end| end < closing.at)
             .fold(shift.start, Timestamp::max);
         let at = after.map_or(at, |a| at.max(a));
-        (at < closing.at).then_some(PunchSuggestion {
+        (at < closing.at).then_some(AttendanceEventSuggestion {
             key: SuggestionKey {
                 anchor: closing.id,
-                missing: PunchKind::In,
+                missing: AttendanceEventKind::In,
             },
-            kind: PunchKind::In,
+            kind: AttendanceEventKind::In,
             at,
         })
     }

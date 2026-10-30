@@ -1,30 +1,33 @@
 //! Properties of step 1 (brief 06).
 
-use engine::{Correction, CorrectionId, CorrectionOp, Measure, Punch, PunchId, PunchKind};
+use engine::{
+    AttendanceEvent, AttendanceEventId, AttendanceEventKind, Correction, CorrectionId,
+    CorrectionOp, Measure,
+};
 use proptest::prelude::*;
 use uuid::Uuid;
 
 use crate::scenario::{Scenario, scenario};
 
-const KINDS: [PunchKind; 8] = [
-    PunchKind::In,
-    PunchKind::Out,
-    PunchKind::PrivateOut,
-    PunchKind::PrivateReturn,
-    PunchKind::BusinessOut,
-    PunchKind::BusinessReturn,
-    PunchKind::BreakStart,
-    PunchKind::BreakEnd,
+const KINDS: [AttendanceEventKind; 8] = [
+    AttendanceEventKind::In,
+    AttendanceEventKind::Out,
+    AttendanceEventKind::PrivateOut,
+    AttendanceEventKind::PrivateReturn,
+    AttendanceEventKind::BusinessOut,
+    AttendanceEventKind::BusinessReturn,
+    AttendanceEventKind::BreakStart,
+    AttendanceEventKind::BreakEnd,
 ];
 
-/// Up to 12 punches a day (core §5) over two days, any kinds.
-fn punches() -> impl Strategy<Value = Vec<Punch>> {
+/// Up to 12 attendance events a day (core §5) over two days, any kinds.
+fn attendance_events() -> impl Strategy<Value = Vec<AttendanceEvent>> {
     prop::collection::vec((0i64..2 * 24 * 60, 0usize..KINDS.len()), 0..24).prop_map(|raw| {
         let s = scenario();
         raw.into_iter()
             .enumerate()
-            .map(|(i, (minute, kind))| Punch {
-                id: PunchId(Uuid::from_u128(i as u128 + 1)),
+            .map(|(i, (minute, kind))| AttendanceEvent {
+                id: AttendanceEventId(Uuid::from_u128(i as u128 + 1)),
                 at: s.at("00:00") + jiff::SignedDuration::from_mins(minute),
                 kind: KINDS[kind],
                 uncertain: false,
@@ -42,41 +45,41 @@ fn with_plan() -> Scenario {
 
 proptest! {
     #[test]
-    fn input_order_does_not_matter(punches in punches(), seed in any::<u64>()) {
+    fn input_order_does_not_matter(attendance_events in attendance_events(), seed in any::<u64>()) {
         let s = with_plan();
         let mut input = s.input();
-        input.punches = punches.clone();
+        input.attendance_events = attendance_events.clone();
         let expected = s.run_input(&input);
 
-        let mut shuffled = punches;
+        let mut shuffled = attendance_events;
         let len = shuffled.len().max(1);
         shuffled.rotate_left((seed as usize) % len);
         shuffled.reverse();
-        input.punches = shuffled;
+        input.attendance_events = shuffled;
         prop_assert_eq!(s.run_input(&input), expected);
     }
 
     #[test]
-    fn cancelling_an_added_punch_restores_the_result(
-        punches in punches(),
+    fn cancelling_an_added_attendance_event_restores_the_result(
+        attendance_events in attendance_events(),
         minute in 0i64..2 * 24 * 60,
         kind in 0usize..KINDS.len(),
     ) {
         let s = with_plan();
         let mut input = s.input();
-        input.punches = punches;
+        input.attendance_events = attendance_events;
         let before = s.run_input(&input);
 
-        let added = Punch {
-            id: PunchId(Uuid::from_u128(10_000)),
+        let added = AttendanceEvent {
+            id: AttendanceEventId(Uuid::from_u128(10_000)),
             at: scenario().at("00:00") + jiff::SignedDuration::from_mins(minute),
             kind: KINDS[kind],
             uncertain: false,
             remote: false,
         };
         input.corrections = vec![
-            Correction { id: CorrectionId(Uuid::from_u128(20_000)), op: CorrectionOp::AddPunch(added) },
-            Correction { id: CorrectionId(Uuid::from_u128(20_001)), op: CorrectionOp::CancelPunch(added.id) },
+            Correction { id: CorrectionId(Uuid::from_u128(20_000)), op: CorrectionOp::AddAttendanceEvent(added) },
+            Correction { id: CorrectionId(Uuid::from_u128(20_001)), op: CorrectionOp::CancelAttendanceEvent(added.id) },
         ];
         prop_assert_eq!(s.run_input(&input), before);
     }
@@ -95,10 +98,10 @@ fn two_employments() -> Scenario {
 proptest! {
     /// Parts of one segment tile it exactly: no minute lost or gained by the split.
     #[test]
-    fn split_preserves_minutes(punches in punches()) {
+    fn split_preserves_minutes(attendance_events in attendance_events()) {
         let s = two_employments();
         let mut input = s.input();
-        input.punches = punches;
+        input.attendance_events = attendance_events;
         let r = s.run_input(&input);
 
         let mut by_key: std::collections::BTreeMap<_, Vec<_>> = std::collections::BTreeMap::new();
@@ -114,10 +117,10 @@ proptest! {
 
     /// No minute belongs to two parts (and so to two employments).
     #[test]
-    fn no_minute_in_two_employments(punches in punches()) {
+    fn no_minute_in_two_employments(attendance_events in attendance_events()) {
         let s = two_employments();
         let mut input = s.input();
-        input.punches = punches;
+        input.attendance_events = attendance_events;
         let r = s.run_input(&input);
 
         let mut spans: Vec<_> = r.segments.iter().map(|p| (p.start, p.end)).collect();
@@ -129,10 +132,10 @@ proptest! {
 
     /// Recalculating with the proposals confirmed keeps every part where it was, now certain.
     #[test]
-    fn confirming_proposals_is_idempotent(punches in punches()) {
+    fn confirming_proposals_is_idempotent(attendance_events in attendance_events()) {
         let s = two_employments();
         let mut input = s.input();
-        input.punches = punches;
+        input.attendance_events = attendance_events;
         let first = s.run_input(&input);
 
         for (i, issue) in first.issues.iter().enumerate() {
@@ -195,10 +198,10 @@ fn with_absences(s: Scenario, raw: &[(usize, i64, i64)]) -> Scenario {
 proptest! {
     /// Worked ≤ gross presence on every day (no absences: a work equivalent adds time without presence).
     #[test]
-    fn worked_within_presence(punches in punches()) {
+    fn worked_within_presence(attendance_events in attendance_events()) {
         let s = with_plan();
         let mut input = s.input();
-        input.punches = punches;
+        input.attendance_events = attendance_events;
         let r = s.run_input(&input);
         for d in &r.days {
             prop_assert!(d.measures.get(Measure::Worked) <= d.measures.get(Measure::PresenceGross), "{:?}", d);
@@ -207,10 +210,10 @@ proptest! {
 
     /// Daily overtime never exceeds worked time over a period.
     #[test]
-    fn overtime_within_worked(punches in punches(), raw in absences()) {
+    fn overtime_within_worked(attendance_events in attendance_events(), raw in absences()) {
         let s = with_absences(with_plan(), &raw);
         let mut input = s.input();
-        input.punches = punches;
+        input.attendance_events = attendance_events;
         let r = s.run_input(&input);
         for p in &r.periods {
             let overtime = p.measures.get(Measure::OvertimeDailyLower) + p.measures.get(Measure::OvertimeDailyHigher);
@@ -220,10 +223,10 @@ proptest! {
 
     /// Absences in any order give the same result.
     #[test]
-    fn absence_order_does_not_matter(punches in punches(), raw in absences()) {
+    fn absence_order_does_not_matter(attendance_events in attendance_events(), raw in absences()) {
         let s = with_absences(with_plan(), &raw);
         let mut input = s.input();
-        input.punches = punches;
+        input.attendance_events = attendance_events;
         let expected = s.run_input(&input);
         input.employments[0].absences.reverse();
         prop_assert_eq!(s.run_input(&input), expected);
