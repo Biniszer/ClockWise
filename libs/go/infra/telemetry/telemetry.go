@@ -1,4 +1,3 @@
-// Package telemetry sets up OpenTelemetry tracing and JSON logs correlated with traces.
 package telemetry
 
 import (
@@ -17,9 +16,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Setup installs the JSON logger as slog default and, when otlpEndpoint is set, a global tracer
-// provider exporting over OTLP/HTTP (configured further by the standard OTEL_* variables).
-// The returned function flushes pending spans.
 func Setup(ctx context.Context, service, instance, otlpEndpoint string) (func(context.Context) error, error) {
 	slog.SetDefault(slog.New(traceHandler{slog.NewJSONHandler(os.Stdout, nil)}).With("service", service))
 	otel.SetTextMapPropagator(propagation.TraceContext{})
@@ -43,7 +39,6 @@ func Setup(ctx context.Context, service, instance, otlpEndpoint string) (func(co
 	return tp.Shutdown, nil
 }
 
-// traceHandler adds trace_id and span_id of the active span to every record.
 type traceHandler struct{ slog.Handler }
 
 func (h traceHandler) Handle(ctx context.Context, r slog.Record) error {

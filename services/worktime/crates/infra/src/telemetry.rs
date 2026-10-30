@@ -15,7 +15,6 @@ pub enum TelemetryError {
     Subscriber(#[from] tracing_subscriber::util::TryInitError),
 }
 
-/// Flushes pending spans on [`Telemetry::shutdown`].
 pub struct Telemetry(Option<SdkTracerProvider>);
 
 impl Telemetry {
@@ -28,8 +27,6 @@ impl Telemetry {
     }
 }
 
-/// JSON logs (filter from `RUST_LOG`, default `info`) and, when `otlp_endpoint` is set, spans
-/// exported over OTLP/HTTP (configured further by the standard `OTEL_*` variables).
 pub fn init(
     service: &str,
     instance: &str,

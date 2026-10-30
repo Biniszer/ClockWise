@@ -1,8 +1,3 @@
-//! Synthetic people into the copies through the same upserts the consumers use (D-030, D-038).
-//!
-//! One root department in `Europe/Warsaw`; one child department and one policy per distinct policy version,
-//! assigned to the department. Synthetic data only.
-
 use std::collections::BTreeMap;
 
 use engine::{PersonId, PersonInput, PolicyVersion, Temporal};
@@ -17,21 +12,16 @@ use crate::copies::{
 
 const ROOT: Uuid = Uuid::from_u128(0xC10C_0000_0000_0000_0000_0000_0000_0001);
 const VERSION: i64 = 1;
-/// Rows per statement; keeps the bound arrays small.
 const CHUNK: usize = 50_000;
 
-/// Fixture data is inconsistent.
 #[derive(Debug, thiserror::Error)]
 pub enum FixtureError {
-    /// Database error.
     #[error(transparent)]
     Db(#[from] sqlx::Error),
-    /// The generator produced something the fixture cannot store.
     #[error("{0}")]
     Unsupported(String),
 }
 
-/// Inserts people with their facts; call inside one transaction per batch.
 pub async fn insert(
     conn: &mut PgConnection,
     people: &[(PersonId, &PersonInput)],
@@ -158,7 +148,6 @@ pub async fn insert(
     Ok(())
 }
 
-/// Policy, its only version and the assignment to the department with the same id; idempotent.
 async fn insert_policy(
     conn: &mut PgConnection,
     id: Uuid,
@@ -206,7 +195,6 @@ async fn assign_department(
     Ok(())
 }
 
-/// Stable id from the policy content (FNV-1a), so batches and reruns share departments and policies.
 fn id_of(key: &str) -> Uuid {
     let hash = key.bytes().fold(0xCBF2_9CE4_8422_2325_u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3)

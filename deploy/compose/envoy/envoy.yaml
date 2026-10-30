@@ -1,4 +1,3 @@
-# Only /<service>/v1/... is exposed; the service prefix is stripped (D-035).
 admin:
   address:
     socket_address: { address: 127.0.0.1, port_value: 9901 }

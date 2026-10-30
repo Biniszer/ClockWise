@@ -1,4 +1,3 @@
-// Validates permissions.yaml: unique names, known services, name pattern.
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 

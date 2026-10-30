@@ -1,5 +1,3 @@
-//! Pipeline step 1 (D-031): corrections → duplicate merge → pairing → record errors and suggestions.
-
 use std::collections::HashMap;
 
 use jiff::{SignedDuration, Timestamp, civil};
@@ -13,10 +11,8 @@ use crate::output::{
     AttendanceEventSuggestion, Interruption, InterruptionKind, Issue, IssueKind, Segment,
 };
 
-/// A pair longer than this is a record error (D-031).
 const MAX_PAIR: SignedDuration = SignedDuration::from_hours(24);
 
-/// Segments and step-1 issues for the whole input; `accepted` are suggestions turned into attendance events.
 pub(crate) fn build(
     ctx: &Ctx<'_>,
     input: &PersonInput,
@@ -30,8 +26,6 @@ pub(crate) fn build(
     parser.finish()
 }
 
-/// Accepted suggestions from `AcceptSuggestion` corrections whose key is still suggested; a fact that
-/// arrived meanwhile wins (D-023).
 pub(crate) fn accepted_suggestions(input: &PersonInput, issues: &[Issue]) -> Vec<AttendanceEvent> {
     input
         .corrections
@@ -83,7 +77,6 @@ pub(crate) fn apply_corrections(
                 attendance_events.retain(|p| p.id != cancel);
                 attendance_events.push(add);
             }
-            // Later pipeline steps or suggestions (`accepted`).
             CorrectionOp::AssignSegment { .. }
             | CorrectionOp::AcceptSuggestion(_)
             | CorrectionOp::ApproveOffPlan { .. }
@@ -92,12 +85,10 @@ pub(crate) fn apply_corrections(
         }
     }
     attendance_events.extend_from_slice(accepted);
-    // Input order must not matter.
     attendance_events.sort_by_key(|p| (p.at, p.kind, p.id));
     attendance_events
 }
 
-/// Drops an attendance event repeating the previous kind within the merge threshold; the first one stays (D-023).
 fn merge_duplicates(
     ctx: &Ctx<'_>,
     attendance_events: Vec<AttendanceEvent>,
@@ -117,7 +108,6 @@ fn merge_duplicates(
     kept
 }
 
-/// A segment between its `In` and the attendance event (or suggestion) that ends it.
 struct OpenSegment {
     first: AttendanceEvent,
     work_date: civil::Date,
@@ -130,7 +120,6 @@ struct OpenSegment {
 struct Parser<'a> {
     ctx: &'a Ctx<'a>,
     open: Option<OpenSegment>,
-    /// Last segment closed by an `Out`, while no `In` followed: a second `Out` extends it.
     last_closed: Option<(usize, AttendanceEventId)>,
     segments: Vec<Segment>,
     issues: Vec<Issue>,
@@ -171,7 +160,6 @@ impl<'a> Parser<'a> {
     fn on_in(&mut self, p: AttendanceEvent) {
         let date = self.ctx.work_date(p.at, p.at);
         match &mut self.open {
-            // A second `In` the same work date (D-031): keep the first, flag, let the manager pick a fix.
             Some(open) if open.work_date == date => {
                 open.certain = false;
                 open.issues.push(IssueKind::ExtraIn {
@@ -179,7 +167,6 @@ impl<'a> Parser<'a> {
                 });
                 return;
             }
-            // Another work date: yesterday's `Out` is missing.
             Some(_) => self.close_without_out(Some(p.at)),
             None => {}
         }
@@ -205,7 +192,6 @@ impl<'a> Parser<'a> {
             && let Some(segment) = self.segments.get_mut(index)
             && segment.work_date == date
         {
-            // A second `Out` the same work date (D-031): the segment runs to the last one.
             segment.end = p.at;
             segment.certain = false;
             self.last_closed = Some((index, p.id));
@@ -292,7 +278,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// An exit still open when the next attendance event arrives at `next`.
     fn resolve_open_exit(
         &mut self,
         open: &mut OpenSegment,
@@ -301,13 +286,11 @@ impl<'a> Parser<'a> {
     ) {
         open.certain = false;
         if kind != InterruptionKind::Break {
-            // No natural length, so no suggestion (D-031).
             open.issues.push(IssueKind::ExitWithoutReturn {
                 attendance_event: start.id,
             });
             return;
         }
-        // End = start + remaining daily break limit, clipped to the next attendance event (D-031).
         let limit = self
             .ctx
             .person_policy(open.work_date)
@@ -335,13 +318,10 @@ impl<'a> Parser<'a> {
         });
     }
 
-    /// The open segment has no `Out`: suggest one from the plan, or report the error alone.
-    /// `next`: the attendance event that interrupted the segment, if any; the suggestion cannot pass it.
     fn close_without_out(&mut self, next: Option<Timestamp>) {
         let Some(mut open) = self.open.take() else {
             return;
         };
-        // A business exit closed by a work-equivalent absence ends the segment there (D-031).
         if let Some((InterruptionKind::BusinessExit, exit)) = open.sub
             && self.ctx.work_absence_covers(exit.at)
         {
@@ -398,7 +378,6 @@ impl<'a> Parser<'a> {
             kind,
             date,
             employment: self.ctx.single_employment(),
-            // Every step-1 record error and suggestion blocks closing (D-023, D-031).
             blocks_closing: true,
         });
     }

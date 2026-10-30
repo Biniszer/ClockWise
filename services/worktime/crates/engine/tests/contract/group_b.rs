@@ -1,7 +1,3 @@
-//! Group B: working day, periods, time bank (D-024, D-031) — the parts brief 07 covers.
-//! Working-day splits (T-05, T-07, T-42 end of day) are not in the public output; they are checked
-//! by unit tests next to the code (`engine::workday`). Overtime measures of T-05 come with brief 08.
-
 use engine::{CorrectionOp, IssueKind, Measure, Minutes};
 use jiff::civil;
 
@@ -34,7 +30,6 @@ fn t07_night_shift_belongs_to_its_start_day() {
 
 #[test]
 fn t42_working_day_across_dst_change() {
-    // Night of the spring change (2:00 → 3:00).
     let s = scenario()
         .on(civil::date(2026, 3, 28))
         .plan("22:00", "06:00")
@@ -61,7 +56,6 @@ fn t42_working_day_across_dst_change() {
 
 #[test]
 fn t43_daily_rest_violation() {
-    // OUT Mon 22:00, IN Tue 7:00 (pairs completed with IN Mon 14:00, OUT Tue 15:00): 9 h of rest.
     let s = scenario().attendance_events(["IN 14:00", "OUT 22:00", "+1 IN 07:00", "+1 OUT 15:00"]);
     let r = s.run();
 
@@ -84,7 +78,6 @@ fn t05_daily_overtime_in_monday_working_day() {
         .plan_on(1, "04:00", "12:00")
         .attendance_events(["IN 06:00", "OUT 14:00", "+1 IN 04:00", "+1 OUT 12:00"]);
     let mon = Scenario::day(&r.run(), r.date(0));
-    // Tue 4–6 elapses in Monday's working day: 2 h of daily overtime there (night hours → higher rate).
     assert_eq!(
         mon.get(Measure::OvertimeDailyLower) + mon.get(Measure::OvertimeDailyHigher),
         Minutes(120)
@@ -112,7 +105,6 @@ fn t06_flexible_time() {
 
 #[test]
 fn t08_period_cut() {
-    // Quarterly (from January) until 14.02, monthly from 15.02.
     let s = scenario()
         .on(civil::date(2026, 1, 1))
         .attendance_events(["+44 IN 08:00", "+44 OUT 16:00"]);
@@ -167,7 +159,6 @@ fn t08_period_cut() {
 
 #[test]
 fn t09_time_off_at_employer_initiative() {
-    // Balance 3 h, time off 1:1.5 for 3 h → balance 1 h (1 h of balance = 1.5 h off).
     let r = scenario()
         .bank_opening(180)
         .plan("08:00", "16:00")

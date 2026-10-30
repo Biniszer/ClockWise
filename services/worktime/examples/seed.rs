@@ -1,5 +1,3 @@
-//! Loads N synthetic people × year into the database from `DATABASE_URL` (brief 10):
-//! `nx run worktime:seed -- [people] [year]`, default 400 people, 2026. Migrations must have run.
 #![allow(clippy::print_stdout, reason = "progress goes to stdout")]
 
 use std::error::Error;

@@ -1,7 +1,3 @@
-//! Group H: policy content (D-029, D-031, D-036).
-//! Common input: basic system, plan 6–14, off-plan threshold 15 min, lateness tolerance 5 min, paid break
-//! 15 min, unpaid 0. Where a case lists only the attendance events in the middle of the day, In/Out follow the plan.
-
 use engine::{AbsenceBehaviour, IssueKind, Measure, Minutes, OffPlanCategory, WorkingTimeSystem};
 
 use crate::scenario::{Scenario, scenario};
@@ -40,7 +36,6 @@ fn t31_below_threshold() {
 fn t32_lateness() {
     let within = common().attendance_events(["IN 06:04", "OUT 14:00"]);
     assert_eq!(m(&within, Measure::Lateness), Minutes::ZERO);
-    // Counted from the actual start, not from the tolerance.
     let late = common().attendance_events(["IN 06:07", "OUT 14:00"]);
     assert_eq!(m(&late, Measure::Lateness), h(0, 7));
 }
@@ -73,7 +68,6 @@ fn t34_break_overrun() {
             "BREAK_END 11:10",
             "OUT 14:00",
         ]);
-    // 45 min within the limit (15 paid + 30 unpaid), 25 min over it; all but the paid part deducted.
     assert_eq!(m(&s, Measure::PaidBreaks), h(0, 15));
     assert_eq!(m(&s, Measure::BreakOverrun), h(0, 25));
     assert_eq!(m(&s, Measure::Worked), h(8, 0) - h(0, 30) - h(0, 25));
@@ -132,7 +126,6 @@ fn t56_business_trip_from_noon() {
         .attendance_events(["IN 08:00", "BUSINESS_OUT 12:00"]);
     let r = s.run();
 
-    // Day 1: 4 h from attendance events + 4 h of the trip; days 2–3: hours from the plan.
     for day in 0..3 {
         assert_eq!(
             Scenario::day(&r, s.date(day)).get(Measure::Worked),
@@ -158,7 +151,6 @@ fn t57_suggestion_ends_at_absence() {
 
 #[test]
 fn t40_plan_outside_entry_hours() {
-    // Half time, plan 12–16 every day; Mon as planned, Tue In 7:00, Out 16:00.
     let s = scenario()
         .fte(1, 2)
         .plan_on(0, "12:00", "16:00")
@@ -176,8 +168,6 @@ fn t40_plan_outside_entry_hours() {
     );
     assert_eq!(tue.get(Measure::OffPlanUnapproved), h(5, 0));
 
-    // Approved, the 5 h count in Monday's working day (12:00 → 12:00): 9 h = 4 h additional (to 8 h) + 1 h
-    // overtime.
     let approved = s
         .correction(engine::CorrectionOp::ApproveOffPlan {
             employment: crate::scenario::employment('A'),
@@ -295,7 +285,6 @@ fn t63_interrupted_shift() {
     assert_eq!(m(&s, Measure::InterruptedGap), h(3, 0));
     assert_eq!(m(&s, Measure::Worked), h(7, 0));
 
-    // The engine does not balance by itself; the plan of the day changes.
     let replanned = scenario()
         .policy(|p| p.system = WorkingTimeSystem::Interrupted)
         .plan_shifts(0, [("06:00", "11:00"), ("15:00", "18:00")])
@@ -308,7 +297,6 @@ fn t63_interrupted_shift() {
 
 #[test]
 fn t64_task_system() {
-    // Plan Mon–Thu; Mon 9:00–17:30, Tue In 8:00 without Out, Wed annual leave, Thu nothing, Sat no plan.
     let mut s = scenario().policy(|p| p.system = WorkingTimeSystem::Task);
     for day in 0..4 {
         s = s.plan_on(day, "08:00", "16:00");
@@ -327,7 +315,6 @@ fn t64_task_system() {
         })
         .count();
     assert_eq!(leave_days, 1);
-    // No hours, overtime, segments or suggestions.
     assert!(r.segments.is_empty());
     assert_eq!(period.get(Measure::Worked), Minutes::ZERO);
     assert_eq!(
@@ -339,7 +326,6 @@ fn t64_task_system() {
             .iter()
             .any(|i| matches!(i.kind, IssueKind::MissingOut { .. }))
     );
-    // Thursday: no presence and no absence; Saturday: nothing.
     let errors: Vec<_> = r.issues.iter().map(|i| (i.kind.clone(), i.date)).collect();
     assert_eq!(errors, [(IssueKind::NoPresenceOrAbsence, s.date(3))]);
     assert!(r.blocks_closing());

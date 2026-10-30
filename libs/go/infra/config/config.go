@@ -1,4 +1,3 @@
-// Package config loads the environment shared by every service and reports all problems at once.
 package config
 
 import (
@@ -12,18 +11,14 @@ import (
 
 var instancePattern = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
 
-// Base is the configuration every service needs (D-035).
 type Base struct {
 	Instance        string
 	DatabaseURL     string
 	HTTPAddr        string
 	ShutdownTimeout time.Duration
-	// OTLPEndpoint empty means telemetry export is disabled.
-	OTLPEndpoint string
+	OTLPEndpoint    string
 }
 
-// Load reads the configuration of service. lookup is os.LookupEnv outside tests.
-// The database name in DATABASE_URL must be <instance>_<service>.
 func Load(service, defaultAddr string, lookup func(string) (string, bool)) (Base, error) {
 	get := func(key string) string {
 		v, _ := lookup(key)

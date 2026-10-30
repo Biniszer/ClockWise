@@ -1,8 +1,3 @@
-//! Bulk loading (core §5, D-038): one query per table for a batch of people, assembled in memory.
-//!
-//! Employments and policies come first: they decide each person's settlement periods, and the facts window is
-//! the whole periods intersecting the range ±1 day (night shifts, working day).
-
 use std::collections::{BTreeSet, HashMap};
 
 use engine::{
@@ -20,29 +15,21 @@ use uuid::Uuid;
 
 use crate::copies::{AbsenceData, DepartmentData, EmploymentData, parse_kind, touched_dates};
 
-/// Facts of one person, ready for `engine::calculate`.
 #[derive(Debug, Clone)]
 pub struct Loaded {
-    /// The person.
     pub person: PersonId,
-    /// Engine input.
     pub input: PersonInput,
-    /// Issues found while loading, to add to the engine's (D-040: time zone conflict).
     pub issues: Vec<Issue>,
 }
 
-/// Loading failed.
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    /// Database error.
     #[error(transparent)]
     Db(#[from] sqlx::Error),
-    /// A copy breaks an invariant its owner guarantees.
     #[error("invalid copy data: {0}")]
     Data(String),
 }
 
-/// Loads `persons` for calculating `range`. Order follows `persons`; a person missing from the copy is skipped.
 pub async fn load(
     pool: &PgPool,
     persons: &[PersonId],
@@ -62,7 +49,6 @@ pub async fn load(
     )
     .fetch_all(pool)
     .await?;
-    // Simplification: every department and policy per batch: fine for thousands; cache per process if it shows in p95.
     let departments: HashMap<Uuid, DepartmentData> =
         sqlx::query!(r#"SELECT id, data AS "data: Json<DepartmentData>" FROM departments_copy"#)
             .fetch_all(pool)
@@ -73,7 +59,6 @@ pub async fn load(
     let employment_ids: Vec<Uuid> = employments.iter().map(|e| e.id).collect();
     let policies = Policies::load(pool, &employment_ids).await?;
 
-    // Employments with resolved policies, grouped by person.
     let mut by_person: HashMap<Uuid, Vec<(Employment, Temporal<Uuid>)>> = HashMap::new();
     for row in employments {
         let data = row.data.0;
@@ -93,7 +78,6 @@ pub async fn load(
             .push((employment, data.department));
     }
 
-    // Facts window per person, and their union for the queries.
     let windows: HashMap<Uuid, DateRange> = ids
         .iter()
         .map(|id| {
@@ -107,7 +91,6 @@ pub async fn load(
         .min()
         .unwrap_or(range.start);
     let hi = windows.values().map(|w| w.end).max().unwrap_or(range.end);
-    // Instants: one more day on each side, filtered by local dates per person below.
     let from = lo
         .saturating_sub(1.day())
         .to_zoned(TimeZone::UTC)
@@ -160,7 +143,6 @@ pub async fn load(
     .map(|d| d.to_jiff())
     .collect();
 
-    // Plans and absences into their employments.
     let mut employment_owner: HashMap<Uuid, (Uuid, usize)> = HashMap::new();
     for (person, list) in &by_person {
         for (i, (e, _)) in list.iter().enumerate() {
@@ -254,7 +236,6 @@ pub async fn load(
     Ok(out)
 }
 
-/// Whole settlement periods intersecting `range`, ±1 day.
 fn window<'a>(employments: impl Iterator<Item = &'a Employment>, range: DateRange) -> DateRange {
     let (mut start, mut end) = (range.start, range.end);
     for e in employments {
@@ -269,7 +250,6 @@ fn window<'a>(employments: impl Iterator<Item = &'a Employment>, range: DateRang
     }
 }
 
-/// Zone of the earliest employment's department; more than one zone in the range is a conflict (D-040).
 fn time_zone(
     employments: &[(Employment, Temporal<Uuid>)],
     departments: &HashMap<Uuid, DepartmentData>,
@@ -278,7 +258,6 @@ fn time_zone(
     let mut by_start: Vec<&Temporal<Uuid>> = employments.iter().map(|(_, d)| d).collect();
     by_start.sort_by_key(|d| d.0.iter().map(|v| v.from).min());
     let mut zones: Vec<String> = Vec::new();
-    // Simplification: zones checked at both ends of the range only; a change and back inside it goes unnoticed.
     for department in by_start {
         for date in [range.start, range.end] {
             if let Some(id) = department.at(date) {
@@ -296,7 +275,6 @@ fn time_zone(
     Ok((tz, zones.len() > 1))
 }
 
-/// IANA zone of a department on `date`, inherited up to the root (D-021).
 fn zone_of(
     mut department: Uuid,
     date: civil::Date,
@@ -319,7 +297,6 @@ fn zone_of(
     )))
 }
 
-/// Policy versions and assignments (D-033): the employment override wins over its direct department.
 struct Policies {
     versions: HashMap<Uuid, Vec<(civil::Date, PolicyVersion)>>,
     departments: HashMap<Uuid, Vec<Assignment>>,
@@ -329,7 +306,6 @@ struct Policies {
 struct Assignment {
     policy: Option<Uuid>,
     from: civil::Date,
-    /// Exclusive.
     until: Option<civil::Date>,
 }
 
@@ -386,13 +362,11 @@ impl Policies {
         })
     }
 
-    /// Policy of an employment over time; a gap = no policy (D-033).
     fn resolve(&self, employment: Uuid, department: &Temporal<Uuid>) -> Temporal<PolicyVersion> {
         let own = self
             .employments
             .get(&employment)
             .map_or(&[][..], Vec::as_slice);
-        // Every date where something may change.
         let mut bounds: BTreeSet<civil::Date> = BTreeSet::new();
         for v in &department.0 {
             bounds.insert(v.from);

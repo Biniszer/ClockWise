@@ -1,7 +1,3 @@
-//! Engine throughput (brief 09): `nx run worktime:bench [-- 400|10000|100000 ...]`, all three by default.
-//!
-//! Generation happens in batches outside the measured time; only `calculate` on a fixed-size `rayon` pool
-//! is timed. The live-path estimate is 1 person × month, single-threaded, without a database.
 #![allow(clippy::print_stdout, reason = "the report goes to stdout")]
 
 use std::error::Error;
@@ -24,7 +20,6 @@ struct Run {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // `cargo bench` passes `--bench` to custom harnesses.
     let args: Vec<u64> = std::env::args()
         .skip(1)
         .filter(|a| a != "--bench")
@@ -108,7 +103,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// p50 / p95 of one person × one month: the facts of the month ±1 day, as the live path loads them.
 fn live_month(seed: u64) -> (f64, f64) {
     let people: Vec<PersonInput> = (0..LIVE_PEOPLE)
         .map(|i| synth::generate(seed, i, YEAR))
@@ -158,7 +152,6 @@ fn cpu_model() -> String {
         .unwrap_or_else(|| "unknown CPU".to_owned())
 }
 
-/// Peak resident memory (`VmHWM`), Linux only.
 fn peak_memory_mb() -> f64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()

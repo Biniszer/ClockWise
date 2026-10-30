@@ -1,4 +1,3 @@
-// Package health serves /livez and /readyz (D-033, D-035). Neither is exposed by the gateway.
 package health
 
 import (
@@ -8,12 +7,10 @@ import (
 	"time"
 )
 
-// Check reports why a dependency is not ready; nil means ready.
 type Check func(ctx context.Context) error
 
 const checkTimeout = time.Second
 
-// Register adds /livez and /readyz to mux. Every check gets its own one-second budget.
 func Register(mux *http.ServeMux, checks map[string]Check) {
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
@@ -38,5 +35,5 @@ func Register(mux *http.ServeMux, checks map[string]Check) {
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body) // client gone; nothing left to do
+	_ = json.NewEncoder(w).Encode(body)
 }

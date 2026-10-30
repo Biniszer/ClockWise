@@ -1,5 +1,3 @@
-//! Scenario builder for contract tests: local times in Europe/Warsaw; employment A, optionally B.
-
 use engine::{
     Absence, AbsenceBehaviour, AbsenceId, AbsenceSpan, AttendanceEvent, AttendanceEventId,
     AttendanceEventKind, BankAtPeriodEnd, Calculation, Correction, CorrectionId, CorrectionOp,
@@ -11,7 +9,6 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, civil};
 use uuid::Uuid;
 
-/// Monday, outside DST changes.
 const BASE: civil::Date = civil::date(2026, 3, 2);
 
 pub fn scenario() -> Scenario {
@@ -29,8 +26,6 @@ pub fn scenario() -> Scenario {
     }
 }
 
-/// Common policy of groups C and H: basic system, merge threshold 2 min, off-plan threshold 15 min,
-/// lateness tolerance 5 min, paid break 15 min, unpaid 0.
 fn policy() -> PolicyVersion {
     PolicyVersion {
         system: WorkingTimeSystem::Basic,
@@ -63,7 +58,6 @@ pub struct Scenario {
     base: civil::Date,
     employments: Vec<char>,
     plans: Vec<(char, DayPlan)>,
-    /// Attendance events with their labels, e.g. `"IN 06:00"` or `"+1 IN 09:00"`.
     attendance_events: Vec<(String, AttendanceEvent)>,
     corrections: Vec<Correction>,
     policy: PolicyVersion,
@@ -73,23 +67,19 @@ pub struct Scenario {
 }
 
 impl Scenario {
-    /// Plan on the base day; an end before the start ends the next day.
     pub fn plan(self, start: &str, end: &str) -> Self {
         self.plan_on(0, start, end)
     }
 
-    /// Plan of employment A `day` days after the base day.
     pub fn plan_on(self, day: i64, start: &str, end: &str) -> Self {
         self.plan_for('A', day, start, end)
     }
 
-    /// Adds employment B (started the same day as A, so A wins ties by order).
     pub fn with_b(mut self) -> Self {
         self.employments.push('B');
         self
     }
 
-    /// Plan of `employment` `day` days after the base day.
     pub fn plan_for(mut self, employment: char, day: i64, start: &str, end: &str) -> Self {
         let date = self.day_after(day);
         let end_text = end;
@@ -119,7 +109,6 @@ impl Scenario {
         self
     }
 
-    /// Attendance events like `"IN 06:00"`, `"BREAK_START 10:00"`; prefix `"+1 "` for the next day.
     pub fn attendance_events<const N: usize>(mut self, labels: [&str; N]) -> Self {
         for label in labels {
             let attendance_event = self.parse_attendance_event(label, self.attendance_events.len());
@@ -135,7 +124,6 @@ impl Scenario {
         self
     }
 
-    /// Moves the base day (e.g. to a DST weekend).
     pub fn on(mut self, base: civil::Date) -> Self {
         self.base = base;
         self
@@ -153,7 +141,6 @@ impl Scenario {
         self.attendance_event(label).id
     }
 
-    /// Instant on the base day.
     pub fn at(&self, time: &str) -> Timestamp {
         self.at_on(0, time)
     }
@@ -203,12 +190,10 @@ impl Scenario {
         }
     }
 
-    /// Calculates the base week.
     pub fn run(&self) -> Calculation {
         self.run_input(&self.input())
     }
 
-    /// Calculates the base week for a hand-built input.
     pub fn run_input(&self, input: &PersonInput) -> Calculation {
         engine::calculate(
             input,
@@ -260,7 +245,6 @@ fn kind_from(text: &str) -> AttendanceEventKind {
     }
 }
 
-/// Group H and B helpers.
 impl Scenario {
     pub fn policy(mut self, change: impl FnOnce(&mut PolicyVersion)) -> Self {
         change(&mut self.policy);
@@ -277,7 +261,6 @@ impl Scenario {
         self
     }
 
-    /// Plan of employment A with several shifts on one day, e.g. `[("06:00", "10:00"), ("14:00", "18:00")]`.
     pub fn plan_shifts<const N: usize>(mut self, day: i64, shifts: [(&str, &str); N]) -> Self {
         let date = self.day_after(day);
         let shifts = shifts
@@ -299,7 +282,6 @@ impl Scenario {
         self
     }
 
-    /// Hourly absence of employment A; `end_day` lets it run over several days.
     pub fn absence_hours(
         mut self,
         behaviour: AbsenceBehaviour,
@@ -321,7 +303,6 @@ impl Scenario {
         self
     }
 
-    /// Whole-day absence of employment A from `from` to `to` (inclusive).
     pub fn absence_days(mut self, behaviour: AbsenceBehaviour, from: i64, to: i64) -> Self {
         let span = AbsenceSpan::Days(DateRange {
             start: self.day_after(from),
@@ -336,7 +317,6 @@ impl Scenario {
         self
     }
 
-    /// Approves off-plan time of employment A on the base day.
     pub fn approve(self, start: &str, end: &str, category: OffPlanCategory) -> Self {
         let (start, end) = (self.at(start), self.at(end));
         self.correction(CorrectionOp::ApproveOffPlan {
@@ -347,7 +327,6 @@ impl Scenario {
         })
     }
 
-    /// Measures of employment A on day `day` (empty when there is no day result).
     pub fn day(r: &Calculation, date: civil::Date) -> engine::Measures {
         r.days
             .iter()

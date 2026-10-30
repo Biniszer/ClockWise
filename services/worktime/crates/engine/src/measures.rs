@@ -1,7 +1,3 @@
-//! Pipeline step 3: policy → measures per employment × work date and per settlement period
-//! (D-024, D-029, D-031, D-036). Every parameter comes from the policy version; labour-code rules are
-//! the ones listed in D-036.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::{SignedDuration, Timestamp, civil};
@@ -28,23 +24,16 @@ pub(crate) struct Output {
     pub issues: Vec<Issue>,
 }
 
-/// What the absences of a day do.
 #[derive(Default)]
 struct AbsenceEffect {
-    /// Any absence minutes that day.
     any: bool,
-    /// Norm lowered by (`Minutes::MAX` = to zero).
     lowered: Minutes,
-    /// Work-equivalent time beyond recorded work.
     work_equivalent: Vec<Span>,
 }
 
-/// What a day contributes beyond its own measures.
 #[derive(Default)]
 struct DayExtras {
-    /// Time that counts toward daily overtime: in plan + approved (D-036).
     countable: Vec<Span>,
-    /// Break minutes deducted that day.
     deducted: Minutes,
     day_norm: Minutes,
     bank_out: Minutes,
@@ -57,7 +46,6 @@ pub(crate) fn measure(
     segments: &[Segment],
     range: DateRange,
 ) -> Output {
-    // Indexes by date, built once: the day loop must not scan the whole year for every day.
     let mut attendance_event_dates = HashSet::new();
     let mut remote_dates = HashSet::new();
     for p in crate::segments::apply_corrections(input, &[]) {
@@ -99,7 +87,6 @@ pub(crate) fn measure(
             let parts = parts_by.get(&(e.id, date)).map_or(&[][..], Vec::as_slice);
             let plan_type = plan_types.get(&date).copied();
             let mut absences = absences_by.get(&date).cloned().unwrap_or_default();
-            // Input order must not matter.
             absences.sort_by_key(|a| a.id);
             let present = attendance_event_dates.contains(&date);
             if plan_type.is_none() && parts.is_empty() && absences.is_empty() && !present {
@@ -156,7 +143,6 @@ struct Day<'a> {
     parts: &'a [&'a Segment],
     absences: &'a [&'a Absence],
     shifts: Vec<Span>,
-    /// Any remote attendance event that day.
     remote: bool,
 }
 
@@ -172,7 +158,6 @@ impl Day<'_> {
             .map_or(Minutes(8 * 60), |n| n.daily)
     }
 
-    /// Task system: presence days and absences only; a planned working day with neither is an error (D-036).
     fn task(&self, present: bool, issues: &mut Vec<Issue>) -> (Measures, DayExtras) {
         let mut m = Measures::default();
         let mut extra = DayExtras::default();
@@ -222,7 +207,6 @@ impl Day<'_> {
             Minutes(spans::total(&presence).0 - spans::total(&private).0),
         );
 
-        // Business exits always count; private exits per policy (D-031).
         let work = if p.private_exit_counted {
             presence.clone()
         } else {
@@ -232,7 +216,6 @@ impl Day<'_> {
             *makeup_available = Minutes(makeup_available.0 + spans::total(&private).0);
         }
 
-        // Off-plan time: pieces under the threshold are ignored; approval turns it into work (D-029 A).
         let in_plan = spans::intersect(&work, shifts);
         let off_plan = spans::subtract(&work, shifts);
         let approved = |category| -> Vec<Span> {
@@ -241,7 +224,6 @@ impl Day<'_> {
         };
         let overtime = approved(OffPlanCategory::Overtime);
         let makeup_spans = approved(OffPlanCategory::MakeUp);
-        // Making up only up to private exits not yet made up (D-029 B).
         let makeup = Minutes(spans::total(&makeup_spans).0.min(makeup_available.0));
         *makeup_available = Minutes(makeup_available.0 - makeup.0);
         let makeup_spans = spans::last(&makeup_spans, makeup);
@@ -257,8 +239,6 @@ impl Day<'_> {
 
         let countable = spans::normalize([in_plan.clone(), overtime, makeup_spans].concat());
 
-        // Breaks: paid first, then unpaid, then overrun; all but the paid part deducted (D-029 C). Only
-        // breaks within counted time can be deducted from it.
         let breaks = spans::total(&spans::intersect(&break_spans, &countable));
         let paid = Minutes(breaks.0.min(p.paid_break.0));
         let unpaid = Minutes((breaks.0 - paid.0).min(p.unpaid_break.0));
@@ -320,8 +300,6 @@ impl Day<'_> {
         (m, extra)
     }
 
-    /// Norm of the day before absences (D-036): basic and interrupted = daily full-time norm × FTE,
-    /// equivalent = the plan; no working-day plan = 0.
     fn base_norm(&self, shifts: &[Span]) -> Minutes {
         if self.plan_type != Some(DayType::Work) || shifts.is_empty() {
             return Minutes::ZERO;
@@ -339,7 +317,6 @@ impl Day<'_> {
 
     fn approvals(&self, category: OffPlanCategory) -> Vec<Span> {
         let id = self.e.id;
-        // Simplification: approvals of every date are scanned per day; index them if correction lists grow long.
         spans::normalize(
             self.ctx_corrections()
                 .filter_map(|op| match *op {
@@ -359,7 +336,6 @@ impl Day<'_> {
         self.ctx.corrections.iter().map(|c| &c.op)
     }
 
-    /// Absence measures, bank withdrawals and overlap errors (D-029, D-031).
     fn absence_measures(
         &self,
         shifts: &[Span],
@@ -378,10 +354,8 @@ impl Day<'_> {
             }
             let whole_day = matches!(a.span, AbsenceSpan::Days(_));
             match a.behaviour {
-                // Counts as work; time shared with recorded work counts once (D-031).
                 AbsenceBehaviour::WorkEquivalent => match covered {
                     Some(c) => work_equivalent.extend(spans::subtract(&c, work)),
-                    // A whole day without a plan: the norm of the day, not tied to clock time.
                     None if work.is_empty() => {
                         let start = midnight(self.ctx, self.date).unwrap_or(Timestamp::UNIX_EPOCH);
                         work_equivalent.push((start, start + minutes.duration()));
@@ -389,7 +363,6 @@ impl Day<'_> {
                     None => {}
                 },
                 AbsenceBehaviour::Unexcused => {}
-                // The day becomes a day off (D-029).
                 AbsenceBehaviour::DayOffCompensation { .. } => {
                     effect.lowered = Minutes::MAX;
                     extra.compensation_days -= 1;
@@ -404,13 +377,11 @@ impl Day<'_> {
                     effect.lowered = Minutes(effect.lowered.0.saturating_add(lowered.0));
                     extra.bank_out.0 += match a.behaviour {
                         AbsenceBehaviour::TimeOffOvertime1To1 => minutes.0,
-                        // 1 h of balance = 1.5 h off (D-024).
                         AbsenceBehaviour::TimeOffOvertime1To1_5 => minutes.0 * 2 / 3,
                         _ => 0,
                     };
                 }
             }
-            // Work overlapping an absence without work is a record error (D-031).
             if !a.behaviour.is_work() {
                 for part in self.parts {
                     let overlaps = match a.span {
@@ -431,8 +402,6 @@ impl Day<'_> {
         effect
     }
 
-    /// Minutes of the absence on this day, and the time it covers when known: by plan, otherwise the
-    /// hours of the calendar day; a whole-day work equivalent without a plan = the day norm (D-031).
     fn absence_on_day(&self, a: &Absence, shifts: &[Span]) -> (Minutes, Option<Vec<Span>>) {
         let covered: Vec<Span> = match a.span {
             AbsenceSpan::Days(_) if !shifts.is_empty() => shifts.to_vec(),
@@ -464,8 +433,6 @@ impl Day<'_> {
         (spans::total(&covered), Some(covered))
     }
 
-    /// Lateness and early leave per shift, against the shift minus hourly absences; the tolerance only
-    /// decides whether lateness is reported, which then counts from the actual start (D-029).
     fn lateness(&self, shifts: &[Span], presence: &[Span]) -> (Minutes, Minutes) {
         let away: Vec<Span> = self
             .absences
@@ -495,12 +462,10 @@ impl Day<'_> {
         (Minutes(late), Minutes(early))
     }
 
-    /// 8-hour night windows starting at `night_start` on the previous, this and the next day.
     fn night_windows(&self) -> Vec<Span> {
         self.windows(self.policy.night_start, NIGHT, |_| true)
     }
 
-    /// 24 hours from `sunday_holiday_start` on Sundays and holidays (D-036).
     fn sunday_windows(&self) -> Vec<Span> {
         let holidays = &self.ctx.holidays;
         self.windows(self.policy.sunday_holiday_start, DAY, |d| {
@@ -523,8 +488,6 @@ impl Day<'_> {
     }
 }
 
-/// Daily overtime and additional hours per working day; returns minutes sent to the time bank per day
-/// (D-024, D-036).
 fn overtime(
     ctx: &Ctx<'_>,
     input: &PersonInput,
@@ -562,7 +525,6 @@ fn overtime(
             .full_time_norm
             .at(wd.work_date)
             .map_or(Minutes(8 * 60), |n| n.daily);
-        // Part time: above the plan up to the full-time norm = additional hours, beyond = overtime (D-036).
         let limit = if fte == Fte::FULL || fte.numerator() == fte.denominator() {
             norm
         } else {
@@ -574,8 +536,6 @@ fn overtime(
             continue;
         }
 
-        // Higher supplement: night, Sunday or holiday not planned as a working day, day off given for such
-        // work (art. 151¹ § 1); the overtime minutes are the last ones of the working day.
         let last = spans::last(&spans::normalize(wd.pieces.clone()), overtime);
         let higher_windows = higher_supplement_windows(ctx, e, policy, &last);
         let higher = spans::total(&spans::intersect(&last, &higher_windows));
@@ -644,8 +604,6 @@ fn higher_supplement_windows(
     spans::normalize(windows)
 }
 
-/// Settlement periods intersecting the range, cut where the period definition changes (D-024), with
-/// sums of day measures, the period norm (art. 130), average weekly overtime and the time bank.
 fn periods(
     ctx: &Ctx<'_>,
     range: DateRange,
@@ -676,7 +634,6 @@ fn periods(
             add(&mut m, Measure::PeriodNorm, norm);
             let daily =
                 m.get(Measure::OvertimeDailyLower).0 + m.get(Measure::OvertimeDailyHigher).0;
-            // Art. 151¹ § 2: at the end of the period, worked − period norm − daily overtime.
             let weekly = Minutes((m.get(Measure::Worked).0 - norm.0 - daily).max(0));
             add(&mut m, Measure::OvertimeWeeklyAvg, weekly);
             add(
@@ -702,11 +659,7 @@ fn periods(
     out
 }
 
-/// Periods from the policy's definitions; a change of definition mid-period cuts it, the same
-/// definition does not (D-024).
-/// Settlement periods of `e` intersecting `range`, cut at changes of the period definition (D-024).
 pub fn settlement_periods(e: &Employment, range: DateRange) -> Vec<DateRange> {
-    // Consecutive versions with the same definition form one window.
     let mut windows: Vec<(civil::Date, Option<civil::Date>, (u8, u8))> = Vec::new();
     let mut versions: Vec<_> = e.policy.0.iter().collect();
     versions.sort_by_key(|v| v.from);
@@ -741,7 +694,6 @@ pub fn settlement_periods(e: &Employment, range: DateRange) -> Vec<DateRange> {
     out
 }
 
-/// First day of the period (per definition) that contains `date`.
 fn aligned_start(date: civil::Date, months: u8, anchor: u8) -> civil::Date {
     let index = i32::from(date.year()) * 12 + i32::from(date.month()) - 1;
     let offset = (index - (i32::from(anchor) - 1)).rem_euclid(i32::from(months));
@@ -753,8 +705,6 @@ fn aligned_start(date: civil::Date, months: u8, anchor: u8) -> civil::Date {
     )
 }
 
-/// Art. 130: 40 h × full weeks + 8 h × Mon–Fri days left − 8 h per holiday not on a Sunday, scaled by FTE
-/// and the full-time norm, lowered by norm-lowering absences (D-036).
 fn period_norm(
     ctx: &Ctx<'_>,
     e: &Employment,
@@ -784,7 +734,6 @@ fn period_norm(
         .count() as i64;
     let full = norm.weekly.0 * weeks + norm.daily.0 * (rest - holidays);
     let scaled = full * i64::from(fte.numerator()) / i64::from(fte.denominator());
-    // Norm-lowering absences by plan: the gap between the day's base norm and its lowered norm.
     let lowered: i64 = days
         .range((e.id, period.start)..=(e.id, period.end))
         .map(|(_, m)| {
@@ -818,7 +767,6 @@ fn kind(b: AbsenceBehaviour) -> AbsenceKind {
     }
 }
 
-/// Gaps between consecutive shifts of a day (interrupted system, D-029).
 fn gaps(shifts: &[Span]) -> Vec<Span> {
     shifts
         .windows(2)
@@ -827,7 +775,6 @@ fn gaps(shifts: &[Span]) -> Vec<Span> {
         .collect()
 }
 
-/// Dates in `range` the absence touches; `touches` decides the edges.
 fn absence_dates(ctx: &Ctx<'_>, a: &Absence, range: DateRange) -> Vec<civil::Date> {
     let (from, to) = match a.span {
         AbsenceSpan::Days(r) => (r.start, r.end),
@@ -870,7 +817,6 @@ fn dates(range: DateRange) -> impl Iterator<Item = civil::Date> {
     .take_while(move |d| *d <= range.end)
 }
 
-/// Adds a non-zero value.
 fn add(m: &mut Measures, measure: Measure, value: Minutes) {
     if value != Minutes::ZERO {
         let v = m.0.entry(measure).or_default();

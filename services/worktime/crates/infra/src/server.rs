@@ -12,15 +12,11 @@ use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::trace::{DefaultMakeSpan, TraceLayer};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
-/// Adds request tracing and panic recovery (500 Problem Details; the process keeps running).
 pub fn layers(router: Router) -> Router {
-    router
-        .layer(CatchPanicLayer::custom(panic_response))
-        // INFO, not the DEBUG default, so request spans pass the filter and reach OTLP.
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(DefaultMakeSpan::new().level(tracing::Level::INFO)),
-        )
+    router.layer(CatchPanicLayer::custom(panic_response)).layer(
+        TraceLayer::new_for_http()
+            .make_span_with(DefaultMakeSpan::new().level(tracing::Level::INFO)),
+    )
 }
 
 fn panic_response(panic: Box<dyn Any + Send + 'static>) -> Response {
@@ -50,8 +46,6 @@ fn panic_response(panic: Box<dyn Any + Send + 'static>) -> Response {
         .into_response()
 }
 
-/// Serves until `shutdown` completes, then stops accepting and waits for in-flight requests
-/// at most `timeout`.
 pub async fn serve(
     listener: TcpListener,
     router: Router,
@@ -61,7 +55,7 @@ pub async fn serve(
     let (started_tx, mut started_rx) = tokio::sync::watch::channel(false);
     let server = axum::serve(listener, router).with_graceful_shutdown(async move {
         shutdown.await;
-        let _ = started_tx.send(true); // receiver lives until select! ends
+        let _ = started_tx.send(true);
     });
     let deadline = async move {
         let _ = started_rx.wait_for(|started| *started).await;
@@ -73,7 +67,6 @@ pub async fn serve(
     }
 }
 
-/// Completes on SIGTERM or Ctrl+C.
 pub async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -136,7 +129,7 @@ mod tests {
             out
         });
         started_rx.await.unwrap();
-        stop_tx.send(()).unwrap(); // what SIGTERM does in main
+        stop_tx.send(()).unwrap();
 
         let response = client.await.unwrap();
         assert!(

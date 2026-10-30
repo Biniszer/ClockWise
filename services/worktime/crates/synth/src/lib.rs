@@ -1,9 +1,3 @@
-//! Deterministic synthetic facts for benchmarks and loading test databases (D-030, D-036).
-//!
-//! `generate(seed, person_index, year)` always returns the same person, whatever the order of calls or
-//! the number of threads: every person has its own random stream derived from the seed and the index.
-//! Synthetic data only — never personal or production data (D-030).
-
 use engine::{
     Absence, AbsenceBehaviour, AbsenceId, AbsenceSpan, AttendanceEvent, AttendanceEventId,
     AttendanceEventKind, BankAtPeriodEnd, DateRange, DayPlan, DayType, Employment, EmploymentId,
@@ -16,44 +10,30 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use uuid::Uuid;
 
-/// Default seed of the benchmark, printed in its report.
 pub const DEFAULT_SEED: u64 = 0x000C_10C4_715E;
 
-/// Distribution parameters (core §5, D-030), in one place.
 mod params {
-    /// Share of people with two employments, in per mille.
     pub const TWO_EMPLOYMENTS: u64 = 50;
-    /// Policy mix in per mille: basic, then equivalent, the rest interrupted.
     pub const BASIC: u64 = 700;
     pub const EQUIVALENT: u64 = 200;
-    /// Share of people on night shifts (basic system), in per mille.
     pub const NIGHT_SHIFT: u64 = 100;
-    /// Share of quarterly settlement periods, in per mille (the rest monthly).
     pub const QUARTERLY: u64 = 300;
-    /// Per working day, in per mille: break recorded, private exit, business exit.
     pub const BREAK: u64 = 600;
     pub const PRIVATE_EXIT: u64 = 50;
     pub const BUSINESS_EXIT: u64 = 30;
-    /// Record errors per working day, in per mille: forgotten Out, accidental double In.
     pub const MISSING_OUT: u64 = 10;
     pub const DOUBLE_IN: u64 = 10;
-    /// Share of people recording remotely sometimes, and how often they do, in per mille.
     pub const REMOTE_PEOPLE: u64 = 100;
     pub const REMOTE_DAY: u64 = 200;
-    /// Annual leave days and blocks.
     pub const LEAVE_DAYS: (u64, u64) = (20, 26);
     pub const LEAVE_BLOCKS: (u64, u64) = (2, 3);
-    /// Share of people with sick leave and its blocks (days each).
     pub const SICK_PEOPLE: u64 = 300;
     pub const SICK_DAYS: (u64, u64) = (2, 7);
-    /// Hourly absences per year.
     pub const HOURLY_ABSENCES: (u64, u64) = (0, 3);
-    /// Attendance event jitter around the plan, minutes.
     pub const IN_JITTER: i64 = 10;
     pub const OUT_JITTER: i64 = 15;
 }
 
-/// SplitMix64: a tiny, well-mixed generator; enough for synthetic data, no new dependency (D-036).
 struct Rng(u64);
 
 impl Rng {
@@ -69,28 +49,23 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    /// Uniform in `[low, high]`.
     fn range(&mut self, (low, high): (u64, u64)) -> u64 {
         low + self.next() % (high - low + 1)
     }
 
-    /// `true` with probability `per_mille / 1000`.
     fn chance(&mut self, per_mille: u64) -> bool {
         self.next() % 1000 < per_mille
     }
 
-    /// Uniform in `[-max, max]`.
     fn jitter(&mut self, max: i64) -> i64 {
         (self.next() % (2 * max as u64 + 1)) as i64 - max
     }
 }
 
-/// Stable id of the person with `person_index`, consistent with the ids [`generate`] gives its facts.
 pub fn person_id(person_index: u64) -> engine::PersonId {
     engine::PersonId(Uuid::from_u128(u128::from(person_index) << 64))
 }
 
-/// One synthetic person with all facts of `year` (and one day on each side for night shifts).
 pub fn generate(seed: u64, person_index: u64, year: i16) -> PersonInput {
     let mut rng = Rng::new(seed, person_index);
     let tz = TimeZone::get("Europe/Warsaw").unwrap_or(TimeZone::UTC);
@@ -154,7 +129,6 @@ struct Ids {
 }
 
 impl Ids {
-    /// Unique per person and stable: person index in the high bits, a counter in the low.
     fn next(&mut self) -> Uuid {
         self.next += 1;
         Uuid::from_u128((u128::from(self.person) << 64) | u128::from(self.next))
@@ -163,15 +137,10 @@ impl Ids {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pattern {
-    /// Basic, Mon–Fri, day shift starting at the hour.
     Day(i8),
-    /// Basic, Mon–Fri, 22:00–6:00.
     Night,
-    /// Equivalent, 12 h, two on two off, day or night.
     Twelve { night: bool },
-    /// Interrupted, 6–10 and 14–18 Mon–Fri.
     Split,
-    /// Second employment: 17–21 Mon, Wed, Fri.
     Evening,
 }
 
@@ -190,7 +159,6 @@ impl Pattern {
         }
     }
 
-    /// Shifts as (start hour, length in hours) on `date`, or `None` for a day off.
     fn shifts(self, date: civil::Date, index: i64, holiday: bool) -> Option<Vec<(i8, i64)>> {
         let weekday = !matches!(date.weekday(), Weekday::Saturday | Weekday::Sunday) && !holiday;
         match self {
@@ -316,7 +284,6 @@ fn absences(rng: &mut Rng, ids: &mut Ids, plans: &[DayPlan], year: i16) -> Vec<A
         let days = rng.range(params::SICK_DAYS);
         block(rng, AbsenceBehaviour::Sick, days);
     }
-    // Hourly absences cut a planned working day short (D-031).
     for _ in 0..rng.range(params::HOURLY_ABSENCES) {
         let working: Vec<&Shift> = plans.iter().flat_map(|p| &p.shifts).collect();
         if let Some(shift) = working.get((rng.next() % working.len().max(1) as u64) as usize) {
@@ -427,7 +394,6 @@ fn at(tz: &TimeZone, date: civil::Date, hour: i8, minute: i8) -> Option<Timestam
         .map(|z| z.timestamp())
 }
 
-/// Public holidays in Poland: fixed dates and the movable ones from Easter.
 pub fn polish_holidays(year: i16) -> Vec<civil::Date> {
     let easter = easter(year);
     let mut days: Vec<civil::Date> = [
@@ -454,7 +420,6 @@ pub fn polish_holidays(year: i16) -> Vec<civil::Date> {
     days
 }
 
-/// Easter Sunday (Gregorian, anonymous algorithm).
 fn easter(year: i16) -> civil::Date {
     let y = i32::from(year);
     let (a, b, c) = (y % 19, y / 100, y % 100);
@@ -478,7 +443,7 @@ mod tests {
     fn easter_dates() {
         assert_eq!(easter(2026), civil::date(2026, 4, 5));
         assert_eq!(easter(2027), civil::date(2027, 3, 28));
-        assert!(polish_holidays(2026).contains(&civil::date(2026, 6, 4))); // Corpus Christi
+        assert!(polish_holidays(2026).contains(&civil::date(2026, 6, 4)));
     }
 
     #[test]
@@ -514,7 +479,6 @@ mod tests {
             .map(|i| generate(DEFAULT_SEED, i, 2026))
             .collect();
         let two = people.iter().filter(|p| p.employments.len() == 2).count();
-        // ~5% of people (only day shifts up to 8:00 can take a second job, so a bit less).
         assert!((15..=70).contains(&two), "two employments: {two}");
 
         let (mut attendance_events, mut days) = (0usize, 0usize);

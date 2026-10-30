@@ -1,4 +1,3 @@
-//! worktime: one binary, roles as subcommands (D-018). Roles so far: `api`, `migrate`.
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
@@ -48,7 +47,6 @@ fn main() -> ExitCode {
 async fn api(config: Config) -> anyhow::Result<()> {
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
-    // Lazy: the process starts without the database; /readyz reports it.
     let pool = PgPoolOptions::new()
         .acquire_timeout(std::time::Duration::from_secs(1))
         .connect_lazy(&config.database_url)

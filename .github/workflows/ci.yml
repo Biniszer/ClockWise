@@ -7,7 +7,7 @@ on:
 
 permissions:
   contents: read
-  actions: read # nx-set-shas looks up the last successful run on main
+  actions: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -21,7 +21,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Versions come from the same files as locally.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.work
@@ -60,7 +59,6 @@ jobs:
 
       - name: Affected projects
         run: |
-          # The very first commit has no parent to compare against.
           if git rev-parse -q --verify "$NX_BASE^{commit}" > /dev/null; then
             pnpm nx affected -t check build --output-style=static
           else

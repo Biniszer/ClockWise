@@ -39,7 +39,6 @@ fn v<T>(value: T) -> Versioned<T> {
     Versioned { version: 1, value }
 }
 
-/// A policy from the generator, so the test does not restate every parameter.
 fn sample_policy(monthly: bool) -> PolicyVersion {
     (0..)
         .flat_map(|i| synth::generate(synth::DEFAULT_SEED, i, YEAR).employments)
@@ -288,7 +287,6 @@ async fn unknown_person_is_skipped() {
     assert!(loaded.is_empty());
 }
 
-/// Brief 10: the database changes nothing — 1 000 people × year calculate as when generated in memory.
 #[tokio::test]
 async fn thousand_people_round_trip_through_the_database() {
     let (_pg, pool) = db().await;
