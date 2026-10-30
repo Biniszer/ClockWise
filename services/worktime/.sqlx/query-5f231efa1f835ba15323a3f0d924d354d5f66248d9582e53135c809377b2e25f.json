@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, person_id, at AS \"at: jiff_sqlx::Timestamp\", kind, uncertain, remote\n           FROM attendance_events_copy\n           WHERE person_id = ANY($1) AND at >= $2 AND at < $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attendance_events_copy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "person_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attendance_events_copy",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "attendance_events_copy",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attendance_events_copy",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "uncertain",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "attendance_events_copy",
+            "name": "uncertain"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "remote",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "attendance_events_copy",
+            "name": "remote"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5f231efa1f835ba15323a3f0d924d354d5f66248d9582e53135c809377b2e25f"
+}

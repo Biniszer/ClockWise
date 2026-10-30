@@ -1,0 +1,6 @@
+# Query macros map Postgres date/time types to the jiff wrappers (konwencje/rust.md: jiff-sqlx in adapters only).
+[macros.type-overrides]
+'TIMESTAMPTZ' = "jiff_sqlx::Timestamp"
+'DATE' = "jiff_sqlx::Date"
+'TIMESTAMPTZ[]' = "Vec<jiff_sqlx::Timestamp>"
+'DATE[]' = "Vec<jiff_sqlx::Date>"

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO plans_copy (employment_id, month, person_id, days, version)\n         SELECT * FROM UNNEST($1::uuid[], $2::date[], $3::uuid[], $4::jsonb[], $5::int8[])\n         ON CONFLICT (employment_id, month) DO UPDATE\n         SET person_id = EXCLUDED.person_id, days = EXCLUDED.days, version = EXCLUDED.version\n         WHERE plans_copy.version < EXCLUDED.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "DateArray",
+        "UuidArray",
+        "JsonbArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "36c93fa874b5c9c5ad962c5f6fcd52969bd98e11476dab07fe79cc47dfa06f8b"
+}

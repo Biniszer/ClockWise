@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 jiff.workspace = true
+serde.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
