@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "test code")]
 
+mod checksum;
 mod group_a;
 mod group_b;
 mod group_c;
