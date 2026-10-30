@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO departments_copy (id, data, version)\n         SELECT * FROM UNNEST($1::uuid[], $2::jsonb[], $3::int8[])\n         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, version = EXCLUDED.version\n         WHERE departments_copy.version < EXCLUDED.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "JsonbArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0d520869f2c72ff8f04b1249eaed65390772b964cb6469f67553d056202179cf"
+}

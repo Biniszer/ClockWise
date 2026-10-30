@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO holidays_copy (date, version)\n         SELECT * FROM UNNEST($1::date[], $2::int8[])\n         ON CONFLICT (date) DO UPDATE SET version = EXCLUDED.version\n         WHERE holidays_copy.version < EXCLUDED.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "DateArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0320fa85a80684457fc1228668077e545708145265bb6265f01f18e3609502ce"
+}

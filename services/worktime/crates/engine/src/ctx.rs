@@ -72,7 +72,7 @@ impl<'a> Ctx<'a> {
     }
 
     /// Policy for person-level rules of step 1 (merge threshold, break limit).
-    // ponytail: first employment's policy; per-employment thresholds when someone has differing policies.
+    // Simplification: first employment's policy; per-employment thresholds when someone has differing policies.
     pub fn person_policy(&self, date: civil::Date) -> Option<&PolicyVersion> {
         self.employments.first()?.policy.at(date)
     }

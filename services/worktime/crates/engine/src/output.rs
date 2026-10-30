@@ -305,4 +305,7 @@ pub enum IssueKind {
     NoPolicy,
     /// Plans of two employments overlap; publication should have refused them (D-005, D-026).
     OverlappingPlans,
+    /// Employments of the person resolve to different time zones (or the zone changes in the range);
+    /// added by the loader, which resolves the zone from departments (D-040).
+    TimeZoneConflict,
 }

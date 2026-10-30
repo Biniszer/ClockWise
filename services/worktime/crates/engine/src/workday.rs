@@ -180,7 +180,7 @@ pub(crate) fn dst_issues(ctx: &Ctx<'_>, input: &PersonInput, days: &[WorkingDay]
 
 /// Rest measures from facts, informational (D-031): daily 11 h between work dates, weekly 35 h in each
 /// calendar week. Attributed to the employment and work date of the work before the short rest.
-// ponytail: weeks are calendar weeks (Mon–Sun); the labour code counts weeks from the period start.
+// Simplification: weeks are calendar weeks (Mon–Sun); the labour code counts weeks from the period start.
 pub(crate) fn rest_measures(
     ctx: &Ctx<'_>,
     segments: &[Segment],

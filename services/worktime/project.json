@@ -13,6 +13,11 @@
       "command": "cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo deny check && cargo nextest run --workspace",
       "options": { "cwd": "{projectRoot}" }
     },
+    "seed": {
+      "command": "../../deploy/with-env.sh worktime cargo run --release --example seed --",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
     "bench": {
       "command": "cargo bench -p engine --bench throughput --",
       "options": { "cwd": "{projectRoot}" },

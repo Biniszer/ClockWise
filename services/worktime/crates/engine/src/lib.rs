@@ -13,6 +13,7 @@ mod segments;
 mod spans;
 mod workday;
 
+pub use measures::settlement_periods;
 pub use model::*;
 pub use output::*;
 

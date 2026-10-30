@@ -85,6 +85,11 @@ impl Rng {
     }
 }
 
+/// Stable id of the person with `person_index`, consistent with the ids [`generate`] gives its facts.
+pub fn person_id(person_index: u64) -> engine::PersonId {
+    engine::PersonId(Uuid::from_u128(u128::from(person_index) << 64))
+}
+
 /// One synthetic person with all facts of `year` (and one day on each side for night shifts).
 pub fn generate(seed: u64, person_index: u64, year: i16) -> PersonInput {
     let mut rng = Rng::new(seed, person_index);
