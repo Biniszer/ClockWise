@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO report_jobs (id, persons, range) VALUES ($1, $2, daterange($3, $4, '[]'))\n         ON CONFLICT (id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d28b84e4e111ebc79e9a3c9c83f13174ca6038d7c4c921fd1a8467c78de8d7be"
+}

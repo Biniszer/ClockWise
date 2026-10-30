@@ -7,6 +7,9 @@ var="$(echo "${service}" | tr a-z A-Z)_DB_PASSWORD"
 
 export CLOCKWISE_INSTANCE="${CLOCKWISE_INSTANCE:-dev}"
 export OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT-http://localhost:4318}"
+export AWS_ENDPOINT="${AWS_ENDPOINT:-http://localhost:9000}"
+export AWS_ALLOW_HTTP="${AWS_ALLOW_HTTP:-true}"
+export AWS_REGION="${AWS_REGION:-us-east-1}"
 # shellcheck disable=SC2016
-exec sops exec-env "$secrets" "$(printf 'DATABASE_URL="${DATABASE_URL:-postgres://%s:${%s}@localhost:5432/${CLOCKWISE_INSTANCE}_%s}" exec %s' \
+exec sops exec-env "$secrets" "$(printf 'DATABASE_URL="${DATABASE_URL:-postgres://%s:${%s}@localhost:5432/${CLOCKWISE_INSTANCE}_%s}" AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-$RUSTFS_ACCESS_KEY}" AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-$RUSTFS_SECRET_KEY}" exec %s' \
   "$service" "$var" "$service" "$(printf '%q ' "$@")")"

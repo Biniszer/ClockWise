@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package clockwise.worktime.v1;
+
+import "clockwise/common/v1/types.proto";
+
+message EmploymentResult {
+  string employment_id = 1;
+  string person_id = 2;
+  repeated DayMeasures days = 3;
+  repeated PeriodMeasures periods = 4;
+  repeated Issue issues = 5;
+}
+
+message DayMeasures {
+  clockwise.common.v1.Date date = 1;
+  map<string, int64> measures = 2;
+}
+
+message PeriodMeasures {
+  clockwise.common.v1.Date start = 1;
+  clockwise.common.v1.Date end = 2;
+  bool partial = 3;
+  map<string, int64> measures = 4;
+}
+
+message Issue {
+  string code = 1;
+  clockwise.common.v1.Date date = 2;
+  bool blocks_closing = 3;
+}

@@ -22,6 +22,14 @@ pub struct Loaded {
     pub issues: Vec<Issue>,
 }
 
+impl Loaded {
+    pub fn calculate(&self, range: DateRange) -> engine::Calculation {
+        let mut calculation = engine::calculate(&self.input, range);
+        calculation.issues.extend(self.issues.iter().cloned());
+        calculation
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
     #[error(transparent)]

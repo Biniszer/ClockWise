@@ -503,12 +503,8 @@ async fn calculation(
         .await?
         .pop()
         .ok_or(ApiError::PersonNotFound)?;
-    let result = tokio::task::spawn_blocking(move || {
-        let mut calculation = engine::calculate(&loaded.input, range);
-        calculation.issues.extend(loaded.issues);
-        calculation
-    })
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let result = tokio::task::spawn_blocking(move || loaded.calculate(range))
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
     Ok(Json(result))
 }

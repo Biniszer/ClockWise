@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE report_jobs\n         SET status = CASE WHEN attempts >= $2 THEN 'failed' ELSE 'queued' END,\n             error = CASE WHEN attempts >= $2 THEN 'the worker stopped before finishing' ELSE error END,\n             finished_at = CASE WHEN attempts >= $2 THEN now() END\n         WHERE status = 'running' AND started_at < now() - make_interval(secs => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f18c0355b8fc00fda56ae91061f88dc37d190c7195c679535973affc3af8b2a3"
+}
