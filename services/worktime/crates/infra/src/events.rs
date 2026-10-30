@@ -1,0 +1,471 @@
+use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use rdkafka::config::ClientConfig;
+use rdkafka::consumer::{BaseConsumer, Consumer as _, StreamConsumer};
+use rdkafka::message::{BorrowedMessage, Header, Headers, OwnedHeaders};
+use rdkafka::producer::{FutureProducer, FutureRecord};
+use rdkafka::{Message, Offset, TopicPartitionList};
+use sqlx::postgres::PgListener;
+use sqlx::{PgConnection, PgPool, Row};
+use uuid::Uuid;
+
+use crate::health::Check;
+
+pub const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS outbox (
+    id bigserial PRIMARY KEY,
+    topic text NOT NULL,
+    key bytea NOT NULL,
+    ce_id uuid NOT NULL,
+    ce_type text NOT NULL,
+    ce_source text NOT NULL,
+    payload bytea NOT NULL,
+    traceparent text,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS consumer_offsets (
+    topic text NOT NULL,
+    partition integer NOT NULL,
+    next_offset bigint NOT NULL,
+    PRIMARY KEY (topic, partition)
+);
+";
+
+const CHANNEL: &str = "outbox";
+const RELAY_LOCK: i64 = 0x0C10_C000_0001;
+const RELAY_BATCH: i64 = 500;
+const POLL: Duration = Duration::from_secs(1);
+const METADATA_TIMEOUT: Duration = Duration::from_secs(10);
+const BATCH_WINDOW: Duration = Duration::from_millis(20);
+const MAX_BATCH: usize = 1_000;
+
+pub type Error = Box<dyn std::error::Error + Send + Sync>;
+
+#[derive(Debug, Clone)]
+pub struct Event {
+    pub topic: String,
+    pub event_type: String,
+    pub source: String,
+    pub key: Vec<u8>,
+    pub id: Uuid,
+    pub payload: Vec<u8>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Received {
+    pub topic: String,
+    pub partition: i32,
+    pub offset: i64,
+    pub key: Vec<u8>,
+    pub payload: Vec<u8>,
+    pub id: Option<Uuid>,
+    pub event_type: String,
+    pub source: String,
+    headers: Vec<(String, Vec<u8>)>,
+}
+
+pub async fn enqueue(conn: &mut PgConnection, e: &Event) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload, traceparent)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(&e.topic)
+    .bind(&e.key)
+    .bind(e.id)
+    .bind(&e.event_type)
+    .bind(&e.source)
+    .bind(&e.payload)
+    .bind(traceparent())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("SELECT pg_notify($1, '')")
+        .bind(CHANNEL)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+pub fn producer(brokers: &str) -> Result<FutureProducer, rdkafka::error::KafkaError> {
+    ClientConfig::new()
+        .set("bootstrap.servers", brokers)
+        .set("enable.idempotence", "true")
+        .set("acks", "all")
+        .create()
+}
+
+pub struct Relay {
+    pub pool: PgPool,
+    pub producer: FutureProducer,
+}
+
+impl Relay {
+    pub async fn run(&self, shutdown: impl Future<Output = ()>) {
+        tokio::pin!(shutdown);
+        loop {
+            tokio::select! {
+                () = &mut shutdown => return,
+                result = self.lead() => {
+                    if let Err(e) = result {
+                        tracing::error!(error = %e, "outbox relay");
+                    }
+                }
+            }
+            tokio::select! {
+                () = &mut shutdown => return,
+                () = tokio::time::sleep(POLL) => {}
+            }
+        }
+    }
+
+    async fn lead(&self) -> Result<(), Error> {
+        let mut lock = self.pool.acquire().await?.detach();
+        let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
+            .bind(RELAY_LOCK)
+            .fetch_one(&mut lock)
+            .await?;
+        if !locked {
+            return Ok(());
+        }
+        let mut listener = PgListener::connect_with(&self.pool).await?;
+        listener.listen(CHANNEL).await?;
+        loop {
+            if self.drain().await? == RELAY_BATCH {
+                continue;
+            }
+            if let Ok(Err(e)) = tokio::time::timeout(POLL, listener.recv()).await {
+                return Err(e.into());
+            }
+        }
+    }
+
+    async fn drain(&self) -> Result<i64, Error> {
+        let rows = sqlx::query(
+            r#"SELECT id, topic, key, ce_id, ce_type, ce_source, payload, traceparent,
+                    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
+             FROM outbox ORDER BY id LIMIT $1"#,
+        )
+        .bind(RELAY_BATCH)
+        .fetch_all(&self.pool)
+        .await?;
+        let Some(last) = rows.last().map(|r| r.get::<i64, _>("id")) else {
+            return Ok(0);
+        };
+        let mut pending = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let topic: &str = row.get("topic");
+            let key: &[u8] = row.get("key");
+            let payload: &[u8] = row.get("payload");
+            let id: Uuid = row.get("ce_id");
+            let at: String = row.get("at");
+            let parent: Option<String> = row.get("traceparent");
+            let mut headers = OwnedHeaders::new()
+                .insert(header("ce_specversion", "1.0"))
+                .insert(header("ce_id", &id.to_string()))
+                .insert(header("ce_type", row.get::<&str, _>("ce_type")))
+                .insert(header("ce_source", row.get::<&str, _>("ce_source")))
+                .insert(header("ce_time", &at))
+                .insert(header("content-type", "application/protobuf"));
+            if let Some(parent) = &parent {
+                headers = headers.insert(header("traceparent", parent));
+            }
+            let record = FutureRecord::to(topic)
+                .key(key)
+                .payload(payload)
+                .headers(headers);
+            pending.push(self.producer.send_result(record).map_err(|(e, _)| e)?);
+        }
+        for delivery in pending {
+            delivery.await?.map_err(|(e, _)| e)?;
+        }
+        sqlx::query("DELETE FROM outbox WHERE id <= $1")
+            .bind(last)
+            .execute(&self.pool)
+            .await?;
+        Ok(i64::try_from(rows.len()).unwrap_or(RELAY_BATCH))
+    }
+}
+
+fn traceparent() -> Option<String> {
+    use opentelemetry::propagation::TextMapPropagator as _;
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+    let mut carrier = HashMap::new();
+    opentelemetry_sdk::propagation::TraceContextPropagator::new()
+        .inject_context(&tracing::Span::current().context(), &mut carrier);
+    carrier.remove("traceparent")
+}
+
+fn header<'a>(key: &'a str, value: &'a str) -> Header<'a, &'a str> {
+    Header {
+        key,
+        value: Some(value),
+    }
+}
+
+pub trait Handler: Send + Sync {
+    fn handle<'a>(
+        &'a self,
+        conn: &'a mut PgConnection,
+        batch: &'a [Received],
+    ) -> impl Future<Output = Result<(), Error>> + Send + 'a;
+}
+
+pub struct Consumer<H> {
+    pub pool: PgPool,
+    pub brokers: String,
+    pub topic: String,
+    pub handler: H,
+    pub retry_delays: Vec<Duration>,
+    ready: Arc<AtomicBool>,
+}
+
+impl<H: Handler> Consumer<H> {
+    pub fn new(pool: PgPool, brokers: &str, topic: &str, handler: H) -> Self {
+        Self {
+            pool,
+            brokers: brokers.to_owned(),
+            topic: topic.to_owned(),
+            handler,
+            retry_delays: vec![
+                Duration::from_millis(100),
+                Duration::from_secs(1),
+                Duration::from_secs(5),
+            ],
+            ready: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn readiness(&self) -> Check {
+        let ready = self.ready.clone();
+        (
+            "copies",
+            Arc::new(move || {
+                let ready = ready.load(Ordering::Relaxed);
+                Box::pin(async move {
+                    if ready {
+                        Ok(())
+                    } else {
+                        Err("not caught up since start".to_owned())
+                    }
+                })
+            }),
+        )
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.ready.load(Ordering::Relaxed)
+    }
+
+    pub async fn run(&self, shutdown: impl Future<Output = ()>) {
+        tokio::pin!(shutdown);
+        loop {
+            tokio::select! {
+                () = &mut shutdown => return,
+                result = self.lead() => {
+                    if let Err(e) = result {
+                        tracing::error!(topic = %self.topic, error = %e, "consumer");
+                    }
+                }
+            }
+            tokio::select! {
+                () = &mut shutdown => return,
+                () = tokio::time::sleep(POLL) => {}
+            }
+        }
+    }
+
+    async fn lead(&self) -> Result<(), Error> {
+        let mut lock = self.pool.acquire().await?.detach();
+        let locked: bool =
+            sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
+                .bind(&self.topic)
+                .fetch_one(&mut lock)
+                .await?;
+        if !locked {
+            self.ready.store(true, Ordering::Relaxed);
+            return Ok(());
+        }
+        let stored: HashMap<i32, i64> =
+            sqlx::query_as("SELECT partition, next_offset FROM consumer_offsets WHERE topic = $1")
+                .bind(&self.topic)
+                .fetch_all(&self.pool)
+                .await?
+                .into_iter()
+                .collect();
+        let (brokers, topic) = (self.brokers.clone(), self.topic.clone());
+        let ends = tokio::task::spawn_blocking(move || end_offsets(&brokers, &topic)).await??;
+        let mut next: BTreeMap<i32, i64> = BTreeMap::new();
+        let mut assignment = TopicPartitionList::new();
+        for &partition in ends.keys() {
+            let offset = stored.get(&partition).copied();
+            next.insert(partition, offset.unwrap_or(0));
+            assignment.add_partition_offset(
+                &self.topic,
+                partition,
+                offset.map_or(Offset::Beginning, Offset::Offset),
+            )?;
+        }
+        self.update_ready(&next, &ends);
+
+        let consumer: StreamConsumer = ClientConfig::new()
+            .set("bootstrap.servers", &self.brokers)
+            .set("group.id", format!("{}-unused", self.topic))
+            .set("enable.auto.commit", "false")
+            .set("enable.auto.offset.store", "false")
+            .create()?;
+        consumer.assign(&assignment)?;
+        let dead_letters = producer(&self.brokers)?;
+        loop {
+            let first = consumer.recv().await?;
+            let mut batch = vec![received(&first)];
+            while batch.len() < MAX_BATCH {
+                match tokio::time::timeout(BATCH_WINDOW, consumer.recv()).await {
+                    Ok(message) => batch.push(received(&message?)),
+                    Err(_) => break,
+                }
+            }
+            let mut by_partition: BTreeMap<i32, Vec<Received>> = BTreeMap::new();
+            for r in batch {
+                by_partition.entry(r.partition).or_default().push(r);
+            }
+            for (partition, records) in by_partition {
+                self.process(&dead_letters, &records).await?;
+                if let Some(last) = records.last() {
+                    next.insert(partition, last.offset + 1);
+                }
+            }
+            self.update_ready(&next, &ends);
+        }
+    }
+
+    async fn process(
+        &self,
+        dead_letters: &FutureProducer,
+        batch: &[Received],
+    ) -> Result<(), Error> {
+        if self.commit(batch).await.is_ok() {
+            return Ok(());
+        }
+        for one in batch {
+            let mut result = self.commit(std::slice::from_ref(one)).await;
+            for delay in &self.retry_delays {
+                if result.is_ok() {
+                    break;
+                }
+                tokio::time::sleep(*delay).await;
+                result = self.commit(std::slice::from_ref(one)).await;
+            }
+            if let Err(e) = result {
+                tracing::warn!(topic = %self.topic, offset = one.offset, ce_id = ?one.id, error = %e, "event to dead letter topic");
+                let mut headers = OwnedHeaders::new();
+                for (k, v) in &one.headers {
+                    headers = headers.insert(Header {
+                        key: k.as_str(),
+                        value: Some(v.as_slice()),
+                    });
+                }
+                let error = e.to_string();
+                headers = headers.insert(header("x-error", &error));
+                let dlq = format!("{}.dlq", self.topic);
+                dead_letters
+                    .send(
+                        FutureRecord::to(&dlq)
+                            .key(&one.key)
+                            .payload(&one.payload)
+                            .headers(headers),
+                        Duration::from_secs(30),
+                    )
+                    .await
+                    .map_err(|(e, _)| e)?;
+                save_offset(&self.pool, &self.topic, one.partition, one.offset + 1).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn commit(&self, batch: &[Received]) -> Result<(), Error> {
+        let Some(last) = batch.last() else {
+            return Ok(());
+        };
+        let mut tx = self.pool.begin().await?;
+        self.handler.handle(&mut tx, batch).await?;
+        save_offset(&mut *tx, &self.topic, last.partition, last.offset + 1).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    fn update_ready(&self, next: &BTreeMap<i32, i64>, ends: &BTreeMap<i32, i64>) {
+        if ends
+            .iter()
+            .all(|(p, end)| next.get(p).copied().unwrap_or(0) >= *end)
+        {
+            self.ready.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+async fn save_offset<'e>(
+    ex: impl sqlx::PgExecutor<'e>,
+    topic: &str,
+    partition: i32,
+    next: i64,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO consumer_offsets (topic, partition, next_offset) VALUES ($1, $2, $3)
+         ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset",
+    )
+    .bind(topic)
+    .bind(partition)
+    .bind(next)
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+fn end_offsets(brokers: &str, topic: &str) -> Result<BTreeMap<i32, i64>, Error> {
+    let client: BaseConsumer = ClientConfig::new()
+        .set("bootstrap.servers", brokers)
+        .set("group.id", format!("{topic}-metadata"))
+        .create()?;
+    let metadata = client.fetch_metadata(Some(topic), METADATA_TIMEOUT)?;
+    let mut out = BTreeMap::new();
+    for t in metadata.topics() {
+        for p in t.partitions() {
+            let (_, high) = client.fetch_watermarks(topic, p.id(), METADATA_TIMEOUT)?;
+            out.insert(p.id(), high);
+        }
+    }
+    Ok(out)
+}
+
+fn received(m: &BorrowedMessage<'_>) -> Received {
+    let mut headers = Vec::new();
+    let (mut id, mut event_type, mut source) = (None, String::new(), String::new());
+    if let Some(h) = m.headers() {
+        for x in h.iter() {
+            let value = x.value.unwrap_or_default().to_vec();
+            let text = String::from_utf8_lossy(&value).into_owned();
+            match x.key {
+                "ce_id" => id = Uuid::parse_str(&text).ok(),
+                "ce_type" => event_type = text,
+                "ce_source" => source = text,
+                _ => {}
+            }
+            headers.push((x.key.to_owned(), value));
+        }
+    }
+    Received {
+        topic: m.topic().to_owned(),
+        partition: m.partition(),
+        offset: m.offset(),
+        key: m.key().unwrap_or_default().to_vec(),
+        payload: m.payload().unwrap_or_default().to_vec(),
+        id,
+        event_type,
+        source,
+        headers,
+    }
+}
