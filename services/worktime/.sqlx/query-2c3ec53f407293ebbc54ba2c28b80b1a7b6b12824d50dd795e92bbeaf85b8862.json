@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT policy_id, lower(during) AS \"from!: jiff_sqlx::Date\",\n                  upper(during) AS \"until: jiff_sqlx::Date\"\n           FROM policy_assignments WHERE target_kind = $1 AND target_id = $2\n           ORDER BY lower(during)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "policy_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "policy_assignments",
+            "name": "policy_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "from!: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "until: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "2c3ec53f407293ebbc54ba2c28b80b1a7b6b12824d50dd795e92bbeaf85b8862"
+}

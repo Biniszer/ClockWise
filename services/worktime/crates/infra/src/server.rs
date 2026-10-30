@@ -25,23 +25,43 @@ fn panic_response(panic: Box<dyn Any + Send + 'static>) -> Response {
         .map(|s| (*s).to_owned())
         .or_else(|| panic.downcast_ref::<String>().cloned())
         .unwrap_or_default();
+    tracing::error!(panic = %detail, "panic in handler");
+    problem(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "internal",
+        None,
+        serde_json::Map::new(),
+    )
+}
+
+pub fn problem(
+    status: StatusCode,
+    code: &str,
+    detail: Option<String>,
+    extensions: serde_json::Map<String, serde_json::Value>,
+) -> Response {
     let trace_id = tracing::Span::current()
         .context()
         .span()
         .span_context()
         .trace_id();
-    tracing::error!(panic = %detail, "panic in handler");
+    let mut body = serde_json::json!({
+        "type": "about:blank",
+        "title": status.canonical_reason().unwrap_or_default(),
+        "status": status.as_u16(),
+        "code": code,
+        "traceId": trace_id.to_string(),
+    });
+    if let Some(map) = body.as_object_mut() {
+        if let Some(detail) = detail {
+            map.insert("detail".to_owned(), detail.into());
+        }
+        map.extend(extensions);
+    }
     (
-        StatusCode::INTERNAL_SERVER_ERROR,
+        status,
         [(header::CONTENT_TYPE, "application/problem+json")],
-        serde_json::json!({
-            "type": "about:blank",
-            "title": "Internal Server Error",
-            "status": 500,
-            "code": "internal",
-            "traceId": trace_id.to_string(),
-        })
-        .to_string(),
+        body.to_string(),
     )
         .into_response()
 }
