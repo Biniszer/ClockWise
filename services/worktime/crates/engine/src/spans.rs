@@ -1,12 +1,9 @@
-//! Time spans as sorted, disjoint `[start, end)` lists.
-
 use jiff::Timestamp;
 
 use crate::model::Minutes;
 
 pub(crate) type Span = (Timestamp, Timestamp);
 
-/// Sorts and merges overlapping or touching spans; drops empty ones.
 pub(crate) fn normalize(mut spans: Vec<Span>) -> Vec<Span> {
     spans.retain(|(s, e)| s < e);
     spans.sort();
@@ -20,7 +17,6 @@ pub(crate) fn normalize(mut spans: Vec<Span>) -> Vec<Span> {
     out
 }
 
-/// `a ∩ b`.
 pub(crate) fn intersect(a: &[Span], b: &[Span]) -> Vec<Span> {
     let mut out = Vec::new();
     for &(s1, e1) in a {
@@ -34,7 +30,6 @@ pub(crate) fn intersect(a: &[Span], b: &[Span]) -> Vec<Span> {
     normalize(out)
 }
 
-/// `a − b`.
 pub(crate) fn subtract(a: &[Span], b: &[Span]) -> Vec<Span> {
     let mut out = Vec::new();
     for &(start, end) in a {
@@ -52,12 +47,10 @@ pub(crate) fn subtract(a: &[Span], b: &[Span]) -> Vec<Span> {
     normalize(out)
 }
 
-/// Total length.
 pub(crate) fn total(spans: &[Span]) -> Minutes {
     Minutes(spans.iter().map(|(s, e)| Minutes::between(*s, *e).0).sum())
 }
 
-/// The last `minutes` of the spans (chronologically).
 pub(crate) fn last(spans: &[Span], minutes: Minutes) -> Vec<Span> {
     let mut left = minutes.0;
     let mut out = Vec::new();

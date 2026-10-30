@@ -1,5 +1,4 @@
 #!/bin/sh
-# Role + database per service, plus Zitadel. Runs only on an empty volume.
 set -eu
 
 for svc in organization attendance schedules absences worktime reports zitadel; do

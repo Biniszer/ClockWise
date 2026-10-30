@@ -1,8 +1,3 @@
-//! Pipeline step 2: segments → employments and work dates (D-005, D-031).
-//!
-//! Ordered rules; the first decisive one wins: plan the segment lies in → extension of exactly one
-//! shift → nearest plan → tie (employment started earlier). Plan or single extension = certain.
-
 use std::collections::HashMap;
 
 use jiff::{Timestamp, civil};
@@ -11,7 +6,6 @@ use crate::ctx::{Ctx, PlannedShift};
 use crate::model::{CorrectionOp, EmploymentId, PersonInput, SegmentKey};
 use crate::output::{Interruption, Issue, IssueKind, Segment};
 
-/// One piece of a segment going to one employment.
 #[derive(Debug, Clone, Copy)]
 struct Part {
     start: Timestamp,
@@ -21,8 +15,6 @@ struct Part {
     certain: bool,
 }
 
-/// Splits segments into parts per employment and work date; uncertain parts block closing until an
-/// `AssignSegment` correction.
 pub(crate) fn assign(
     ctx: &Ctx<'_>,
     input: &PersonInput,
@@ -93,7 +85,6 @@ fn parts(ctx: &Ctx<'_>, segment: &Segment) -> Vec<Part> {
         return vec![detached(ctx, segment)];
     }
 
-    // A cursor over the segment keeps parts disjoint even if plans overlap (invalid, but no panic).
     let mut parts = Vec::new();
     let mut cursor = segment.start;
     let mut previous: Option<&PlannedShift> = None;
@@ -101,11 +92,8 @@ fn parts(ctx: &Ctx<'_>, segment: &Segment) -> Vec<Part> {
         let start = shift.start.clamp(cursor, segment.end);
         if start > cursor {
             parts.push(match previous {
-                // Before the first shift: its extension.
                 None => part(cursor, start, shift, true),
-                // Between two shifts of one employment: still that employment.
                 Some(p) if p.employment == shift.employment => part(cursor, start, p, true),
-                // Bridge between two employments: uncertain, proposal by the tie rule.
                 Some(p) => {
                     let proposed = if earlier(ctx, p.employment, shift.employment) {
                         p
@@ -126,7 +114,6 @@ fn parts(ctx: &Ctx<'_>, segment: &Segment) -> Vec<Part> {
     if let Some(last) = previous
         && cursor < segment.end
     {
-        // After the last shift: its extension.
         parts.push(part(cursor, segment.end, last, true));
     }
     parts
@@ -142,8 +129,6 @@ fn part(start: Timestamp, end: Timestamp, shift: &PlannedShift, certain: bool) -
     }
 }
 
-/// A segment touching no plan: the nearest plan proposes the employment; the work date stays the
-/// calendar day of the start (D-031 as clarified 2026-10-29).
 fn detached(ctx: &Ctx<'_>, segment: &Segment) -> Part {
     let date = ctx.local_date(segment.start);
     if ctx.employments.len() == 1 {
@@ -180,7 +165,6 @@ fn detached(ctx: &Ctx<'_>, segment: &Segment) -> Part {
     }
 }
 
-/// Tie rule: the employment started earlier, then input order (D-005).
 fn earlier(ctx: &Ctx<'_>, a: usize, b: usize) -> bool {
     started(ctx, a) <= started(ctx, b)
 }
@@ -228,7 +212,6 @@ fn clip(interruptions: &[Interruption], start: Timestamp, end: Timestamp) -> Vec
         .collect()
 }
 
-/// Plans of two employments overlapping in time: publication should have refused them (D-026).
 fn overlapping_plans(ctx: &Ctx<'_>) -> Vec<Issue> {
     let mut issues = Vec::new();
     let mut latest: Option<&PlannedShift> = None;

@@ -1,5 +1,3 @@
-//! `/livez` and `/readyz` (D-033, D-035). Neither is exposed by the gateway.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -13,12 +11,10 @@ use sqlx::PgPool;
 
 type CheckFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
-/// A named readiness check; `Err` carries the reason.
 pub type Check = (&'static str, Arc<dyn Fn() -> CheckFuture + Send + Sync>);
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// `SELECT 1` on the pool.
 pub fn database(pool: PgPool) -> Check {
     (
         "database",
@@ -35,7 +31,6 @@ pub fn database(pool: PgPool) -> Check {
     )
 }
 
-/// Router with `/livez` and `/readyz`; every check gets a one-second budget.
 pub fn router(checks: Vec<Check>) -> Router {
     let checks = Arc::new(checks);
     Router::new()

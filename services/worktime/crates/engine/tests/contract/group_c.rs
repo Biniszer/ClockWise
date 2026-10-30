@@ -1,6 +1,3 @@
-//! Group C: attendance events without a pair and corrections (D-023, D-031).
-//! Common input: plan 6–14, duplicate merge threshold 2 min.
-
 use engine::{AttendanceEventKind, CorrectionOp, InterruptionKind, IssueKind, SuggestionKey};
 
 use crate::scenario::{Scenario, scenario};
@@ -26,7 +23,6 @@ fn t10_missing_out() {
         (suggestion.kind, suggestion.at),
         (AttendanceEventKind::Out, s.at("14:00"))
     );
-    // Counted live, flagged.
     assert_eq!(
         (r.segments[0].start, r.segments[0].end),
         (s.at("06:00"), s.at("14:00"))
@@ -74,7 +70,6 @@ fn t37_two_ins_above_threshold() {
         (s.at("06:00"), s.at("14:00"))
     );
     assert!(!r.segments[0].certain);
-    // Error without a timed suggestion; the fixes are "cancel the second In" or "add an Out".
     assert_eq!(r.issues.len(), 1);
     assert_eq!(
         r.issues[0].kind,
@@ -111,7 +106,6 @@ fn t38_break_without_end() {
     assert!(!r.segments[0].certain);
     assert!(r.blocks_closing());
 
-    // A late break end from the kiosk makes the suggestion disappear.
     let late = s.attendance_events(["BREAK_END 10:25"]).run();
     assert!(late.issues.is_empty());
     assert!(late.segments[0].certain);
@@ -144,7 +138,6 @@ fn t39_private_exit_without_return() {
 
 #[test]
 fn t44_second_break_without_end() {
-    // IN 06:00 added to the original input (user decision 2026-10-29).
     let s = common().break_limit(15).attendance_events([
         "IN 06:00",
         "BREAK_START 10:00",
@@ -158,7 +151,6 @@ fn t44_second_break_without_end() {
     let IssueKind::OpenBreak { suggestion, .. } = r.issues[0].kind else {
         panic!("expected open break: {:?}", r.issues)
     };
-    // Remaining 5 min would end at 12:05; clipped to the Out.
     assert_eq!(
         (suggestion.kind, suggestion.at),
         (AttendanceEventKind::BreakEnd, s.at("12:03"))
@@ -167,7 +159,6 @@ fn t44_second_break_without_end() {
 
 #[test]
 fn t45_no_plan_on_work_date() {
-    // Plan Tue 12–16; Wed (no plan) In 9:00 without Out.
     let s = scenario()
         .plan_on(1, "12:00", "16:00")
         .attendance_events(["+2 IN 09:00"]);
@@ -201,8 +192,6 @@ fn t13_accept_suggestion() {
     assert!(r.segments[0].certain);
     assert!(!r.blocks_closing());
 }
-
-// Not contract tests: remaining rows of the D-031 table.
 
 #[test]
 fn two_outs_above_threshold() {
@@ -248,7 +237,6 @@ fn pair_over_several_days() {
 
 #[test]
 fn missing_out_on_night_shift_across_dst() {
-    // Sat 28.03.2026 22:00 – Sun 6:00; clocks jump 2:00 → 3:00, so the shift lasts 7 h.
     let s = scenario()
         .on(jiff::civil::date(2026, 3, 28))
         .plan("22:00", "06:00")
@@ -264,6 +252,5 @@ fn missing_out_on_night_shift_across_dst() {
     };
     assert_eq!(suggestion.at, s.at_on(1, "06:00"));
     assert_eq!(suggestion.at.duration_since(s.at("22:00")).as_hours(), 7);
-    // The segment belongs to the day the shift starts on (D-031).
     assert_eq!(r.segments[0].work_date, s.date(0));
 }

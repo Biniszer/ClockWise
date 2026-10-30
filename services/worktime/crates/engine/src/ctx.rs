@@ -1,5 +1,3 @@
-//! Facts of one person prepared once per calculation: time zone, plans of all employments, absences.
-
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, civil};
 
@@ -9,12 +7,9 @@ use crate::model::{
 };
 use crate::output::AttendanceEventSuggestion;
 
-/// A planned shift of one employment.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PlannedShift {
-    /// Index into `Ctx::employments`.
     pub employment: usize,
-    /// Plan date (a night shift belongs to the day it starts on).
     pub date: civil::Date,
     pub start: Timestamp,
     pub end: Timestamp,
@@ -25,9 +20,7 @@ pub(crate) struct Ctx<'a> {
     pub employments: &'a [Employment],
     pub corrections: &'a [Correction],
     pub holidays: &'a [civil::Date],
-    /// Shifts of all employments, ordered by start.
     pub shifts: Vec<PlannedShift>,
-    /// Length of the longest shift: bounds the search for shifts around an instant.
     longest: SignedDuration,
 }
 
@@ -71,13 +64,10 @@ impl<'a> Ctx<'a> {
         self.tz.to_datetime(at).date()
     }
 
-    /// Policy for person-level rules of step 1 (merge threshold, break limit).
-    // Simplification: first employment's policy; per-employment thresholds when someone has differing policies.
     pub fn person_policy(&self, date: civil::Date) -> Option<&PolicyVersion> {
         self.employments.first()?.policy.at(date)
     }
 
-    /// The employment when there is exactly one: everything goes there (D-005).
     pub fn single_employment(&self) -> Option<EmploymentId> {
         match self.employments {
             [only] => Some(only.id),
@@ -85,8 +75,6 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// Shifts that may overlap `[start, end)`: a binary search over the start-ordered list, so callers
-    /// still check the overlap but never scan the year.
     pub fn near(&self, start: Timestamp, end: Timestamp) -> &[PlannedShift] {
         let from = self
             .shifts
@@ -99,8 +87,6 @@ impl<'a> Ctx<'a> {
         self.shifts.iter().filter(move |s| s.date == date)
     }
 
-    /// Work date per plan: the planned day whose shifts overlap the span most; without a plan the
-    /// calendar day of the start (D-031). An instant counts as one minute.
     pub fn work_date(&self, start: Timestamp, end: Timestamp) -> civil::Date {
         let end = end.max(start + SignedDuration::from_mins(1));
         let mut best: Option<(SignedDuration, civil::Date)> = None;
@@ -123,7 +109,6 @@ impl<'a> Ctx<'a> {
             })
     }
 
-    /// A work-equivalent absence starting at or covering `at` closes an open business exit (D-031).
     pub fn work_absence_covers(&self, at: Timestamp) -> bool {
         let date = self.local_date(at);
         self.employments.iter().flat_map(|e| &e.absences).any(|a| {
@@ -135,8 +120,6 @@ impl<'a> Ctx<'a> {
         })
     }
 
-    /// Missing `Out` = end of the plan, or the start of an absence if earlier (D-023, D-031); never after
-    /// the next fact (`before`), so segments do not overlap.
     pub fn suggest_out(
         &self,
         opening: &AttendanceEvent,
@@ -160,8 +143,6 @@ impl<'a> Ctx<'a> {
         })
     }
 
-    /// Missing `In` = start of the plan, or the end of an absence if later (D-023, D-031); never before
-    /// the previous segment ends (`after`).
     pub fn suggest_in(
         &self,
         closing: &AttendanceEvent,

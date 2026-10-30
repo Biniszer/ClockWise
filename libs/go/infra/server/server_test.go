@@ -45,7 +45,7 @@ func TestRunFinishesInFlightRequestOnShutdown(t *testing.T) {
 	}()
 
 	<-started
-	cancel() // what SIGTERM does in main
+	cancel()
 	r := <-got
 	if r.err != nil || r.body != "done" {
 		t.Fatalf("in-flight request not finished: %q, %v", r.body, r.err)

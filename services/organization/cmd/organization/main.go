@@ -1,4 +1,3 @@
-// Command organization runs the organization service. Subcommands: serve.
 package main
 
 import (

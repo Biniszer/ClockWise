@@ -1,7 +1,3 @@
-//! Working day (`WorkingDay`, D-024, D-031): 24 real hours from the planned start of work (without a plan
-//! from the first `In`); used only for daily overtime. Hours count in the working day they elapsed in, so
-//! a segment crossing a boundary is cut. Also the DST warning and rest measures.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use jiff::{SignedDuration, Timestamp, civil};
@@ -14,18 +10,13 @@ const WORKING_DAY: SignedDuration = SignedDuration::from_hours(24);
 const DAILY_REST: SignedDuration = SignedDuration::from_hours(11);
 const WEEKLY_REST: SignedDuration = SignedDuration::from_hours(35);
 
-/// One working day of one employment and the work that elapsed in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WorkingDay {
     pub employment: EmploymentId,
-    /// Work date that opened the working day.
     pub work_date: civil::Date,
     pub start: Timestamp,
-    /// `start` + 24 real hours.
     pub end: Timestamp,
-    /// Flexible working time: no overlapping working days, work stays in its own (D-024).
     pub flexible: bool,
-    /// Work that elapsed in this working day, ordered.
     pub pieces: Vec<(Timestamp, Timestamp)>,
 }
 
@@ -41,7 +32,6 @@ impl WorkingDay {
     }
 }
 
-/// Work of one employment on one work date, as counted for a purpose (all work, or only countable).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Piece {
     pub employment: EmploymentId,
@@ -50,7 +40,6 @@ pub(crate) struct Piece {
     pub end: Timestamp,
 }
 
-/// All work of the assigned segments.
 pub(crate) fn pieces(segments: &[Segment]) -> Vec<Piece> {
     segments
         .iter()
@@ -65,10 +54,8 @@ pub(crate) fn pieces(segments: &[Segment]) -> Vec<Piece> {
         .collect()
 }
 
-/// Working days of every employment that has a plan or work on a date.
 pub(crate) fn working_days(ctx: &Ctx<'_>, pieces: &[Piece]) -> Vec<WorkingDay> {
     let mut starts: BTreeMap<(EmploymentId, civil::Date), Timestamp> = BTreeMap::new();
-    // The planned start wins; work only fills days without a plan.
     for shift in &ctx.shifts {
         let key = (ctx.employments[shift.employment].id, shift.date);
         starts
@@ -105,7 +92,6 @@ pub(crate) fn working_days(ctx: &Ctx<'_>, pieces: &[Piece]) -> Vec<WorkingDay> {
         .collect();
     days.sort_by_key(|d| (d.employment, d.start));
 
-    // Days are ordered by (employment, start) and all last 24 h, so lookups are binary searches.
     let own_index: HashMap<(EmploymentId, civil::Date), usize> = days
         .iter()
         .enumerate()
@@ -134,15 +120,12 @@ pub(crate) fn working_days(ctx: &Ctx<'_>, pieces: &[Piece]) -> Vec<WorkingDay> {
     days
 }
 
-/// The earliest working day of `employment` containing `t`, and where that attribution ends. Before any
-/// working day starts, work belongs to its own work date's day until the next one begins.
 fn elapsed_in(
     mine: &[WorkingDay],
     offset: usize,
     t: Timestamp,
     own: Option<usize>,
 ) -> (Option<usize>, Timestamp) {
-    // Ends are ordered like starts: the first day ending after `t` is the earliest one that can contain it.
     let i = mine.partition_point(|d| d.end <= t);
     if let Some(d) = mine.get(i)
         && d.start <= t
@@ -155,7 +138,6 @@ fn elapsed_in(
     (own, next)
 }
 
-/// Working days crossing a DST change: 23 or 25 clock hours; blocks until accepted (D-031).
 pub(crate) fn dst_issues(ctx: &Ctx<'_>, input: &PersonInput, days: &[WorkingDay]) -> Vec<Issue> {
     days.iter()
         .filter(|d| ctx.tz.to_offset(d.start) != ctx.tz.to_offset(d.end))
@@ -178,9 +160,6 @@ pub(crate) fn dst_issues(ctx: &Ctx<'_>, input: &PersonInput, days: &[WorkingDay]
         .collect()
 }
 
-/// Rest measures from facts, informational (D-031): daily 11 h between work dates, weekly 35 h in each
-/// calendar week. Attributed to the employment and work date of the work before the short rest.
-// Simplification: weeks are calendar weeks (Mon–Sun); the labour code counts weeks from the period start.
 pub(crate) fn rest_measures(
     ctx: &Ctx<'_>,
     segments: &[Segment],
@@ -317,7 +296,6 @@ mod tests {
 
     #[test]
     fn t05_hours_count_in_the_working_day_they_elapsed_in() {
-        // Plan Mon 6–14, Tue 4–12; attendance events as planned → Tue 4–6 in Monday's working day.
         let (mon, tue) = (day(2), day(3));
         let input = input(vec![
             plan(mon, at(mon, "06:00"), at(mon, "14:00")),
@@ -354,7 +332,6 @@ mod tests {
 
     #[test]
     fn t42_working_day_is_24_real_hours_across_dst() {
-        // Sat 28.03 22:00 → Sun 29.03 23:00 on the clock (spring forward).
         let (sat, sun) = (civil::date(2026, 3, 28), civil::date(2026, 3, 29));
         let input = input(vec![plan(sat, at(sat, "22:00"), at(sun, "06:00"))]);
         let ctx = Ctx::new(&input);
@@ -369,7 +346,6 @@ mod tests {
 
     #[test]
     fn working_day_across_autumn_dst_is_25_clock_hours() {
-        // Sat 24.10 22:00 → Sun 25.10 21:00 on the clock (fall back), 9 h worked.
         let (sat, sun) = (civil::date(2026, 10, 24), civil::date(2026, 10, 25));
         let input = input(vec![plan(sat, at(sat, "22:00"), at(sun, "06:00"))]);
         let ctx = Ctx::new(&input);

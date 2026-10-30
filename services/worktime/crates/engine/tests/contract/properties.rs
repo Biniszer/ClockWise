@@ -1,5 +1,3 @@
-//! Properties of step 1 (brief 06).
-
 use engine::{
     AttendanceEvent, AttendanceEventId, AttendanceEventKind, Correction, CorrectionId,
     CorrectionOp, Measure,
@@ -20,7 +18,6 @@ const KINDS: [AttendanceEventKind; 8] = [
     AttendanceEventKind::BreakEnd,
 ];
 
-/// Up to 12 attendance events a day (core §5) over two days, any kinds.
 fn attendance_events() -> impl Strategy<Value = Vec<AttendanceEvent>> {
     prop::collection::vec((0i64..2 * 24 * 60, 0usize..KINDS.len()), 0..24).prop_map(|raw| {
         let s = scenario();
@@ -96,7 +93,6 @@ fn two_employments() -> Scenario {
 }
 
 proptest! {
-    /// Parts of one segment tile it exactly: no minute lost or gained by the split.
     #[test]
     fn split_preserves_minutes(attendance_events in attendance_events()) {
         let s = two_employments();
@@ -115,7 +111,6 @@ proptest! {
         }
     }
 
-    /// No minute belongs to two parts (and so to two employments).
     #[test]
     fn no_minute_in_two_employments(attendance_events in attendance_events()) {
         let s = two_employments();
@@ -130,7 +125,6 @@ proptest! {
         }
     }
 
-    /// Recalculating with the proposals confirmed keeps every part where it was, now certain.
     #[test]
     fn confirming_proposals_is_idempotent(attendance_events in attendance_events()) {
         let s = two_employments();
@@ -149,7 +143,6 @@ proptest! {
         }
         let second = s.run_input(&input);
 
-        // Which employment owns which minutes; part boundaries may merge once a proposal is certain.
         let placement = |r: &engine::Calculation| {
             let mut spans: Vec<(jiff::Timestamp, jiff::Timestamp, Option<engine::EmploymentId>)> = Vec::new();
             for p in &r.segments {
@@ -169,7 +162,6 @@ proptest! {
     }
 }
 
-/// Up to three absences of any behaviour within the two planned days.
 fn absences() -> impl Strategy<Value = Vec<(usize, i64, i64)>> {
     prop::collection::vec((0usize..6, 0i64..2 * 24 * 60, 30i64..600), 0..4)
 }
@@ -196,7 +188,6 @@ fn with_absences(s: Scenario, raw: &[(usize, i64, i64)]) -> Scenario {
 }
 
 proptest! {
-    /// Worked ≤ gross presence on every day (no absences: a work equivalent adds time without presence).
     #[test]
     fn worked_within_presence(attendance_events in attendance_events()) {
         let s = with_plan();
@@ -208,7 +199,6 @@ proptest! {
         }
     }
 
-    /// Daily overtime never exceeds worked time over a period.
     #[test]
     fn overtime_within_worked(attendance_events in attendance_events(), raw in absences()) {
         let s = with_absences(with_plan(), &raw);
@@ -221,7 +211,6 @@ proptest! {
         }
     }
 
-    /// Absences in any order give the same result.
     #[test]
     fn absence_order_does_not_matter(attendance_events in attendance_events(), raw in absences()) {
         let s = with_absences(with_plan(), &raw);

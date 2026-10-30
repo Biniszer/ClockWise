@@ -1,4 +1,3 @@
-// Package http wires the generated API, health endpoints and middleware.
 package http
 
 import (
@@ -13,12 +12,10 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
 )
 
-// API implements the generated server interface; the contract has no paths yet.
 type API struct{}
 
 var _ api.ServerInterface = API{}
 
-// NewRouter returns the service handler: API routes under /v1, /livez and /readyz.
 func NewRouter(pool *pgxpool.Pool) http.Handler {
 	mux := http.NewServeMux()
 	health.Register(mux, map[string]health.Check{
@@ -30,7 +27,7 @@ func NewRouter(pool *pgxpool.Pool) http.Handler {
 	api.HandlerFromMux(API{}, mux)
 	return otelhttp.NewHandler(server.Recover(mux), "organization",
 		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
-			if r.Pattern != "" { // "GET /readyz"; set by the mux after routing
+			if r.Pattern != "" {
 				return r.Pattern
 			}
 			return r.Method

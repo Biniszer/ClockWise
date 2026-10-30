@@ -1,6 +1,3 @@
-//! Local copies of facts owned by other services (D-012, D-038): batch upserts that keep the newest
-//! aggregate version (D-013). Stage 2 fills them from fixtures, stage 3 from Kafka consumers.
-
 use engine::{
     Absence, AbsenceBehaviour, AbsenceSpan, AttendanceEvent, AttendanceEventKind, DayPlan,
     EmploymentId, Fte, FullTimeNorm, Minutes, PersonId, Temporal,
@@ -12,91 +9,62 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-/// A row with the aggregate version of its source.
 #[derive(Debug, Clone)]
 pub struct Versioned<T> {
-    /// Aggregate version; an older one never overwrites a newer one.
     pub version: i64,
-    /// The row.
     pub value: T,
 }
 
-/// Department attributes over time (D-021).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DepartmentData {
-    /// Parent in the tree; `None` = root.
     pub parent: Temporal<Option<Uuid>>,
-    /// IANA zone; `None` = inherited from the parent (mandatory in the root).
     pub time_zone: Temporal<Option<String>>,
 }
 
-/// A department.
 #[derive(Debug, Clone)]
 pub struct Department {
-    /// Identifier.
     pub id: Uuid,
-    /// Attributes.
     pub data: DepartmentData,
 }
 
-/// Employment attributes over time (D-005, D-021).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmploymentData {
-    /// Department; decides the policy (D-033) and the time zone (D-040).
     pub department: Temporal<Uuid>,
-    /// Employment fraction.
     pub fte: Temporal<Fte>,
-    /// Full-time norm.
     pub full_time_norm: Temporal<FullTimeNorm>,
-    /// Threshold of additional hours.
     pub additional_hours_threshold: Temporal<Minutes>,
 }
 
-/// An employment.
 #[derive(Debug, Clone)]
 pub struct Employment {
-    /// Identifier.
     pub id: EmploymentId,
-    /// The person.
     pub person: PersonId,
-    /// Attributes.
     pub data: EmploymentData,
 }
 
-/// Published plan of one employment × month, the key of `schedules.plans` (D-026).
 #[derive(Debug, Clone)]
 pub struct PlanMonth {
-    /// Employment.
     pub employment: EmploymentId,
-    /// The person.
     pub person: PersonId,
-    /// First day of the month.
     pub month: civil::Date,
-    /// Days of the month.
     pub days: Vec<DayPlan>,
 }
 
-/// An approved absence of an employment.
 #[derive(Debug, Clone)]
 pub struct EmploymentAbsence {
-    /// Employment.
     pub employment: EmploymentId,
-    /// The person.
     pub person: PersonId,
-    /// The absence.
     pub absence: Absence,
 }
 
-/// Absence without its id, stored as JSONB.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct AbsenceData {
     pub(crate) behaviour: AbsenceBehaviour,
     pub(crate) span: AbsenceSpan,
 }
 
-/// Text code of an attendance event kind in `attendance_events_copy.kind`.
 pub(crate) fn kind_code(kind: AttendanceEventKind) -> &'static str {
     match kind {
         AttendanceEventKind::In => "in",
@@ -110,7 +78,6 @@ pub(crate) fn kind_code(kind: AttendanceEventKind) -> &'static str {
     }
 }
 
-/// Inverse of [`kind_code`].
 pub(crate) fn parse_kind(code: &str) -> Option<AttendanceEventKind> {
     Some(match code {
         "in" => AttendanceEventKind::In,
@@ -125,7 +92,6 @@ pub(crate) fn parse_kind(code: &str) -> Option<AttendanceEventKind> {
     })
 }
 
-/// Upserts persons.
 pub async fn upsert_persons(
     ex: impl PgExecutor<'_>,
     rows: &[Versioned<PersonId>],
@@ -145,7 +111,6 @@ pub async fn upsert_persons(
     Ok(())
 }
 
-/// Upserts departments.
 pub async fn upsert_departments(
     ex: impl PgExecutor<'_>,
     rows: &[Versioned<Department>],
@@ -167,7 +132,6 @@ pub async fn upsert_departments(
     Ok(())
 }
 
-/// Upserts employments.
 pub async fn upsert_employments(
     ex: impl PgExecutor<'_>,
     rows: &[Versioned<Employment>],
@@ -192,7 +156,6 @@ pub async fn upsert_employments(
     Ok(())
 }
 
-/// Upserts attendance events of people.
 pub async fn upsert_attendance_events(
     ex: impl PgExecutor<'_>,
     rows: &[Versioned<(PersonId, AttendanceEvent)>],
@@ -225,7 +188,6 @@ pub async fn upsert_attendance_events(
     Ok(())
 }
 
-/// Upserts plans (employment × month).
 pub async fn upsert_plans(
     ex: impl PgExecutor<'_>,
     rows: &[Versioned<PlanMonth>],
@@ -252,7 +214,6 @@ pub async fn upsert_plans(
     Ok(())
 }
 
-/// Upserts approved absences.
 pub async fn upsert_absences(
     ex: impl PgExecutor<'_>,
     rows: &[Versioned<EmploymentAbsence>],
@@ -294,7 +255,6 @@ pub async fn upsert_absences(
     Ok(())
 }
 
-/// Upserts holidays of the organization calendar.
 pub async fn upsert_holidays(
     ex: impl PgExecutor<'_>,
     rows: &[Versioned<civil::Date>],
@@ -314,7 +274,6 @@ pub async fn upsert_holidays(
     Ok(())
 }
 
-/// Dates an absence may touch in any zone: whole days as they are, hours ±1 day around the UTC dates.
 pub(crate) fn touched_dates(span: AbsenceSpan) -> (civil::Date, civil::Date) {
     match span {
         AbsenceSpan::Days(r) => (r.start, r.end),

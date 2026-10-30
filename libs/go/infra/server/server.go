@@ -1,4 +1,3 @@
-// Package server runs an HTTP server with timeouts, panic recovery and graceful shutdown.
 package server
 
 import (
@@ -16,8 +15,6 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// Run serves h on ln until ctx is cancelled, then stops accepting connections and waits for
-// in-flight requests up to shutdownTimeout.
 func Run(ctx context.Context, ln net.Listener, h http.Handler, shutdownTimeout time.Duration) error {
 	srv := &http.Server{
 		Handler:           h,
@@ -35,7 +32,6 @@ func Run(ctx context.Context, ln net.Listener, h http.Handler, shutdownTimeout t
 	})
 	g.Go(func() error {
 		<-ctx.Done()
-		// The parent context is already cancelled; shutdown needs its own deadline.
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -46,15 +42,14 @@ func Run(ctx context.Context, ln net.Listener, h http.Handler, shutdownTimeout t
 	return g.Wait()
 }
 
-// Recover turns a panic in next into a 500 Problem Details response; the process keeps running.
 func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() { //nolint:contextcheck // logs with r.Context(), the request context
+		defer func() { //nolint:contextcheck
 			v := recover()
 			if v == nil {
 				return
 			}
-			if v == http.ErrAbortHandler { //nolint:errorlint // sentinel compared by identity, as net/http does
+			if v == http.ErrAbortHandler { //nolint:errorlint
 				panic(v)
 			}
 			traceID := trace.SpanContextFromContext(r.Context()).TraceID().String()

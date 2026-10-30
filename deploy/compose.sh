@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Local infrastructure: `compose.sh up|down|ps`. Secrets come from SOPS.
 set -euo pipefail
 cd "$(dirname "$0")"
 

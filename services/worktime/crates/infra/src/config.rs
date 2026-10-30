@@ -5,18 +5,15 @@ use std::time::Duration;
 
 use sqlx::postgres::PgConnectOptions;
 
-/// Configuration every role needs (D-035).
 #[derive(Debug, Clone)]
 pub struct Config {
     pub instance: String,
     pub database_url: String,
     pub http_addr: SocketAddr,
     pub shutdown_timeout: Duration,
-    /// `None` disables telemetry export.
     pub otlp_endpoint: Option<String>,
 }
 
-/// All configuration problems at once, one per line.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ConfigError(pub Vec<String>);
 
@@ -29,12 +26,10 @@ impl fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 impl Config {
-    /// Reads the process environment.
     pub fn from_env(service: &str, default_addr: &str) -> Result<Self, ConfigError> {
         Self::load(service, default_addr, |k| std::env::var(k).ok())
     }
 
-    /// `lookup` returns the variable's value; the database name must be `<instance>_<service>`.
     pub fn load(
         service: &str,
         default_addr: &str,
@@ -72,7 +67,6 @@ impl Config {
         }
 
         let addr = get("HTTP_ADDR").unwrap_or_else(|| default_addr.to_owned());
-        // ":8105" means every interface, as in Go.
         let addr = if addr.starts_with(':') {
             format!("0.0.0.0{addr}")
         } else {

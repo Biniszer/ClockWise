@@ -1,17 +1,11 @@
-# Commitujemy: Cargo.lock, pnpm-lock.yaml, go.sum, .sqlx/ (metadane sqlx), zaszyfrowane pliki SOPS.
-
-# Kod generowany przy budowaniu
 gen/
 
-# Rust
 target/
 
-# Go: test binaries, coverage, profiles
 *.test
 *.out
 *.prof
 
-# Node / Nx / Angular / Expo
 node_modules/
 dist/
 coverage/
@@ -21,7 +15,6 @@ coverage/
 .expo/
 *.tsbuildinfo
 
-# Sekrety odszyfrowane — w repo tylko wersje SOPS
 .env
 .env.*
 !.env.example
@@ -29,6 +22,5 @@ coverage/
 keys.txt
 *.agekey
 
-# Lokalne ustawienia
 .idea/
 *.swp
