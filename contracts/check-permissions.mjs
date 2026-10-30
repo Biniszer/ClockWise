@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 
-const SERVICES = new Set(["organization", "punches", "schedules", "absences", "worktime", "reports"]);
+const SERVICES = new Set(["organization", "attendance", "schedules", "absences", "worktime", "reports"]);
 const NAME = /^[a-z_]+(\.[a-z_]+)+$/;
 
 const file = new URL("./permissions.yaml", import.meta.url);

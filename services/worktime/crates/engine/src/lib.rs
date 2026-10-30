@@ -1,7 +1,7 @@
 //! Working-time calculation engine: facts + policy → measures (core §4, §5).
 //!
 //! Pure and synchronous: no IO, no clock, no async runtime (D-018). The pipeline:
-//! punches + corrections → segments → assignment to employments (D-005) → policy → measures.
+//! attendance events + corrections → segments → assignment to employments (D-005) → policy → measures.
 #![warn(missing_docs)]
 
 mod assignment;
@@ -23,7 +23,7 @@ pub use output::*;
 pub fn calculate(input: &PersonInput, range: DateRange) -> Calculation {
     let ctx = ctx::Ctx::new(input);
     let (mut segments, mut issues) = segments::build(&ctx, input, &[]);
-    // Accepted suggestions become punches; a second pass pairs them like any fact (D-023).
+    // Accepted suggestions become attendance events; a second pass pairs them like any fact (D-023).
     let accepted = segments::accepted_suggestions(input, &issues);
     if !accepted.is_empty() {
         (segments, issues) = segments::build(&ctx, input, &accepted);

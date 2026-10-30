@@ -1,6 +1,6 @@
 # ClockWise
 
-ClockWise is a time and attendance system: punch recording, work schedules, absences, working-time
+ClockWise is a time and attendance system: attendance recording, work schedules, absences, working-time
 settlement and reports. It is built as microservices — the calculation engine in Rust, the remaining
 services in Go — communicating through REST at the edge and Kafka events between services.
 
@@ -53,7 +53,7 @@ sops deploy/secrets/local.sops.env              # edit secrets
 | Postgres | `localhost:5432`, database `<instance>_<service>` |
 | Kafka API (Redpanda) | `localhost:19092` |
 
-Service ports on the host: organization 8101, punches 8102, schedules 8103, absences 8104, worktime 8105,
+Service ports on the host: organization 8101, attendance 8102, schedules 8103, absences 8104, worktime 8105,
 reports 8106.
 
 ## Services
@@ -104,7 +104,7 @@ AMD Ryzen 9 7900X (24 threads), seed `0xC10C4715E`, year 2026, engine only (no d
 Throughput stays at ~0.11 ms per person-year from 400 to 100 000 people; peak memory 340 MB.
 
 The first version took 78 s for 100 000 people. Timing each pipeline step showed 84% of the time in the
-per-day measures loop, which scanned every punch, segment and plan of the year for every day. Indexing those
+per-day measures loop, which scanned every attendance event, segment and plan of the year for every day. Indexing those
 facts by date once, and finding shifts and working days by binary search instead of linear scans, made one
 person-year 6.8× faster on one thread (4.89 ms → 0.72 ms) and the 100 000-people run 7.3× faster.
 

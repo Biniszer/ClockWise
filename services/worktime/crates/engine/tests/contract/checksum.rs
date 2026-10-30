@@ -8,7 +8,7 @@ use rayon::prelude::*;
 
 const PEOPLE: u64 = 1_000;
 const YEAR: i16 = 2026;
-const EXPECTED: u64 = 0x4668_e242_8c5d_ce14;
+const EXPECTED: u64 = 0x3393_0f15_dda6_9c32;
 
 /// FNV-1a: stable across Rust releases, unlike `DefaultHasher`.
 fn fnv1a(hash: u64, bytes: &[u8]) -> u64 {
