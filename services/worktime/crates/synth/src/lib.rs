@@ -253,7 +253,7 @@ fn employment(
             },
         ),
         full_time_norm: Temporal::from(start, FullTimeNorm::default()),
-        additional_hours_threshold: Temporal::from(start, Minutes(0)),
+        additional_hours_threshold: Temporal::from(start, None),
         policy: Temporal::from(
             start,
             policy(pattern.system(), if quarterly { 3 } else { 1 }),

@@ -1,0 +1,430 @@
+#![allow(clippy::unwrap_used, reason = "integration test")]
+
+use std::time::Duration;
+
+use adapters::consumers::{self, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, PERSONS};
+use adapters::proto::clockwise::common::v1 as common;
+use adapters::proto::clockwise::organization::v1 as org;
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use engine::{DateRange, PersonId};
+use infra::events::{self, Event, Relay};
+use jiff::civil::{Date, date};
+use prost::Message;
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use testcontainers_modules::postgres::Postgres;
+use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
+use testcontainers_modules::testcontainers::runners::AsyncRunner;
+use testcontainers_modules::testcontainers::{ContainerAsync, GenericImage, ImageExt};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+struct Env {
+    pg: ContainerAsync<Postgres>,
+    redpanda: ContainerAsync<GenericImage>,
+    brokers: String,
+}
+
+async fn env() -> Env {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+        .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
+        .with_mapped_port(port, 9092.tcp())
+        .with_cmd([
+            "redpanda".to_owned(),
+            "start".to_owned(),
+            "--mode=dev-container".to_owned(),
+            "--smp=1".to_owned(),
+            "--kafka-addr=0.0.0.0:9092".to_owned(),
+            format!("--advertise-kafka-addr=127.0.0.1:{port}"),
+        ])
+        .start()
+        .await
+        .unwrap();
+    let pg = Postgres::default().with_tag("18.6").start().await.unwrap();
+    Env {
+        pg,
+        redpanda,
+        brokers: format!("127.0.0.1:{port}"),
+    }
+}
+
+impl Env {
+    async fn database(&self, name: &str) -> PgPool {
+        let port = self.pg.get_host_port_ipv4(5432).await.unwrap();
+        let url = |db: &str| format!("postgres://postgres:postgres@127.0.0.1:{port}/{db}");
+        let admin = PgPool::connect(&url("postgres")).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+            .execute(&admin)
+            .await
+            .unwrap();
+        let pool = PgPoolOptions::new().connect(&url(name)).await.unwrap();
+        adapters::MIGRATOR.run(&pool).await.unwrap();
+        sqlx::raw_sql(events::SCHEMA).execute(&pool).await.unwrap();
+        pool
+    }
+}
+
+fn pb(d: Date) -> Option<common::Date> {
+    Some(common::Date {
+        year: i32::from(d.year()),
+        month: i32::from(d.month()),
+        day: i32::from(d.day()),
+    })
+}
+
+async fn publish(pool: &PgPool, topic: &str, key: &str, payload: Option<Vec<u8>>) {
+    let mut tx = pool.begin().await.unwrap();
+    let e = Event {
+        topic: topic.to_owned(),
+        event_type: "clockwise.organization.test.v1".to_owned(),
+        source: "test".to_owned(),
+        key: key.as_bytes().to_vec(),
+        id: Uuid::now_v7(),
+        payload,
+    };
+    events::enqueue(&mut tx, &e).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn relay_all(pool: &PgPool, brokers: &str) {
+    let relay = Relay {
+        pool: pool.clone(),
+        producer: events::producer(brokers).unwrap(),
+    };
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(async move {
+        relay
+            .run(async {
+                let _ = stopped.await;
+            })
+            .await;
+    });
+    eventually("an empty outbox", async || {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+            == 0
+    })
+    .await;
+    let _ = stop.send(());
+    task.await.unwrap();
+}
+
+async fn eventually(what: &str, mut ok: impl AsyncFnMut() -> bool) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while tokio::time::Instant::now() < deadline {
+        if ok().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("timed out waiting for {what}");
+}
+
+struct Organization {
+    person: Uuid,
+    employment: Uuid,
+    root: Uuid,
+    production: Uuid,
+    warehouse: Uuid,
+}
+
+const ORG: Organization = Organization {
+    person: Uuid::from_u128(1),
+    employment: Uuid::from_u128(2),
+    root: Uuid::from_u128(10),
+    production: Uuid::from_u128(11),
+    warehouse: Uuid::from_u128(12),
+};
+
+fn department(id: Uuid, parent: Option<Uuid>, zone: Option<&str>) -> Vec<u8> {
+    org::Department {
+        id: id.to_string(),
+        name: id.to_string(),
+        start_date: pb(date(2025, 1, 1)),
+        parent: vec![org::ParentEntry {
+            from: pb(date(2025, 1, 1)),
+            parent_id: parent.map(|p| p.to_string()),
+        }],
+        time_zone: vec![org::TimeZoneEntry {
+            from: pb(date(2025, 1, 1)),
+            time_zone: zone.map(str::to_owned),
+        }],
+        version: 1,
+    }
+    .encode_to_vec()
+}
+
+fn employment(version: i64, moved: bool) -> Vec<u8> {
+    let mut departments = vec![org::DepartmentEntry {
+        from: pb(date(2026, 1, 1)),
+        department_id: ORG.production.to_string(),
+    }];
+    if moved {
+        departments.push(org::DepartmentEntry {
+            from: pb(date(2026, 2, 15)),
+            department_id: ORG.warehouse.to_string(),
+        });
+    }
+    org::Employment {
+        id: ORG.employment.to_string(),
+        person_id: ORG.person.to_string(),
+        start_date: pb(date(2026, 1, 1)),
+        end_date: pb(date(2026, 12, 31)),
+        department: departments,
+        fte: vec![org::FteEntry {
+            from: pb(date(2026, 1, 1)),
+            fte: Some(common::Fte {
+                numerator: 1,
+                denominator: 1,
+            }),
+        }],
+        full_time_norm: vec![org::FullTimeNormEntry {
+            from: pb(date(2026, 1, 1)),
+            daily_minutes: 480,
+            weekly_minutes: 2400,
+        }],
+        additional_hours_threshold: vec![org::ThresholdEntry {
+            from: pb(date(2026, 1, 1)),
+            minutes: None,
+        }],
+        version,
+    }
+    .encode_to_vec()
+}
+
+fn holidays(year: i16, version: i64, days: &[Date]) -> Vec<u8> {
+    org::Holidays {
+        year: i32::from(year),
+        days: days
+            .iter()
+            .map(|d| org::Holiday {
+                date: pb(*d),
+                name: "x".to_owned(),
+            })
+            .collect(),
+        version,
+    }
+    .encode_to_vec()
+}
+
+fn holidays_2026() -> Vec<Date> {
+    [
+        (1, 1),
+        (1, 6),
+        (4, 5),
+        (4, 6),
+        (5, 1),
+        (5, 3),
+        (5, 24),
+        (6, 4),
+        (8, 15),
+        (11, 1),
+        (11, 11),
+        (12, 24),
+        (12, 25),
+        (12, 26),
+    ]
+    .into_iter()
+    .map(|(m, d)| date(2026, m, d))
+    .collect()
+}
+
+async fn publish_organization(pool: &PgPool) {
+    let person = org::Person {
+        id: ORG.person.to_string(),
+        first_name: "Anna".to_owned(),
+        last_name: "Nowak".to_owned(),
+        version: 1,
+        ..Default::default()
+    };
+    publish(
+        pool,
+        PERSONS,
+        &ORG.person.to_string(),
+        Some(person.encode_to_vec()),
+    )
+    .await;
+    for (id, parent, zone) in [
+        (ORG.root, None, Some("Europe/Warsaw")),
+        (ORG.production, Some(ORG.root), None),
+        (ORG.warehouse, Some(ORG.root), None),
+    ] {
+        publish(
+            pool,
+            DEPARTMENTS,
+            &id.to_string(),
+            Some(department(id, parent, zone)),
+        )
+        .await;
+    }
+    let key = ORG.employment.to_string();
+    publish(pool, EMPLOYMENTS, &key, Some(employment(1, false))).await;
+    publish(pool, EMPLOYMENTS, &key, Some(employment(3, true))).await;
+    publish(pool, EMPLOYMENTS, &key, Some(employment(2, false))).await;
+    let past = [date(2025, 1, 1)];
+    publish(pool, HOLIDAYS, "2025", Some(holidays(2025, 1, &past))).await;
+    let full = holidays_2026();
+    let without_eve: Vec<_> = full
+        .iter()
+        .copied()
+        .filter(|d| *d != date(2026, 12, 24))
+        .collect();
+    publish(pool, HOLIDAYS, "2026", Some(holidays(2026, 1, &full))).await;
+    publish(
+        pool,
+        HOLIDAYS,
+        "2026",
+        Some(holidays(2026, 2, &without_eve)),
+    )
+    .await;
+    publish(pool, HOLIDAYS, "2026", Some(holidays(2026, 1, &full))).await;
+    publish(pool, PERSONS, &ORG.person.to_string(), None).await;
+}
+
+async fn status(router: &Router, uri: &str) -> StatusCode {
+    router
+        .clone()
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+        .status()
+}
+
+fn api(pool: &PgPool, checks: Vec<infra::health::Check>) -> Router {
+    let mut all = vec![infra::health::database(pool.clone())];
+    all.extend(checks);
+    infra::health::router(all).merge(adapters::http::router(pool.clone()))
+}
+
+async fn copies(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT x FROM (
+            SELECT 'p ' || id || ' ' || version AS x FROM persons_copy
+            UNION ALL SELECT 'd ' || id || ' ' || version || ' ' || data FROM departments_copy
+            UNION ALL SELECT 'e ' || id || ' ' || person_id || ' ' || version || ' ' || data FROM employments_copy
+            UNION ALL SELECT 'h ' || date || ' ' || version FROM holidays_copy
+         ) t ORDER BY x",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn caught_up(pool: &PgPool, brokers: &str) -> Vec<String> {
+    let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (checks, tasks) = consumers::start(pool, brokers, &stop);
+    let router = api(pool, checks);
+    eventually("caught up copies", async || {
+        status(&router, "/readyz").await == StatusCode::OK
+    })
+    .await;
+    let snapshot = copies(pool).await;
+    let _ = stop_tx.send(true);
+    for t in tasks {
+        t.await.unwrap();
+    }
+    snapshot
+}
+
+#[tokio::test]
+async fn organization_events_build_the_copies() {
+    let env = env().await;
+    let pool = env.database("live").await;
+    let router = api(&pool, vec![]);
+    let calculation = format!(
+        "/v1/persons/{}/calculation?from=2026-01-01&to=2026-01-31",
+        ORG.person
+    );
+    assert_eq!(status(&router, &calculation).await, StatusCode::NOT_FOUND);
+
+    publish_organization(&pool).await;
+    relay_all(&pool, &env.brokers).await;
+    let incremental = caught_up(&pool, &env.brokers).await;
+
+    assert_eq!(status(&router, &calculation).await, StatusCode::OK);
+    let (version, data): (i64, serde_json::Value) =
+        sqlx::query_as("SELECT version, data FROM employments_copy WHERE id = $1")
+            .bind(ORG.employment)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(version, 3);
+    assert_eq!(
+        data["department"],
+        serde_json::json!([
+            {"from": "2026-01-01", "until": "2026-02-14", "value": ORG.production},
+            {"from": "2026-02-15", "until": "2026-12-31", "value": ORG.warehouse},
+        ])
+    );
+    assert_eq!(
+        data["additionalHoursThreshold"][0]["value"],
+        serde_json::Value::Null
+    );
+
+    let range = DateRange {
+        start: date(2026, 1, 1),
+        end: date(2026, 1, 31),
+    };
+    let loaded = adapters::load(&pool, &[PersonId(ORG.person)], range)
+        .await
+        .unwrap();
+    assert_eq!(loaded[0].input.time_zone.iana_name(), Some("Europe/Warsaw"));
+
+    let days: Vec<Date> =
+        sqlx::query_scalar::<_, jiff_sqlx::Date>("SELECT date FROM holidays_copy ORDER BY date")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(jiff_sqlx::Date::to_jiff)
+            .collect();
+    assert_eq!(days.len(), 14);
+    assert!(days.contains(&date(2025, 1, 1)));
+    assert!(!days.contains(&date(2026, 12, 24)));
+
+    let persons: i64 = sqlx::query_scalar("SELECT count(*) FROM persons_copy")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(persons, 1);
+
+    let replayed = env.database("replayed").await;
+    assert_eq!(caught_up(&replayed, &env.brokers).await, incremental);
+}
+
+#[tokio::test]
+async fn readiness_waits_for_copies_and_survives_broker_loss() {
+    let env = env().await;
+    let pool = env.database("ready").await;
+    publish_organization(&pool).await;
+    relay_all(&pool, &env.brokers).await;
+
+    let (_stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (checks, _tasks) = consumers::start(&pool, &env.brokers, &stop);
+    let router = api(&pool, checks);
+    assert_eq!(
+        status(&router, "/readyz").await,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    eventually("readiness", async || {
+        status(&router, "/readyz").await == StatusCode::OK
+    })
+    .await;
+
+    env.redpanda.stop().await.unwrap();
+    let calculation = format!(
+        "/v1/persons/{}/calculation?from=2026-01-01&to=2026-01-31",
+        ORG.person
+    );
+    assert_eq!(status(&router, "/readyz").await, StatusCode::OK);
+    assert_eq!(status(&router, &calculation).await, StatusCode::OK);
+}

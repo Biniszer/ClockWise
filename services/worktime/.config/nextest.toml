@@ -1,0 +1,6 @@
+[test-groups]
+redpanda = { max-threads = 3 }
+
+[[profile.default.overrides]]
+filter = 'binary(events) | binary(consumers)'
+test-group = 'redpanda'

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM holidays_copy WHERE date >= $1 AND date < $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "148a3fdda0e78aa0b4578a0be7ff94b6118de6958a7a260f81d33b318aaa4df0"
+}

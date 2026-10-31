@@ -60,14 +60,20 @@ fn main() -> ExitCode {
 }
 
 async fn api(config: Config) -> anyhow::Result<()> {
+    let brokers = std::env::var("KAFKA_BROKERS")
+        .ok()
+        .filter(|b| !b.trim().is_empty())
+        .context("invalid configuration:\nKAFKA_BROKERS: required")?;
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
     let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(16, "2s"))?;
     let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
-    let router = infra::server::layers(
-        infra::health::router(vec![infra::health::database(pool.clone())])
-            .merge(adapters::http::router(pool)),
-    );
+    let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (copies, consumers) = adapters::consumers::start(&pool, &brokers, &stop);
+    let mut checks = vec![infra::health::database(pool.clone())];
+    checks.extend(copies);
+    let router =
+        infra::server::layers(infra::health::router(checks).merge(adapters::http::router(pool)));
 
     let listener = tokio::net::TcpListener::bind(config.http_addr)
         .await
@@ -76,10 +82,16 @@ async fn api(config: Config) -> anyhow::Result<()> {
     let result = infra::server::serve(
         listener,
         router,
-        infra::server::shutdown_signal(),
+        async move {
+            infra::server::shutdown_signal().await;
+            let _ = stop_tx.send(true);
+        },
         config.shutdown_timeout,
     )
     .await;
+    for consumer in consumers {
+        let _ = consumer.await;
+    }
     tracing::info!("stopped");
     telemetry.shutdown();
     result.context("serve")

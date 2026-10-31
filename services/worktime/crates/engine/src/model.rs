@@ -208,7 +208,7 @@ pub struct Employment {
     pub id: EmploymentId,
     pub fte: Temporal<Fte>,
     pub full_time_norm: Temporal<FullTimeNorm>,
-    pub additional_hours_threshold: Temporal<Minutes>,
+    pub additional_hours_threshold: Temporal<Option<Minutes>>,
     pub policy: Temporal<PolicyVersion>,
     pub plans: Vec<DayPlan>,
     pub absences: Vec<Absence>,
