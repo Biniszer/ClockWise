@@ -92,7 +92,7 @@ async fn enqueue(pool: &PgPool, topic: &str, key: &str, value: &str, commit: boo
         source: "test".to_owned(),
         key: key.as_bytes().to_vec(),
         id: Uuid::now_v7(),
-        payload: value.as_bytes().to_vec(),
+        payload: Some(value.as_bytes().to_vec()),
     };
     events::enqueue(&mut tx, &e).await.unwrap();
     if commit {
@@ -122,7 +122,11 @@ async fn record(conn: &mut PgConnection, batch: &[Received]) -> Result<(), event
     for r in batch {
         sqlx::query("INSERT INTO seen (key, value, at_offset) VALUES ($1, $2, $3)")
             .bind(String::from_utf8_lossy(&r.key).into_owned())
-            .bind(String::from_utf8_lossy(&r.payload).into_owned())
+            .bind(
+                r.payload
+                    .as_deref()
+                    .map(|p| String::from_utf8_lossy(p).into_owned()),
+            )
             .bind(r.offset)
             .execute(&mut *conn)
             .await?;
@@ -208,16 +212,27 @@ async fn eventually(what: &str, mut ok: impl AsyncFnMut() -> bool) {
 }
 
 #[tokio::test]
-async fn only_committed_events_are_published() {
+async fn only_committed_events_and_tombstones_are_published() {
     let env = env().await;
     topic(&env.brokers, "t1", 1).await;
     enqueue(&env.pool, "t1", "a", "rolled back", false).await;
     enqueue(&env.pool, "t1", "a", "committed", true).await;
+    let mut tx = env.pool.begin().await.unwrap();
+    let tombstone = Event {
+        topic: "t1".to_owned(),
+        event_type: "clockwise.test.v1".to_owned(),
+        source: "test".to_owned(),
+        key: b"gone".to_vec(),
+        id: Uuid::now_v7(),
+        payload: None,
+    };
+    events::enqueue(&mut tx, &tombstone).await.unwrap();
+    tx.commit().await.unwrap();
     let _relay = relay(&env);
     let _consumer = consume(&env, "t1", Recording);
 
-    eventually("the committed event", async || {
-        count(&env.pool, "SELECT count(*) FROM seen").await == 1
+    eventually("the committed events", async || {
+        count(&env.pool, "SELECT count(*) FROM seen").await == 2
     })
     .await;
     eventually("an empty outbox", async || {
@@ -231,6 +246,14 @@ async fn only_committed_events_are_published() {
         )
         .await,
         0
+    );
+    assert_eq!(
+        count(
+            &env.pool,
+            "SELECT count(*) FROM seen WHERE key = 'gone' AND value IS NULL"
+        )
+        .await,
+        1
     );
 }
 

@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS outbox (
     ce_id uuid NOT NULL,
     ce_type text NOT NULL,
     ce_source text NOT NULL,
-    payload bytea NOT NULL,
+    payload bytea,
     traceparent text,
     created_at timestamptz NOT NULL DEFAULT now()
 );

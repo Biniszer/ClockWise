@@ -10,6 +10,7 @@ export OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT-http://localho
 export AWS_ENDPOINT="${AWS_ENDPOINT:-http://localhost:9000}"
 export AWS_ALLOW_HTTP="${AWS_ALLOW_HTTP:-true}"
 export AWS_REGION="${AWS_REGION:-us-east-1}"
+export KAFKA_BROKERS="${KAFKA_BROKERS:-localhost:19092}"
 # shellcheck disable=SC2016
 exec sops exec-env "$secrets" "$(printf 'DATABASE_URL="${DATABASE_URL:-postgres://%s:${%s}@localhost:5432/${CLOCKWISE_INSTANCE}_%s}" AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-$RUSTFS_ACCESS_KEY}" AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-$RUSTFS_SECRET_KEY}" exec %s' \
   "$service" "$var" "$service" "$(printf '%q ' "$@")")"

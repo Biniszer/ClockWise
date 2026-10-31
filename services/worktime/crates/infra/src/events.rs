@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS outbox (
     ce_id uuid NOT NULL,
     ce_type text NOT NULL,
     ce_source text NOT NULL,
-    payload bytea NOT NULL,
+    payload bytea,
     traceparent text,
     created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -52,7 +52,7 @@ pub struct Event {
     pub source: String,
     pub key: Vec<u8>,
     pub id: Uuid,
-    pub payload: Vec<u8>,
+    pub payload: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone)]
@@ -61,7 +61,7 @@ pub struct Received {
     pub partition: i32,
     pub offset: i64,
     pub key: Vec<u8>,
-    pub payload: Vec<u8>,
+    pub payload: Option<Vec<u8>>,
     pub id: Option<Uuid>,
     pub event_type: String,
     pub source: String,
@@ -158,7 +158,7 @@ impl Relay {
         for row in &rows {
             let topic: &str = row.get("topic");
             let key: &[u8] = row.get("key");
-            let payload: &[u8] = row.get("payload");
+            let payload: Option<&[u8]> = row.get("payload");
             let id: Uuid = row.get("ce_id");
             let at: String = row.get("at");
             let parent: Option<String> = row.get("traceparent");
@@ -172,10 +172,12 @@ impl Relay {
             if let Some(parent) = &parent {
                 headers = headers.insert(header("traceparent", parent));
             }
-            let record = FutureRecord::to(topic)
+            let mut record = FutureRecord::<[u8], [u8]>::to(topic)
                 .key(key)
-                .payload(payload)
                 .headers(headers);
+            if let Some(payload) = payload {
+                record = record.payload(payload);
+            }
             pending.push(self.producer.send_result(record).map_err(|(e, _)| e)?);
         }
         for delivery in pending {
@@ -370,14 +372,14 @@ impl<H: Handler> Consumer<H> {
                 let error = e.to_string();
                 headers = headers.insert(header("x-error", &error));
                 let dlq = format!("{}.dlq", self.topic);
+                let mut record = FutureRecord::<[u8], [u8]>::to(&dlq)
+                    .key(&one.key)
+                    .headers(headers);
+                if let Some(payload) = &one.payload {
+                    record = record.payload(payload);
+                }
                 dead_letters
-                    .send(
-                        FutureRecord::to(&dlq)
-                            .key(&one.key)
-                            .payload(&one.payload)
-                            .headers(headers),
-                        Duration::from_secs(30),
-                    )
+                    .send(record, Duration::from_secs(30))
                     .await
                     .map_err(|(e, _)| e)?;
                 save_offset(&self.pool, &self.topic, one.partition, one.offset + 1).await?;
@@ -462,7 +464,7 @@ fn received(m: &BorrowedMessage<'_>) -> Received {
         partition: m.partition(),
         offset: m.offset(),
         key: m.key().unwrap_or_default().to_vec(),
-        payload: m.payload().unwrap_or_default().to_vec(),
+        payload: m.payload().map(<[u8]>::to_vec),
         id,
         event_type,
         source,

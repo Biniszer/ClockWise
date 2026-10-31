@@ -38,6 +38,21 @@ permissions:
   - name: holidays.configure
     service: organization
     description: Manage the holiday calendar.
+  - name: person.manage
+    service: organization
+    description: Create and edit persons within scope.
+  - name: employment.manage
+    service: organization
+    description: Create employments and change their dates and timelines within scope.
+  - name: department.manage
+    service: organization
+    description: Create departments and change the department tree.
+  - name: role.manage
+    service: organization
+    description: Create, edit and delete roles.
+  - name: role_assignment.manage
+    service: organization
+    description: Grant, change and revoke role assignments.
   - name: absence.approve
     service: absences
     description: Approve and reject absence requests.

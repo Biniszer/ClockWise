@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package clockwise.organization.v1;
+
+import "clockwise/common/v1/types.proto";
+
+message Person {
+  string id = 1;
+  string first_name = 2;
+  string last_name = 3;
+  optional string email = 4;
+  optional string employee_number = 5;
+  int64 version = 6;
+}
+
+message Employment {
+  string id = 1;
+  string person_id = 2;
+  clockwise.common.v1.Date start_date = 3;
+  optional clockwise.common.v1.Date end_date = 4;
+  repeated DepartmentEntry department = 5;
+  repeated FteEntry fte = 6;
+  repeated FullTimeNormEntry full_time_norm = 7;
+  repeated ThresholdEntry additional_hours_threshold = 8;
+  int64 version = 9;
+}
+
+message DepartmentEntry {
+  clockwise.common.v1.Date from = 1;
+  string department_id = 2;
+}
+
+message FteEntry {
+  clockwise.common.v1.Date from = 1;
+  clockwise.common.v1.Fte fte = 2;
+}
+
+message FullTimeNormEntry {
+  clockwise.common.v1.Date from = 1;
+  int32 daily_minutes = 2;
+  int32 weekly_minutes = 3;
+}
+
+message ThresholdEntry {
+  clockwise.common.v1.Date from = 1;
+  optional int32 minutes = 2;
+}
+
+message Department {
+  string id = 1;
+  string name = 2;
+  clockwise.common.v1.Date start_date = 3;
+  repeated ParentEntry parent = 4;
+  repeated TimeZoneEntry time_zone = 5;
+  int64 version = 6;
+}
+
+message ParentEntry {
+  clockwise.common.v1.Date from = 1;
+  optional string parent_id = 2;
+}
+
+message TimeZoneEntry {
+  clockwise.common.v1.Date from = 1;
+  optional string time_zone = 2;
+}
+
+message Role {
+  string id = 1;
+  string name = 2;
+  repeated string permissions = 3;
+  int64 version = 4;
+}
+
+message RoleAssignment {
+  string id = 1;
+  string employment_id = 2;
+  string role_id = 3;
+  Scope scope = 4;
+  int64 version = 5;
+}
+
+message Scope {
+  oneof kind {
+    SelfScope self = 1;
+    OrganizationScope organization = 2;
+    DepartmentsScope departments = 3;
+  }
+}
+
+message SelfScope {}
+
+message OrganizationScope {}
+
+message DepartmentsScope {
+  repeated DepartmentScope entries = 1;
+}
+
+message DepartmentScope {
+  string department_id = 1;
+  bool include_subtree = 2;
+}
+
+message Holidays {
+  int32 year = 1;
+  repeated Holiday days = 2;
+  int64 version = 3;
+}
+
+message Holiday {
+  clockwise.common.v1.Date date = 1;
+  string name = 2;
+}
