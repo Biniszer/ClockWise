@@ -1,3 +1,4 @@
+pub mod consumers;
 pub mod copies;
 pub mod fixtures;
 pub mod http;
@@ -11,6 +12,11 @@ pub mod proto {
         pub mod common {
             pub mod v1 {
                 include!(concat!(env!("OUT_DIR"), "/clockwise.common.v1.rs"));
+            }
+        }
+        pub mod organization {
+            pub mod v1 {
+                include!(concat!(env!("OUT_DIR"), "/clockwise.organization.v1.rs"));
             }
         }
         pub mod worktime {

@@ -1,7 +1,5 @@
 use adapters::copies::{self, Department, DepartmentData, Employment, EmploymentData, Versioned};
-use engine::{
-    DateRange, EmploymentId, Fte, FullTimeNorm, Minutes, PersonId, PolicyVersion, Temporal,
-};
+use engine::{DateRange, EmploymentId, Fte, FullTimeNorm, PersonId, PolicyVersion, Temporal};
 use jiff::civil::{self, date};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -63,7 +61,7 @@ pub async fn employment(pool: &PgPool, person: PersonId, employment: Uuid, depar
             department: Temporal::from(from, department),
             fte: Temporal::from(from, Fte::FULL),
             full_time_norm: Temporal::from(from, FullTimeNorm::default()),
-            additional_hours_threshold: Temporal::from(from, Minutes(0)),
+            additional_hours_threshold: Temporal::from(from, None),
         },
     };
     copies::upsert_employments(pool, &[v(e)]).await.unwrap();

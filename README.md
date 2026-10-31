@@ -132,6 +132,19 @@ first version (62 s for 100 000 people): Postgres scanned the whole 79-million-r
 because it overestimated `person_id = ANY($1)`. Joining `unnest($1)` instead, a covering index, binary plans and
 no JIT brought one batch from 1.15 s to 0.3 s.
 
+Copies of other services' data are rebuilt from compacted topics when a consumer starts from scratch.
+`pnpm nx run worktime:bench-replay` produces the organization events of 100 000 people with 3 years of history
+(490 941 events) to its own Redpanda and times the `api` role consumers until they catch up on an empty database:
+
+| Topic | Events | Events/s |
+|---|---|---|
+| `organization.employments` | 390 189 | 88 000–91 000 |
+| `organization.persons` | 100 000 | 65 000–72 000 |
+| all four topics | 490 941 | full replay 4.3–4.4 s (target < 9 s) |
+
+At the slowest measured rate, 150 million attendance events (3 years × 100 000 people) would take ~35–39 minutes;
+that topic gets its own measurement when it exists.
+
 ## Contracts
 
 - `contracts/proto/` — Protobuf event types (`buf`, lint `STANDARD`, breaking `FILE`)

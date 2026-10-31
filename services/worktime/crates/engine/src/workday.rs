@@ -258,7 +258,7 @@ mod tests {
                 id: EmploymentId(Uuid::from_u128(1)),
                 fte: Temporal::from(day(1), Fte::FULL),
                 full_time_norm: Temporal::from(day(1), FullTimeNorm::default()),
-                additional_hours_threshold: Temporal::from(day(1), Minutes(0)),
+                additional_hours_threshold: Temporal::from(day(1), None),
                 policy: Temporal(Vec::new()),
                 plans,
                 absences: Vec::new(),

@@ -36,7 +36,7 @@ pub struct EmploymentData {
     pub department: Temporal<Uuid>,
     pub fte: Temporal<Fte>,
     pub full_time_norm: Temporal<FullTimeNorm>,
-    pub additional_hours_threshold: Temporal<Minutes>,
+    pub additional_hours_threshold: Temporal<Option<Minutes>>,
 }
 
 #[derive(Debug, Clone)]

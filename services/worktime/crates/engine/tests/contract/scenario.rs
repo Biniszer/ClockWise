@@ -170,7 +170,7 @@ impl Scenario {
                     id: employment(e),
                     fte: Temporal::from(self.day_after(-30), self.fte),
                     full_time_norm: Temporal::from(self.day_after(-30), FullTimeNorm::default()),
-                    additional_hours_threshold: Temporal::from(self.day_after(-30), Minutes(0)),
+                    additional_hours_threshold: Temporal::from(self.day_after(-30), None),
                     policy: Temporal::from(self.day_after(-30), self.policy.clone()),
                     plans: self
                         .plans
