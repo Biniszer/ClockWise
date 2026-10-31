@@ -8,6 +8,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+rdkafka.workspace = true
+uuid.workspace = true
 axum.workspace = true
 jiff.workspace = true
 opentelemetry.workspace = true
@@ -23,5 +25,7 @@ tracing-opentelemetry.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
+rdkafka.workspace = true
+uuid.workspace = true
 testcontainers-modules.workspace = true
 tower.workspace = true

@@ -31,6 +31,7 @@ prost-build = "0.14.4"
 protox = "0.10.0"
 proptest = "1.12.0"
 rayon = "1.12.0"
+rdkafka = { version = "0.39.0", default-features = false, features = ["tokio", "libz-static"] }
 serde = { version = "1.0.229", features = ["derive"] }
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"] }
