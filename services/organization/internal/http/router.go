@@ -10,13 +10,10 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/health"
 	"github.com/Biniszer/clockwise/libs/go/infra/server"
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
+	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
-type API struct{}
-
-var _ api.ServerInterface = API{}
-
-func NewRouter(pool *pgxpool.Pool) http.Handler {
+func NewRouter(pool *pgxpool.Pool, s *store.Store) http.Handler {
 	mux := http.NewServeMux()
 	health.Register(mux, map[string]health.Check{
 		"database": func(ctx context.Context) error {
@@ -24,7 +21,10 @@ func NewRouter(pool *pgxpool.Pool) http.Handler {
 			return err
 		},
 	})
-	api.HandlerFromMux(API{}, mux)
+	api.HandlerWithOptions(API{store: s}, api.StdHTTPServerOptions{
+		BaseRouter:       mux,
+		ErrorHandlerFunc: badRequest,
+	})
 	return otelhttp.NewHandler(server.Recover(mux), "organization",
 		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
 			if r.Pattern != "" {

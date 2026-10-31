@@ -4,9 +4,18 @@
   "implicitDependencies": ["go-infra", "contracts"],
   "targets": {
     "generate": {
-      "command": "mkdir -p gen/api && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/organization/v1.yaml",
+      "command": "mkdir -p gen/api gen/permissions && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/organization/v1.yaml && ../../tools/run buf generate ../../contracts/proto --template buf.gen.yaml --path ../../contracts/proto/clockwise/organization --path ../../contracts/proto/clockwise/common && ../../tools/run sqlc generate && ./permissions.sh ../../contracts/permissions.yaml > gen/permissions/permissions.go",
       "options": { "cwd": "{projectRoot}" },
-      "inputs": ["{workspaceRoot}/contracts/openapi/organization/v1.yaml"],
+      "inputs": [
+        "{workspaceRoot}/contracts/openapi/organization/v1.yaml",
+        "{workspaceRoot}/contracts/proto/**/*",
+        "{workspaceRoot}/contracts/permissions.yaml",
+        "{projectRoot}/buf.gen.yaml",
+        "{projectRoot}/sqlc.yaml",
+        "{projectRoot}/permissions.sh",
+        "{projectRoot}/migrations/*.sql",
+        "{projectRoot}/internal/store/queries.sql"
+      ],
       "outputs": ["{projectRoot}/gen"]
     },
     "build": {
@@ -19,6 +28,12 @@
     "check": {
       "command": "../../tools/run golangci-lint fmt --diff ./... && ../../tools/run golangci-lint run ./... && ../../tools/run govulncheck ./... && go test -race ./...",
       "options": { "cwd": "{projectRoot}" }
+    },
+    "migrate": {
+      "command": "../../deploy/with-env.sh organization go run ./cmd/organization migrate",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["generate"],
+      "cache": false
     },
     "serve": {
       "command": "../../deploy/with-env.sh organization go run ./cmd/organization serve",

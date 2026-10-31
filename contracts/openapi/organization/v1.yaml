@@ -4,4 +4,774 @@ info:
   version: 1.0.0
 servers:
   - url: /organization
-paths: {}
+paths:
+  /v1/persons:
+    post:
+      operationId: createPerson
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Person' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listPersons
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /v1/persons/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getPerson
+      responses:
+        '200': { $ref: '#/components/responses/Person' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updatePerson
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Person' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/employments:
+    post:
+      operationId: createEmployment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmploymentCreate' }
+      responses:
+        '201': { $ref: '#/components/responses/EmploymentWritten' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listEmployments
+      parameters:
+        - { name: personId, in: query, schema: { type: string, format: uuid } }
+        - { name: departmentId, in: query, schema: { type: string, format: uuid } }
+        - { name: 'on', in: query, schema: { type: string, format: date } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmploymentPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /v1/employments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getEmployment
+      responses:
+        '200': { $ref: '#/components/responses/Employment' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/employments/{id}/dates:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setEmploymentDates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmploymentDates' }
+      responses:
+        '200': { $ref: '#/components/responses/EmploymentWritten' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/employments/{id}/department:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setEmploymentDepartment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DepartmentChange' }
+      responses:
+        '200': { $ref: '#/components/responses/EmploymentWritten' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/employments/{id}/fte:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setEmploymentFte
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FteChange' }
+      responses:
+        '200': { $ref: '#/components/responses/EmploymentWritten' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/employments/{id}/full-time-norm:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setEmploymentFullTimeNorm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FullTimeNormChange' }
+      responses:
+        '200': { $ref: '#/components/responses/EmploymentWritten' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/employments/{id}/additional-hours-threshold:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setEmploymentAdditionalHoursThreshold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ThresholdChange' }
+      responses:
+        '200': { $ref: '#/components/responses/EmploymentWritten' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/departments:
+    post:
+      operationId: createDepartment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DepartmentCreate' }
+      responses:
+        '201': { $ref: '#/components/responses/Department' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listDepartments
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Department' }
+  /v1/departments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getDepartment
+      responses:
+        '200': { $ref: '#/components/responses/Department' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/departments/{id}/name:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setDepartmentName
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NameChange' }
+      responses:
+        '200': { $ref: '#/components/responses/Department' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/departments/{id}/parent:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setDepartmentParent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ParentChange' }
+      responses:
+        '200': { $ref: '#/components/responses/Department' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/departments/{id}/time-zone:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setDepartmentTimeZone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TimeZoneChange' }
+      responses:
+        '200': { $ref: '#/components/responses/Department' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/roles:
+    post:
+      operationId: createRole
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Role' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listRoles
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RolePage' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /v1/roles/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getRole
+      responses:
+        '200': { $ref: '#/components/responses/Role' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateRole
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Role' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteRole
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/role-assignments:
+    post:
+      operationId: createRoleAssignment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleAssignmentCreate' }
+      responses:
+        '201': { $ref: '#/components/responses/RoleAssignment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listRoleAssignments
+      parameters:
+        - { name: employmentId, in: query, schema: { type: string, format: uuid } }
+        - { name: roleId, in: query, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleAssignmentPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /v1/role-assignments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getRoleAssignment
+      responses:
+        '200': { $ref: '#/components/responses/RoleAssignment' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteRoleAssignment
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/role-assignments/{id}/scope:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setRoleAssignmentScope
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Scope' }
+      responses:
+        '200': { $ref: '#/components/responses/RoleAssignment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/holidays/{year}:
+    parameters:
+      - { name: year, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getHolidays
+      responses:
+        '200': { $ref: '#/components/responses/Holidays' }
+        '400': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setHolidays
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HolidaysInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Holidays' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+components:
+  parameters:
+    Id:
+      { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    IfMatch:
+      { name: If-Match, in: header, schema: { type: string } }
+    Limit:
+      { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+    Cursor:
+      { name: cursor, in: query, schema: { type: string } }
+  headers:
+    ETag:
+      schema: { type: string }
+  responses:
+    Problem:
+      description: Problem Details (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Person:
+      description: Person
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Person' }
+    Employment:
+      description: Employment
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Employment' }
+    EmploymentWritten:
+      description: Employment with warnings
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/EmploymentWritten' }
+    Department:
+      description: Department
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Department' }
+    Role:
+      description: Role
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Role' }
+    RoleAssignment:
+      description: Role assignment
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RoleAssignment' }
+    Holidays:
+      description: Holidays of a year
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Holidays' }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        traceId: { type: string }
+    Warning:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, enum: [fte_sum_exceeds_one, role_assignments_to_review] }
+        date: { type: string, format: date }
+        roleAssignmentIds:
+          type: array
+          items: { type: string, format: uuid }
+    PersonInput:
+      type: object
+      required: [firstName, lastName]
+      properties:
+        firstName: { type: string, minLength: 1 }
+        lastName: { type: string, minLength: 1 }
+        email: { type: string }
+        employeeNumber: { type: string, minLength: 1 }
+    Person:
+      type: object
+      required: [id, firstName, lastName, version]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string }
+        employeeNumber: { type: string }
+        version: { type: integer, format: int64 }
+    PersonPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Person' }
+        nextCursor: { type: string }
+    Fte:
+      description: Exactly one of fraction and weeklyMinutes.
+      type: object
+      properties:
+        fraction: { $ref: '#/components/schemas/Fraction' }
+        weeklyMinutes: { type: integer, minimum: 1 }
+    Fraction:
+      type: object
+      required: [numerator, denominator]
+      properties:
+        numerator: { type: integer, minimum: 1 }
+        denominator: { type: integer, minimum: 1 }
+    FullTimeNorm:
+      type: object
+      required: [dailyMinutes, weeklyMinutes]
+      properties:
+        dailyMinutes: { type: integer, minimum: 1, maximum: 1440 }
+        weeklyMinutes: { type: integer, minimum: 1, maximum: 10080 }
+    EmploymentCreate:
+      type: object
+      required: [personId, startDate, departmentId, fte]
+      properties:
+        personId: { type: string, format: uuid }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        departmentId: { type: string, format: uuid }
+        fte: { $ref: '#/components/schemas/Fte' }
+        fullTimeNorm: { $ref: '#/components/schemas/FullTimeNorm' }
+        additionalHoursThreshold: { type: integer, minimum: 0 }
+    Employment:
+      type: object
+      required: [id, personId, startDate, department, fte, fullTimeNorm, additionalHoursThreshold, version]
+      properties:
+        id: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        department:
+          type: array
+          items: { $ref: '#/components/schemas/DepartmentEntry' }
+        fte:
+          type: array
+          items: { $ref: '#/components/schemas/FteEntry' }
+        fullTimeNorm:
+          type: array
+          items: { $ref: '#/components/schemas/FullTimeNormEntry' }
+        additionalHoursThreshold:
+          type: array
+          items: { $ref: '#/components/schemas/ThresholdEntry' }
+        version: { type: integer, format: int64 }
+    EmploymentWritten:
+      allOf:
+        - $ref: '#/components/schemas/Employment'
+        - type: object
+          required: [warnings]
+          properties:
+            warnings:
+              type: array
+              items: { $ref: '#/components/schemas/Warning' }
+    EmploymentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Employment' }
+        nextCursor: { type: string }
+    EmploymentDates:
+      type: object
+      required: [startDate]
+      properties:
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+    DepartmentChange:
+      type: object
+      required: [from, departmentId]
+      properties:
+        from: { type: string, format: date }
+        departmentId: { type: string, format: uuid }
+    FteChange:
+      type: object
+      required: [from, fte]
+      properties:
+        from: { type: string, format: date }
+        fte: { $ref: '#/components/schemas/Fte' }
+    FullTimeNormChange:
+      type: object
+      required: [from, dailyMinutes, weeklyMinutes]
+      properties:
+        from: { type: string, format: date }
+        dailyMinutes: { type: integer, minimum: 1, maximum: 1440 }
+        weeklyMinutes: { type: integer, minimum: 1, maximum: 10080 }
+    ThresholdChange:
+      type: object
+      required: [from, minutes]
+      properties:
+        from: { type: string, format: date }
+        minutes: { type: integer, minimum: 0, nullable: true }
+    DepartmentCreate:
+      type: object
+      required: [name, startDate]
+      properties:
+        name: { type: string, minLength: 1 }
+        startDate: { type: string, format: date }
+        parentId: { type: string, format: uuid }
+        timeZone: { type: string }
+    Department:
+      type: object
+      required: [id, name, startDate, parent, timeZone, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        startDate: { type: string, format: date }
+        parent:
+          type: array
+          items: { $ref: '#/components/schemas/ParentEntry' }
+        timeZone:
+          type: array
+          items: { $ref: '#/components/schemas/TimeZoneEntry' }
+        version: { type: integer, format: int64 }
+    NameChange:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+    ParentChange:
+      type: object
+      required: [from, parentId]
+      properties:
+        from: { type: string, format: date }
+        parentId: { type: string, format: uuid, nullable: true }
+    TimeZoneChange:
+      type: object
+      required: [from, timeZone]
+      properties:
+        from: { type: string, format: date }
+        timeZone: { type: string, nullable: true }
+    RoleInput:
+      type: object
+      required: [name, permissions]
+      properties:
+        name: { type: string, minLength: 1 }
+        permissions:
+          type: array
+          items: { type: string }
+    Role:
+      type: object
+      required: [id, name, permissions, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        permissions:
+          type: array
+          items: { type: string }
+        version: { type: integer, format: int64 }
+    RolePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Role' }
+        nextCursor: { type: string }
+    Scope:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [self, organization, departments] }
+        departments:
+          type: array
+          items: { $ref: '#/components/schemas/DepartmentScope' }
+    RoleAssignmentCreate:
+      type: object
+      required: [employmentId, roleId]
+      properties:
+        employmentId: { type: string, format: uuid }
+        roleId: { type: string, format: uuid }
+        scope: { $ref: '#/components/schemas/Scope' }
+    RoleAssignment:
+      type: object
+      required: [id, employmentId, roleId, scope, version]
+      properties:
+        id: { type: string, format: uuid }
+        employmentId: { type: string, format: uuid }
+        roleId: { type: string, format: uuid }
+        scope: { $ref: '#/components/schemas/Scope' }
+        version: { type: integer, format: int64 }
+    RoleAssignmentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RoleAssignment' }
+        nextCursor: { type: string }
+    Holiday:
+      type: object
+      required: [date, name]
+      properties:
+        date: { type: string, format: date }
+        name: { type: string, minLength: 1 }
+    HolidaysInput:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          items: { $ref: '#/components/schemas/Holiday' }
+    Holidays:
+      type: object
+      required: [year, days, version]
+      properties:
+        year: { type: integer }
+        days:
+          type: array
+          items: { $ref: '#/components/schemas/Holiday' }
+        version: { type: integer, format: int64 }
+    DepartmentEntry:
+      type: object
+      required: [from, departmentId]
+      properties:
+        from: { type: string, format: date }
+        departmentId: { type: string, format: uuid }
+    FteEntry:
+      type: object
+      required: [from, fte]
+      properties:
+        from: { type: string, format: date }
+        fte: { $ref: '#/components/schemas/Fte' }
+    FullTimeNormEntry:
+      type: object
+      required: [from, dailyMinutes, weeklyMinutes]
+      properties:
+        from: { type: string, format: date }
+        dailyMinutes: { type: integer }
+        weeklyMinutes: { type: integer }
+    ThresholdEntry:
+      type: object
+      required: [from, minutes]
+      properties:
+        from: { type: string, format: date }
+        minutes: { type: integer, nullable: true }
+    ParentEntry:
+      type: object
+      required: [from, parentId]
+      properties:
+        from: { type: string, format: date }
+        parentId: { type: string, format: uuid, nullable: true }
+    TimeZoneEntry:
+      type: object
+      required: [from, timeZone]
+      properties:
+        from: { type: string, format: date }
+        timeZone: { type: string, nullable: true }
+    DepartmentScope:
+      type: object
+      required: [departmentId, includeSubtree]
+      properties:
+        departmentId: { type: string, format: uuid }
+        includeSubtree: { type: boolean }

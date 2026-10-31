@@ -194,6 +194,35 @@ func TestOnlyCommittedEventsArePublished(t *testing.T) {
 	}
 }
 
+func TestNilPayloadIsPublishedAsTombstone(t *testing.T) {
+	t.Parallel()
+	pool, name := database(t), topic(t, 1)
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Enqueue(ctx, tx, Event{Topic: name, Type: "clockwise.test.v1", Source: "test", Key: []byte("gone"), ID: uuid.New()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	relay(t, pool)
+	reader, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.ConsumeTopics(name),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	records := reader.PollFetches(ctx).Records()
+	if len(records) != 1 || string(records[0].Key) != "gone" || records[0].Value != nil {
+		t.Fatalf("tombstone: %v", records)
+	}
+}
+
 func TestOrderPerKeyIsKept(t *testing.T) {
 	t.Parallel()
 	pool, name := database(t), topic(t, 3)

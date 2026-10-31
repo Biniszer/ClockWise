@@ -1,0 +1,75 @@
+package migrations
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+
+	"github.com/Biniszer/clockwise/services/organization/gen/permissions"
+	"github.com/Biniszer/clockwise/services/organization/internal/organization"
+	"github.com/Biniszer/clockwise/services/organization/internal/store"
+)
+
+//go:embed *.sql
+var files embed.FS
+
+func Up(ctx context.Context, pool *pgxpool.Pool) error {
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, files,
+		goose.WithGoMigrations(goose.NewGoMigration(2, &goose.GoFunc{RunTx: starterRoles}, nil)))
+	if err != nil {
+		return fmt.Errorf("migrations: %w", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	return nil
+}
+
+var StarterRoles = []struct {
+	ID          uuid.UUID
+	Name        string
+	Permissions []string
+}{
+	{uuid.MustParse("019a3a00-0000-7000-8000-000000000001"), "Pracownik", []string{"attendance_event.correct_own"}},
+	{uuid.MustParse("019a3a00-0000-7000-8000-000000000002"), "Kierownik", manager},
+	{uuid.MustParse("019a3a00-0000-7000-8000-000000000003"), "Kadry", append(append([]string{}, manager...),
+		"person.manage", "employment.manage", "period.close", "period.reopen", "time_bank.assign",
+		"schedule.publish", "absence.enter", "leave_entitlement.manage", "export.run")},
+	{uuid.MustParse("019a3a00-0000-7000-8000-000000000004"), "Administrator", permissions.All},
+}
+
+var manager = []string{
+	"attendance_event.correct", "correction_request.approve", "settlement.approve", "schedule.edit",
+	"absence.approve", "report.run",
+}
+
+func starterRoles(ctx context.Context, tx *sql.Tx) error {
+	for _, s := range StarterRoles {
+		r, err := organization.NewRole(s.ID, s.Name, s.Permissions, permissions.All)
+		if err != nil {
+			return fmt.Errorf("starter role %s: %w", s.Name, err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO roles (id, name, permissions, version) VALUES ($1, $2, $3, $4)`,
+			r.ID, r.Name, r.Permissions, r.Version); err != nil {
+			return fmt.Errorf("insert starter role %s: %w", s.Name, err)
+		}
+		e, err := store.RoleEvent(r)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload) VALUES ($1, $2, $3, $4, $5, $6)`,
+			e.Topic, e.Key, e.ID, e.Type, e.Source, e.Payload); err != nil {
+			return fmt.Errorf("publish starter role %s: %w", s.Name, err)
+		}
+	}
+	return nil
+}
