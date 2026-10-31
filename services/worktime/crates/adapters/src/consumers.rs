@@ -12,8 +12,8 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::copies::{
-    self, Department, DepartmentData, Employment, EmploymentData, Versioned, upsert_departments,
-    upsert_employments, upsert_persons,
+    self, CopyTable, Department, DepartmentData, Employment, EmploymentData, Versioned,
+    upsert_departments, upsert_employments, upsert_persons,
 };
 use crate::proto::clockwise::common::v1 as common;
 use crate::proto::clockwise::organization::v1 as org;
@@ -30,9 +30,26 @@ pub struct Departments;
 pub struct Holidays;
 pub struct Identities;
 
-fn decoded<M: Message + Default>(batch: &[Received]) -> Result<Vec<M>, Error> {
+fn last_per_key(batch: &[Received]) -> HashMap<&[u8], Option<&[u8]>> {
     batch
         .iter()
+        .map(|r| (r.key.as_slice(), r.payload.as_deref()))
+        .collect()
+}
+
+fn deleted(batch: &[Received]) -> Result<Vec<Uuid>, Error> {
+    last_per_key(batch)
+        .into_iter()
+        .filter(|(_, payload)| payload.is_none())
+        .map(|(key, _)| uuid(std::str::from_utf8(key)?))
+        .collect()
+}
+
+fn decoded<M: Message + Default>(batch: &[Received]) -> Result<Vec<M>, Error> {
+    let last = last_per_key(batch);
+    batch
+        .iter()
+        .filter(|r| last.get(r.key.as_slice()).is_some_and(Option::is_some))
         .filter_map(|r| r.payload.as_deref())
         .map(|p| M::decode(p).map_err(Error::from))
         .collect()
@@ -188,7 +205,8 @@ impl Handler for Persons {
                 ))
             })
             .collect::<Result<Vec<_>, Error>>()?;
-        upsert_persons(conn, &newest(rows)).await?;
+        upsert_persons(&mut *conn, &newest(rows)).await?;
+        copies::forget_persons(conn, &deleted(batch)?).await?;
         Ok(())
     }
 }
@@ -199,7 +217,8 @@ impl Handler for Employments {
             .into_iter()
             .map(employment)
             .collect::<Result<Vec<_>, Error>>()?;
-        upsert_employments(conn, &newest(rows)).await?;
+        upsert_employments(&mut *conn, &newest(rows)).await?;
+        copies::delete_copies(conn, CopyTable::Employments, &deleted(batch)?).await?;
         Ok(())
     }
 }
@@ -333,6 +352,16 @@ pub fn start(
             stop.clone(),
             &mut checks,
         ),
+        spawn(
+            Consumer::new(pool.clone(), brokers, ROLES, Roles),
+            stop.clone(),
+            &mut checks,
+        ),
+        spawn(
+            Consumer::new(pool.clone(), brokers, ROLE_ASSIGNMENTS, RoleAssignments),
+            stop.clone(),
+            &mut checks,
+        ),
     ];
     (checks, tasks)
 }
@@ -357,6 +386,85 @@ impl Handler for Identities {
             })
             .collect::<Result<Vec<_>, Error>>()?;
         copies::upsert_identities(conn, &newest(rows)).await?;
+        copies::delete_copies(conn, CopyTable::Identities, &deleted(batch)?).await?;
+        Ok(())
+    }
+}
+
+pub const ROLES: &str = "organization.roles";
+pub const ROLE_ASSIGNMENTS: &str = "organization.role-assignments";
+
+pub struct Roles;
+pub struct RoleAssignments;
+
+impl Handler for Roles {
+    async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let rows = decoded::<org::Role>(batch)?
+            .into_iter()
+            .map(|r| {
+                let id = uuid(&r.id)?;
+                let value = copies::Role {
+                    id,
+                    permissions: r.permissions,
+                };
+                Ok((
+                    id,
+                    Versioned {
+                        version: r.version,
+                        value,
+                    },
+                ))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::upsert_roles(conn, &newest(rows)).await?;
+        copies::delete_copies(conn, CopyTable::Roles, &deleted(batch)?).await?;
+        Ok(())
+    }
+}
+
+fn scope(s: Option<org::Scope>) -> Result<infra::scope::Scope, Error> {
+    use org::scope::Kind;
+    match s.and_then(|s| s.kind).ok_or("missing scope")? {
+        Kind::Self_(_) => Ok(infra::scope::Scope::Own),
+        Kind::Organization(_) => Ok(infra::scope::Scope::Organization),
+        Kind::Departments(d) => Ok(infra::scope::Scope::Departments {
+            departments: d
+                .entries
+                .iter()
+                .map(|e| {
+                    Ok(infra::scope::DepartmentScope {
+                        department: uuid(&e.department_id)?,
+                        include_subtree: e.include_subtree,
+                    })
+                })
+                .collect::<Result<_, Error>>()?,
+        }),
+    }
+}
+
+impl Handler for RoleAssignments {
+    async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let rows = decoded::<org::RoleAssignment>(batch)?
+            .into_iter()
+            .map(|a| {
+                let id = uuid(&a.id)?;
+                let value = copies::RoleAssignment {
+                    id,
+                    employment: uuid(&a.employment_id)?,
+                    role: uuid(&a.role_id)?,
+                    scope: scope(a.scope)?,
+                };
+                Ok((
+                    id,
+                    Versioned {
+                        version: a.version,
+                        value,
+                    },
+                ))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::upsert_role_assignments(conn, &newest(rows)).await?;
+        copies::delete_copies(conn, CopyTable::RoleAssignments, &deleted(batch)?).await?;
         Ok(())
     }
 }

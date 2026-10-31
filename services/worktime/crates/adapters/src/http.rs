@@ -1,3 +1,4 @@
+use crate::access::Actor;
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, State};
@@ -29,6 +30,10 @@ struct Doc;
 pub fn router(pool: PgPool) -> axum::Router {
     let (router, _) = parts();
     router.with_state(pool)
+}
+
+pub fn trusted_router(pool: PgPool) -> axum::Router {
+    router(pool).layer(axum::Extension(crate::access::Trusted))
 }
 
 pub fn openapi() -> OpenApi {
@@ -109,12 +114,40 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
 
 #[derive(Debug)]
 enum ApiError {
+    Unauthenticated,
+    Forbidden,
     Validation(String),
     Kp(Vec<KpViolation>),
     Refused(Refusal),
     PersonNotFound,
     Db(sqlx::Error),
     Internal(String),
+}
+
+impl From<crate::access::Unauthenticated> for ApiError {
+    fn from(_: crate::access::Unauthenticated) -> Self {
+        Self::Unauthenticated
+    }
+}
+
+impl IntoResponse for crate::access::Unauthenticated {
+    fn into_response(self) -> Response {
+        ApiError::Unauthenticated.into_response()
+    }
+}
+
+async fn policy_admin(pool: &PgPool, actor: Actor) -> Result<(), ApiError> {
+    match actor {
+        Actor::Trusted => Ok(()),
+        Actor::Person(a) => {
+            let model = crate::access::model(pool, a, &[]).await?;
+            if crate::access::organization_wide(&model, a, "policy.configure") {
+                Ok(())
+            } else {
+                Err(ApiError::Forbidden)
+            }
+        }
+    }
 }
 
 impl From<sqlx::Error> for ApiError {
@@ -151,6 +184,8 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let none = serde_json::Map::new;
         let (status, code, detail, extensions) = match self {
+            Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "unauthenticated", None, none()),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden", None, none()),
             Self::Validation(detail) => {
                 (StatusCode::BAD_REQUEST, "validation", Some(detail), none())
             }
@@ -338,8 +373,10 @@ async fn policy_view(pool: &PgPool, id: Uuid) -> Result<Policy, ApiError> {
 ))]
 async fn create_policy(
     State(pool): State<PgPool>,
+    actor: Actor,
     Body(body): Body<NewPolicy>,
 ) -> Result<(StatusCode, Json<Policy>), ApiError> {
+    policy_admin(&pool, actor).await?;
     if body.name.trim().is_empty() {
         return Err(ApiError::Validation("name must not be empty".to_owned()));
     }
@@ -393,9 +430,11 @@ async fn get_policy(
 ))]
 async fn add_version(
     State(pool): State<PgPool>,
+    actor: Actor,
     PathId(id): PathId<Uuid>,
     Body(body): Body<NewVersion>,
 ) -> Result<(StatusCode, Json<Policy>), ApiError> {
+    policy_admin(&pool, actor).await?;
     let version = checked(body)?;
     policies::add_version(&pool, id, &version).await??;
     Ok((StatusCode::CREATED, Json(policy_view(&pool, id).await?)))
@@ -408,8 +447,10 @@ async fn add_version(
 ))]
 async fn archive_policy(
     State(pool): State<PgPool>,
+    actor: Actor,
     PathId(id): PathId<Uuid>,
 ) -> Result<Json<Policy>, ApiError> {
+    policy_admin(&pool, actor).await?;
     let today = jiff::Timestamp::now()
         .to_zoned(jiff::tz::TimeZone::UTC)
         .date();
@@ -435,9 +476,11 @@ async fn assign(
 ))]
 async fn assign_department(
     State(pool): State<PgPool>,
+    actor: Actor,
     PathId(id): PathId<Uuid>,
     Body(body): Body<AssignPolicy>,
 ) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+    policy_admin(&pool, actor).await?;
     if body.policy_id.is_none() {
         return Err(ApiError::Validation(
             "a department policy cannot be removed, only replaced".to_owned(),
@@ -455,9 +498,11 @@ async fn assign_department(
 ))]
 async fn assign_employment(
     State(pool): State<PgPool>,
+    actor: Actor,
     PathId(id): PathId<Uuid>,
     Body(body): Body<AssignPolicy>,
 ) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+    policy_admin(&pool, actor).await?;
     assign(&pool, Target::Employment(id), body).await
 }
 
@@ -511,6 +556,7 @@ impl From<crate::LoadError> for ApiError {
 ))]
 async fn calculation(
     State(pool): State<PgPool>,
+    actor: Actor,
     PathId(id): PathId<Uuid>,
     Query(range): Query<CalculationRange>,
 ) -> Result<Json<Calculation>, ApiError> {
@@ -535,8 +581,17 @@ async fn calculation(
         .await?
         .pop()
         .ok_or(ApiError::PersonNotFound)?;
-    let result = tokio::task::spawn_blocking(move || loaded.calculate(range))
+    let employments: Vec<Uuid> = loaded.input.employments.iter().map(|e| e.id.0).collect();
+    let mut result = tokio::task::spawn_blocking(move || loaded.calculate(range))
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if let Actor::Person(a) = actor
+        && a != id
+    {
+        let model = crate::access::model(&pool, a, &[id]).await?;
+        if !crate::access::filter_calculation(&model, a, &employments, range, &mut result) {
+            return Err(ApiError::Forbidden);
+        }
+    }
     Ok(Json(result))
 }

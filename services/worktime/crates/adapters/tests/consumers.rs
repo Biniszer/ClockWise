@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use adapters::consumers::{self, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, IDENTITIES, PERSONS};
+use adapters::consumers::{
+    self, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, IDENTITIES, PERSONS, ROLE_ASSIGNMENTS, ROLES,
+};
 use adapters::proto::clockwise::common::v1 as common;
 use adapters::proto::clockwise::organization::v1 as org;
 use axum::Router;
@@ -287,7 +289,6 @@ async fn publish_organization(pool: &PgPool) {
     )
     .await;
     publish(pool, HOLIDAYS, "2026", Some(holidays(2026, 1, &full))).await;
-    publish(pool, PERSONS, &ORG.person.to_string(), None).await;
     for (version, subject) in [(2, "sub-new"), (1, "sub-old")] {
         let identities = org::Identities {
             person_id: ORG.person.to_string(),
@@ -316,7 +317,7 @@ async fn status(router: &Router, uri: &str) -> StatusCode {
 fn api(pool: &PgPool, checks: Vec<infra::health::Check>) -> Router {
     let mut all = vec![infra::health::database(pool.clone())];
     all.extend(checks);
-    infra::health::router(all).merge(adapters::http::router(pool.clone()))
+    infra::health::router(all).merge(adapters::http::trusted_router(pool.clone()))
 }
 
 async fn copies(pool: &PgPool) -> Vec<String> {
@@ -327,6 +328,8 @@ async fn copies(pool: &PgPool) -> Vec<String> {
             UNION ALL SELECT 'e ' || id || ' ' || person_id || ' ' || version || ' ' || data FROM employments_copy
             UNION ALL SELECT 'h ' || date || ' ' || version FROM holidays_copy
             UNION ALL SELECT 'i ' || person_id || ' ' || version || ' ' || subjects::text FROM identities_copy
+            UNION ALL SELECT 'r ' || id || ' ' || version || ' ' || permissions::text FROM roles_copy
+            UNION ALL SELECT 'a ' || id || ' ' || version || ' ' || scope::text FROM role_assignments_copy
          ) t ORDER BY x",
     )
     .fetch_all(pool)
@@ -363,7 +366,7 @@ async fn organization_events_build_the_copies() {
 
     publish_organization(&pool).await;
     relay_all(&pool, &env.brokers).await;
-    let incremental = caught_up(&pool, &env.brokers).await;
+    caught_up(&pool, &env.brokers).await;
 
     assert_eq!(status(&router, &calculation).await, StatusCode::OK);
     let (version, data): (i64, serde_json::Value) =
@@ -424,6 +427,58 @@ async fn organization_events_build_the_copies() {
             .unwrap(),
         None
     );
+
+    let (kept, dropped, assignment) = (
+        Uuid::from_u128(30),
+        Uuid::from_u128(31),
+        Uuid::from_u128(32),
+    );
+    for role in [kept, dropped] {
+        let r = org::Role {
+            id: role.to_string(),
+            name: "r".to_owned(),
+            permissions: vec!["measures.read".to_owned()],
+            version: 1,
+        };
+        publish(&pool, ROLES, &role.to_string(), Some(r.encode_to_vec())).await;
+    }
+    let a = org::RoleAssignment {
+        id: assignment.to_string(),
+        employment_id: ORG.employment.to_string(),
+        role_id: kept.to_string(),
+        scope: Some(org::Scope {
+            kind: Some(org::scope::Kind::Organization(org::OrganizationScope {})),
+        }),
+        version: 1,
+    };
+    publish(
+        &pool,
+        ROLE_ASSIGNMENTS,
+        &assignment.to_string(),
+        Some(a.encode_to_vec()),
+    )
+    .await;
+    publish(&pool, ROLES, &dropped.to_string(), None).await;
+    publish(&pool, ROLE_ASSIGNMENTS, &assignment.to_string(), None).await;
+    publish(&pool, EMPLOYMENTS, &ORG.employment.to_string(), None).await;
+    publish(&pool, IDENTITIES, &ORG.person.to_string(), None).await;
+    publish(&pool, PERSONS, &ORG.person.to_string(), None).await;
+    relay_all(&pool, &env.brokers).await;
+    let incremental = caught_up(&pool, &env.brokers).await;
+    for (table, left) in [
+        ("persons_copy", 0),
+        ("employments_copy", 0),
+        ("identities_copy", 0),
+        ("role_assignments_copy", 0),
+        ("roles_copy", 1),
+    ] {
+        let n: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(n, left, "{table}");
+    }
 
     let replayed = env.database("replayed").await;
     assert_eq!(caught_up(&replayed, &env.brokers).await, incremental);

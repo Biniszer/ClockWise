@@ -20,6 +20,7 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
 	orgv1 "github.com/Biniszer/clockwise/services/organization/gen/proto/clockwise/organization/v1"
+	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
@@ -82,9 +83,17 @@ func TestI01To03OnlyKnownIdentitiesGetIn(t *testing.T) {
 }
 
 type fakeProvider struct {
-	mu    sync.Mutex
-	calls []string
-	err   error
+	mu      sync.Mutex
+	calls   []string
+	deleted []string
+	err     error
+}
+
+func (f *fakeProvider) DeleteUser(_ context.Context, subject string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deleted = append(f.deleted, subject)
+	return f.err
 }
 
 func (f *fakeProvider) CreateUser(_ context.Context, _, _, email string) (string, error) {
@@ -207,14 +216,31 @@ func TestI09BootstrapCreatesTheFirstAdministratorOnce(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	in := store.BootstrapInput{FirstName: "Admin", LastName: "IT", Email: "admin@example.com"}
-	if _, err := e.store.Bootstrap(ctx, in); err == nil {
-		t.Fatal("bootstrap without a root department succeeded")
+	if _, err := e.store.Bootstrap(ctx, in); !errors.Is(err, organization.ErrAdministratorExists) {
+		t.Fatalf("bootstrap next to an administrator = %v", err)
+	}
+	dropAdministrators := func() {
+		if _, err := e.pool.Exec(ctx, `DELETE FROM role_assignments`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bare := newEnv(t)
+	if _, err := bare.pool.Exec(ctx, `DELETE FROM role_assignments`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bare.store.Bootstrap(ctx, in); !errors.Is(err, organization.ErrNoRootDepartment) {
+		t.Fatalf("bootstrap without a root department = %v", err)
 	}
 	company, _, _ := e.tree()
+	dropAdministrators()
 	p, err := e.store.Bootstrap(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO identities (subject, person_id) VALUES ('boot', $1)`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.token = idp.token("boot")
 	if p.Account != "pending" {
 		t.Fatalf("account = %s", p.Account)
 	}

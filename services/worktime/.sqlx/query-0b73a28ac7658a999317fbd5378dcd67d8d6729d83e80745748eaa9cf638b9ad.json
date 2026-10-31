@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM role_assignments_copy a USING employments_copy e WHERE e.id = a.employment_id AND e.person_id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b73a28ac7658a999317fbd5378dcd67d8d6729d83e80745748eaa9cf638b9ad"
+}

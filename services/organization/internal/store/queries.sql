@@ -13,8 +13,19 @@ UPDATE persons SET first_name = $2, last_name = $3, email = $4, employee_number 
 WHERE id = $1;
 
 -- name: ListPersons :many
-SELECT * FROM persons
-WHERE (sqlc.narg(prefix)::text IS NULL
+SELECT * FROM persons p
+WHERE (sqlc.arg(visible_all)::bool
+       OR p.id = sqlc.arg(actor)::uuid
+       OR (sqlc.arg(include_unemployed)::bool AND NOT EXISTS (SELECT 1 FROM employments e WHERE e.person_id = p.id))
+       OR EXISTS (
+           SELECT 1 FROM employments e
+           WHERE e.person_id = p.id
+             AND e.start_date <= sqlc.arg(today)::date
+             AND (e.end_date IS NULL OR e.end_date >= sqlc.arg(today)::date)
+             AND (SELECT (d->>'value')::uuid FROM jsonb_array_elements(e.axes->'department') d
+                  WHERE (d->>'from')::date <= sqlc.arg(today)::date
+                  ORDER BY (d->>'from')::date DESC LIMIT 1) = ANY (sqlc.arg(departments)::uuid[])))
+  AND (sqlc.narg(prefix)::text IS NULL
        OR lower(last_name) LIKE sqlc.narg(prefix)::text
        OR employee_number = sqlc.narg(exact)::text)
   AND (sqlc.narg(after_name)::text IS NULL
@@ -154,7 +165,7 @@ UPDATE persons SET identities_version = identities_version + 1 WHERE id = $1 RET
 INSERT INTO idp_jobs (id, person_id) VALUES ($1, $2);
 
 -- name: HasIdpJob :one
-SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = $1);
+SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = $1 AND kind = 'create_account');
 
 -- name: ClaimIdpJob :one
 SELECT * FROM idp_jobs WHERE next_attempt_at <= now()
@@ -173,3 +184,44 @@ SELECT EXISTS (
     SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
     WHERE 'role_assignment.manage' = ANY (r.permissions)
 );
+
+-- name: GrantsOfPerson :many
+SELECT a.employment_id, a.scope, r.permissions
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+JOIN employments e ON e.id = a.employment_id
+WHERE e.person_id = $1;
+
+-- name: DuePersons :many
+SELECT * FROM persons p
+WHERE NOT EXISTS (
+        SELECT 1 FROM employments e
+        WHERE e.person_id = p.id AND (e.end_date IS NULL OR e.end_date >= sqlc.arg(cutoff)::date))
+  AND (EXISTS (SELECT 1 FROM employments e WHERE e.person_id = p.id) OR p.created_at < sqlc.arg(cutoff)::date)
+  AND (sqlc.narg(after_id)::uuid IS NULL OR p.id > sqlc.narg(after_id)::uuid)
+ORDER BY p.id
+LIMIT sqlc.arg(max_rows);
+
+-- name: AssignmentIDsOfPerson :many
+SELECT a.id FROM role_assignments a JOIN employments e ON e.id = a.employment_id WHERE e.person_id = $1 ORDER BY a.id;
+
+-- name: EmploymentIDsOfPerson :many
+SELECT id FROM employments WHERE person_id = $1 ORDER BY id;
+
+-- name: DeleteAssignmentsOfPerson :exec
+DELETE FROM role_assignments a USING employments e WHERE e.id = a.employment_id AND e.person_id = $1;
+
+-- name: DeleteEmploymentsOfPerson :exec
+DELETE FROM employments WHERE person_id = $1;
+
+-- name: DeleteIdentitiesOfPerson :exec
+DELETE FROM identities WHERE person_id = $1;
+
+-- name: DeleteIdpJobsOfPerson :exec
+DELETE FROM idp_jobs WHERE person_id = $1;
+
+-- name: DeletePerson :exec
+DELETE FROM persons WHERE id = $1;
+
+-- name: InsertDeleteAccountJob :exec
+INSERT INTO idp_jobs (id, person_id, kind, subject) VALUES ($1, $2, 'delete_account', $3);

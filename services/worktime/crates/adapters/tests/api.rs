@@ -61,7 +61,7 @@ async fn create(router: &Router, name: &str, monthly: bool) -> String {
 
 async fn setup() -> (ContainerAsync<Postgres>, PgPool, Router) {
     let (pg, pool) = db().await;
-    let router = adapters::http::router(pool.clone());
+    let router = adapters::http::trusted_router(pool.clone());
     (pg, pool, router)
 }
 
@@ -453,7 +453,7 @@ async fn statement_timeout_ends_a_blocked_request() {
     let port = pg.get_host_port_ipv4(5432).await.unwrap();
     let url = format!("postgres://postgres:postgres@127.0.0.1:{port}/postgres");
     let limited = infra::db::pool(&url, &infra::db::PoolSettings::new(2, "200ms")).unwrap();
-    let router = adapters::http::router(limited);
+    let router = adapters::http::trusted_router(limited);
     let mut lock = pool.begin().await.unwrap();
     sqlx::query("LOCK TABLE persons_copy IN ACCESS EXCLUSIVE MODE")
         .execute(&mut *lock)

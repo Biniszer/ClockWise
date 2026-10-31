@@ -21,13 +21,21 @@ import (
 )
 
 type Store struct {
-	pool    *pgxpool.Pool
-	catalog []string
-	now     func() time.Time
+	pool           *pgxpool.Pool
+	catalog        []string
+	now            func() time.Time
+	retentionYears int
 }
 
+const DefaultRetentionYears = 10
+
 func New(pool *pgxpool.Pool, catalog []string, now func() time.Time) *Store {
-	return &Store{pool: pool, catalog: catalog, now: now}
+	return &Store{pool: pool, catalog: catalog, now: now, retentionYears: DefaultRetentionYears}
+}
+
+func (s *Store) WithRetention(years int) *Store {
+	s.retentionYears = years
+	return s
 }
 
 type Page struct {
@@ -206,8 +214,11 @@ func (s *Store) UpdatePerson(ctx context.Context, id uuid.UUID, version int64, d
 	return p, err
 }
 
-func (s *Store) ListPersons(ctx context.Context, query string, page Page) ([]organization.Person, string, error) {
-	params := db.ListPersonsParams{MaxRows: int32(page.Limit + 1)} //nolint:gosec
+func (s *Store) ListPersons(ctx context.Context, v Visibility, query string, page Page) ([]organization.Person, string, error) {
+	params := db.ListPersonsParams{
+		VisibleAll: v.All, Actor: v.Actor, IncludeUnemployed: v.IncludeUnemployed, Today: v.Today, Departments: v.Departments,
+		MaxRows: int32(page.Limit + 1), //nolint:gosec
+	}
 	if query = strings.TrimSpace(query); query != "" {
 		prefix := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(query)) + "%"
 		params.Prefix, params.Exact = &prefix, &query

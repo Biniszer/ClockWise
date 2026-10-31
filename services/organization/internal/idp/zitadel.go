@@ -240,3 +240,20 @@ func (z *Zitadel) TokenFor(ctx context.Context, projectID string) (string, error
 	token, _, err := z.grant(ctx, "openid urn:zitadel:iam:org:project:id:"+projectID+":aud")
 	return token, err
 }
+
+func (z *Zitadel) DeleteUser(ctx context.Context, subject string) error {
+	token, err := z.accessToken(ctx)
+	if err != nil {
+		return err
+	}
+	var ignored map[string]any
+	err = z.do(ctx, http.MethodDelete, "/v2/users/"+url.PathEscape(subject), "application/json", nil, token, &ignored)
+	var refused *PermanentError
+	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
+	return nil
+}

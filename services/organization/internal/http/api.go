@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"go.opentelemetry.io/otel/trace"
 
@@ -44,8 +45,9 @@ func problem(w http.ResponseWriter, r *http.Request, status int, code, detail st
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var (
-		invalid *organization.InvalidError
-		broken  *organization.RuleError
+		invalid   *organization.InvalidError
+		broken    *organization.RuleError
+		retention *store.RetentionError
 	)
 	switch {
 	case errors.As(err, &invalid):
@@ -64,6 +66,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "role_name_taken", "")
 	case errors.Is(err, organization.ErrRoleInUse):
 		problem(w, r, http.StatusConflict, "role_in_use", "")
+	case errors.Is(err, errForbidden):
+		problem(w, r, http.StatusForbidden, "forbidden", "")
+	case errors.As(err, &retention):
+		problem(w, r, http.StatusConflict, "retention_period", retention.Error())
 	case errors.Is(err, organization.ErrEmailRequired):
 		problem(w, r, http.StatusUnprocessableEntity, "email_required", "the person has no email")
 	default:
@@ -160,6 +166,14 @@ func personData(in api.PersonInput) organization.PersonData {
 }
 
 func (a API) CreatePerson(w http.ResponseWriter, r *http.Request) {
+	acc, err := a.access(r)
+	if err == nil {
+		err = allow(acc.Anywhere("person.manage"))
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
 	var in api.PersonInput
 	if err := decode(r, &in); err != nil {
 		fail(w, r, err)
@@ -174,6 +188,10 @@ func (a API) CreatePerson(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a API) GetPerson(w http.ResponseWriter, r *http.Request, id api.Id) {
+	if err := a.person(r, id, true, readPerson...); err != nil {
+		fail(w, r, err)
+		return
+	}
 	p, err := a.store.GetPerson(r.Context(), id)
 	if err != nil {
 		fail(w, r, err)
@@ -183,6 +201,10 @@ func (a API) GetPerson(w http.ResponseWriter, r *http.Request, id api.Id) {
 }
 
 func (a API) UpdatePerson(w http.ResponseWriter, r *http.Request, id api.Id, params api.UpdatePersonParams) {
+	if err := a.person(r, id, false, "person.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	version, err := ifMatch(params.IfMatch)
 	if err != nil {
 		fail(w, r, err)
@@ -211,7 +233,12 @@ func (a API) ListPersons(w http.ResponseWriter, r *http.Request, params api.List
 	if params.Q != nil {
 		q = *params.Q
 	}
-	persons, cursor, err := a.store.ListPersons(r.Context(), q, pg)
+	acc, err := a.access(r)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	persons, cursor, err := a.store.ListPersons(r.Context(), acc.Visibility(acc.Today(), readPerson...), q, pg)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -305,6 +332,14 @@ func (a API) CreateEmployment(w http.ResponseWriter, r *http.Request) {
 		}
 		input.Norm = organization.Some(norm)
 	}
+	draft := organization.Employment{
+		ID: uuid.New(), PersonID: input.PersonID, Start: input.Start, End: input.End,
+		Axes: organization.EmploymentAxes{Department: organization.Starting(input.Start, input.DepartmentID)},
+	}
+	if err := a.employment(r, draft, "employment.manage", input.Start); err != nil {
+		fail(w, r, err)
+		return
+	}
 	e, warnings, err := a.store.CreateEmployment(r.Context(), input)
 	if err != nil {
 		fail(w, r, err)
@@ -316,6 +351,10 @@ func (a API) CreateEmployment(w http.ResponseWriter, r *http.Request) {
 func (a API) GetEmployment(w http.ResponseWriter, r *http.Request, id api.Id) {
 	e, err := a.store.GetEmployment(r.Context(), id)
 	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if err := a.readEmployment(r, e); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -339,6 +378,10 @@ func (a API) ListEmployments(w http.ResponseWriter, r *http.Request, params api.
 	case params.On != nil:
 		filter.On = date(*params.On)
 	}
+	if err := a.listEmployments(r, filter); err != nil {
+		fail(w, r, err)
+		return
+	}
 	list, cursor, err := a.store.ListEmployments(r.Context(), filter, pg)
 	if err != nil {
 		fail(w, r, err)
@@ -351,8 +394,13 @@ func (a API) ListEmployments(w http.ResponseWriter, r *http.Request, params api.
 	reply(w, http.StatusOK, 0, out)
 }
 
-func (a API) updateEmployment(w http.ResponseWriter, r *http.Request, id api.Id, header *string, body any, change func(*organization.Employment) error) {
+func (a API) updateEmployment(w http.ResponseWriter, r *http.Request, id api.Id, header *string, body any, change func(*organization.Employment) error, rule func(acc store.Access, before, after organization.Employment) bool) {
 	version, err := ifMatch(header)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	acc, err := a.access(r)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -361,7 +409,13 @@ func (a API) updateEmployment(w http.ResponseWriter, r *http.Request, id api.Id,
 		fail(w, r, err)
 		return
 	}
-	e, warnings, err := a.store.UpdateEmployment(r.Context(), id, version, change)
+	e, warnings, err := a.store.UpdateEmployment(r.Context(), id, version, func(e *organization.Employment) error {
+		before := *e
+		if err := change(e); err != nil {
+			return err
+		}
+		return allow(rule(acc, before, *e))
+	})
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -373,6 +427,8 @@ func (a API) SetEmploymentDates(w http.ResponseWriter, r *http.Request, id api.I
 	var in api.EmploymentDates
 	a.updateEmployment(w, r, id, params.IfMatch, &in, func(e *organization.Employment) error {
 		return e.SetDates(date(in.StartDate), optDate(in.EndDate))
+	}, func(acc store.Access, before, after organization.Employment) bool {
+		return acc.Covers(manageEmployment, before, before.Start) && acc.Covers(manageEmployment, after, after.Start)
 	})
 }
 
@@ -380,6 +436,8 @@ func (a API) SetEmploymentDepartment(w http.ResponseWriter, r *http.Request, id 
 	var in api.DepartmentChange
 	a.updateEmployment(w, r, id, params.IfMatch, &in, func(e *organization.Employment) error {
 		return e.SetDepartment(date(in.From), in.DepartmentId)
+	}, func(acc store.Access, before, after organization.Employment) bool {
+		return acc.Covers(manageEmployment, before, date(in.From)) && acc.Covers(manageEmployment, after, date(in.From))
 	})
 }
 
@@ -391,7 +449,7 @@ func (a API) SetEmploymentFte(w http.ResponseWriter, r *http.Request, id api.Id,
 			return err
 		}
 		return e.SetFte(date(in.From), f)
-	})
+	}, sameDay(func() organization.Date { return date(in.From) }))
 }
 
 func (a API) SetEmploymentFullTimeNorm(w http.ResponseWriter, r *http.Request, id api.Id, params api.SetEmploymentFullTimeNormParams) {
@@ -402,14 +460,14 @@ func (a API) SetEmploymentFullTimeNorm(w http.ResponseWriter, r *http.Request, i
 			return err
 		}
 		return e.SetNorm(date(in.From), norm)
-	})
+	}, sameDay(func() organization.Date { return date(in.From) }))
 }
 
 func (a API) SetEmploymentAdditionalHoursThreshold(w http.ResponseWriter, r *http.Request, id api.Id, params api.SetEmploymentAdditionalHoursThresholdParams) {
 	var in api.ThresholdChange
 	a.updateEmployment(w, r, id, params.IfMatch, &in, func(e *organization.Employment) error {
 		return e.SetThreshold(date(in.From), organization.OptOf(in.Minutes))
-	})
+	}, sameDay(func() organization.Date { return date(in.From) }))
 }
 
 func toDepartment(d organization.Department) api.Department {
@@ -428,6 +486,10 @@ func toDepartment(d organization.Department) api.Department {
 }
 
 func (a API) CreateDepartment(w http.ResponseWriter, r *http.Request) {
+	if err := a.organizationWide(r, "department.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	var in api.DepartmentCreate
 	if err := decode(r, &in); err != nil {
 		fail(w, r, err)
@@ -464,6 +526,10 @@ func (a API) ListDepartments(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a API) updateDepartment(w http.ResponseWriter, r *http.Request, id api.Id, header *string, body any, change func(*organization.Department) error) {
+	if err := a.organizationWide(r, "department.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	version, err := ifMatch(header)
 	if err != nil {
 		fail(w, r, err)
@@ -507,6 +573,10 @@ func toRole(r organization.Role) api.Role {
 }
 
 func (a API) CreateRole(w http.ResponseWriter, r *http.Request) {
+	if err := a.organizationWide(r, "role.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	var in api.RoleInput
 	if err := decode(r, &in); err != nil {
 		fail(w, r, err)
@@ -530,6 +600,10 @@ func (a API) GetRole(w http.ResponseWriter, r *http.Request, id api.Id) {
 }
 
 func (a API) UpdateRole(w http.ResponseWriter, r *http.Request, id api.Id, params api.UpdateRoleParams) {
+	if err := a.organizationWide(r, "role.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	version, err := ifMatch(params.IfMatch)
 	if err != nil {
 		fail(w, r, err)
@@ -549,6 +623,10 @@ func (a API) UpdateRole(w http.ResponseWriter, r *http.Request, id api.Id, param
 }
 
 func (a API) DeleteRole(w http.ResponseWriter, r *http.Request, id api.Id, params api.DeleteRoleParams) {
+	if err := a.organizationWide(r, "role.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	version, err := ifMatch(params.IfMatch)
 	if err != nil {
 		fail(w, r, err)
@@ -602,6 +680,10 @@ func toRoleAssignment(ra organization.RoleAssignment) api.RoleAssignment {
 }
 
 func (a API) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
+	if err := a.organizationWide(r, "role_assignment.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	var in api.RoleAssignmentCreate
 	if err := decode(r, &in); err != nil {
 		fail(w, r, err)
@@ -630,10 +712,18 @@ func (a API) GetRoleAssignment(w http.ResponseWriter, r *http.Request, id api.Id
 		fail(w, r, err)
 		return
 	}
+	if err := a.ownOrManage(r, ra.EmploymentID); err != nil {
+		fail(w, r, err)
+		return
+	}
 	reply(w, http.StatusOK, ra.Version, toRoleAssignment(ra))
 }
 
 func (a API) SetRoleAssignmentScope(w http.ResponseWriter, r *http.Request, id api.Id, params api.SetRoleAssignmentScopeParams) {
+	if err := a.organizationWide(r, "role_assignment.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	version, err := ifMatch(params.IfMatch)
 	if err != nil {
 		fail(w, r, err)
@@ -658,6 +748,10 @@ func (a API) SetRoleAssignmentScope(w http.ResponseWriter, r *http.Request, id a
 }
 
 func (a API) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id api.Id, params api.DeleteRoleAssignmentParams) {
+	if err := a.organizationWide(r, "role_assignment.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	version, err := ifMatch(params.IfMatch)
 	if err != nil {
 		fail(w, r, err)
@@ -672,6 +766,15 @@ func (a API) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id api
 
 func (a API) ListRoleAssignments(w http.ResponseWriter, r *http.Request, params api.ListRoleAssignmentsParams) {
 	pg, err := page(params.Limit, params.Cursor)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if params.EmploymentId != nil {
+		err = a.ownOrManage(r, *params.EmploymentId)
+	} else {
+		err = a.organizationWide(r, "role_assignment.manage")
+	}
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -708,6 +811,10 @@ func (a API) GetHolidays(w http.ResponseWriter, r *http.Request, year int) {
 }
 
 func (a API) SetHolidays(w http.ResponseWriter, r *http.Request, year int, params api.SetHolidaysParams) {
+	if err := a.organizationWide(r, "holidays.configure"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	version, err := ifMatch(params.IfMatch)
 	if err != nil {
 		fail(w, r, err)
@@ -731,6 +838,10 @@ func (a API) SetHolidays(w http.ResponseWriter, r *http.Request, year int, param
 }
 
 func (a API) RequestPersonAccount(w http.ResponseWriter, r *http.Request, id api.Id, params api.RequestPersonAccountParams) {
+	if err := a.person(r, id, false, "person.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
 	version, err := ifMatch(params.IfMatch)
 	if err != nil {
 		fail(w, r, err)
@@ -746,4 +857,43 @@ func (a API) RequestPersonAccount(w http.ResponseWriter, r *http.Request, id api
 		status = http.StatusOK
 	}
 	reply(w, status, p.Version, toPerson(p))
+}
+
+func (a API) DeletePerson(w http.ResponseWriter, r *http.Request, id api.Id, params api.DeletePersonParams) {
+	if err := a.organizationWide(r, "person.delete"); err != nil {
+		fail(w, r, err)
+		return
+	}
+	version, err := ifMatch(params.IfMatch)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if err := a.store.DeletePerson(r.Context(), id, version); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a API) ListPersonsDueForDeletion(w http.ResponseWriter, r *http.Request, params api.ListPersonsDueForDeletionParams) {
+	if err := a.organizationWide(r, "person.delete"); err != nil {
+		fail(w, r, err)
+		return
+	}
+	pg, err := page(params.Limit, params.Cursor)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	persons, cursor, err := a.store.DuePersons(r.Context(), pg)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.PersonPage{Items: make([]api.Person, 0, len(persons)), NextCursor: nextCursor(cursor)}
+	for _, p := range persons {
+		out.Items = append(out.Items, toPerson(p))
+	}
+	reply(w, http.StatusOK, 0, out)
 }
