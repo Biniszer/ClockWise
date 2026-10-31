@@ -66,6 +66,21 @@ reports 8106.
 `serve` runs the service on the host against `deploy:up`, with `DATABASE_URL` built from the SOPS
 secrets. `pnpm nx run <service>:check` is the full quality gate (format, lint, vulnerabilities, tests).
 
+First run of an instance:
+
+```sh
+pnpm nx run deploy:up
+pnpm nx run organization:zitadel-setup   # ClockWise project in Zitadel, prints its id (token audience)
+pnpm nx run organization:migrate
+pnpm nx run worktime:migrate
+(cd services/organization && ../../deploy/with-env.sh organization go run ./cmd/organization bootstrap \
+  --email admin@example.com --first-name Admin --last-name Local)   # first administrator, once
+```
+
+Zitadel creates the organization adapter's machine account and key on its first start
+(`~/.local/state/clockwise/<instance>/zitadel/organization.json`); `serve` creates people's accounts from it.
+Every `/v1` request needs `Authorization: Bearer <JWT>` from Zitadel whose `sub` belongs to a person.
+
 | Variable | Required | Default |
 |---|---|---|
 | `CLOCKWISE_INSTANCE` | yes | — (`^[a-z][a-z0-9]{0,15}$`) |
@@ -73,6 +88,9 @@ secrets. `pnpm nx run <service>:check` is the full quality gate (format, lint, v
 | `HTTP_ADDR` | no | `:8101` / `:8105` |
 | `SHUTDOWN_TIMEOUT` | no | `25s` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | unset = no trace export |
+| `KAFKA_BROKERS` | yes (`serve`, `api`) | `with-env.sh`: `localhost:19092` |
+| `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | yes (`serve`, `api`) | `with-env.sh`: local Zitadel, audience from `zitadel-setup` |
+| `ZITADEL_URL`, `ZITADEL_KEY_FILE` | yes (organization `serve`) | `with-env.sh`: local Zitadel and its machine key |
 
 `GET /livez` and `GET /readyz` are served on the API port and are not exposed by the gateway.
 

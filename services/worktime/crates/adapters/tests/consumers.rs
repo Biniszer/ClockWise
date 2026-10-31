@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use adapters::consumers::{self, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, PERSONS};
+use adapters::consumers::{self, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, IDENTITIES, PERSONS};
 use adapters::proto::clockwise::common::v1 as common;
 use adapters::proto::clockwise::organization::v1 as org;
 use axum::Router;
@@ -288,6 +288,20 @@ async fn publish_organization(pool: &PgPool) {
     .await;
     publish(pool, HOLIDAYS, "2026", Some(holidays(2026, 1, &full))).await;
     publish(pool, PERSONS, &ORG.person.to_string(), None).await;
+    for (version, subject) in [(2, "sub-new"), (1, "sub-old")] {
+        let identities = org::Identities {
+            person_id: ORG.person.to_string(),
+            subjects: vec![subject.to_owned()],
+            version,
+        };
+        publish(
+            pool,
+            IDENTITIES,
+            &ORG.person.to_string(),
+            Some(identities.encode_to_vec()),
+        )
+        .await;
+    }
 }
 
 async fn status(router: &Router, uri: &str) -> StatusCode {
@@ -312,6 +326,7 @@ async fn copies(pool: &PgPool) -> Vec<String> {
             UNION ALL SELECT 'd ' || id || ' ' || version || ' ' || data FROM departments_copy
             UNION ALL SELECT 'e ' || id || ' ' || person_id || ' ' || version || ' ' || data FROM employments_copy
             UNION ALL SELECT 'h ' || date || ' ' || version FROM holidays_copy
+            UNION ALL SELECT 'i ' || person_id || ' ' || version || ' ' || subjects::text FROM identities_copy
          ) t ORDER BY x",
     )
     .fetch_all(pool)
@@ -396,6 +411,19 @@ async fn organization_events_build_the_copies() {
         .await
         .unwrap();
     assert_eq!(persons, 1);
+
+    assert_eq!(
+        adapters::copies::person_by_subject(&pool, "sub-new")
+            .await
+            .unwrap(),
+        Some(PersonId(ORG.person))
+    );
+    assert_eq!(
+        adapters::copies::person_by_subject(&pool, "sub-old")
+            .await
+            .unwrap(),
+        None
+    );
 
     let replayed = env.database("replayed").await;
     assert_eq!(caught_up(&replayed, &env.brokers).await, incremental);

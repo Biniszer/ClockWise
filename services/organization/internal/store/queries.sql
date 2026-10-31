@@ -134,3 +134,42 @@ SELECT * FROM holidays WHERE year = $1 FOR UPDATE;
 
 -- name: UpdateHolidays :exec
 UPDATE holidays SET days = $2, version = $3 WHERE year = $1;
+
+-- name: SetAccountState :exec
+UPDATE persons SET account_state = $2, account_error = $3, version = $4 WHERE id = $1;
+
+-- name: PersonBySubject :one
+SELECT person_id FROM identities WHERE subject = $1;
+
+-- name: InsertIdentity :exec
+INSERT INTO identities (subject, person_id) VALUES ($1, $2);
+
+-- name: SubjectsOfPerson :many
+SELECT subject FROM identities WHERE person_id = $1 ORDER BY subject;
+
+-- name: BumpIdentitiesVersion :one
+UPDATE persons SET identities_version = identities_version + 1 WHERE id = $1 RETURNING identities_version;
+
+-- name: InsertIdpJob :exec
+INSERT INTO idp_jobs (id, person_id) VALUES ($1, $2);
+
+-- name: HasIdpJob :one
+SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = $1);
+
+-- name: ClaimIdpJob :one
+SELECT * FROM idp_jobs WHERE next_attempt_at <= now()
+ORDER BY next_attempt_at
+LIMIT 1
+FOR UPDATE SKIP LOCKED;
+
+-- name: RetryIdpJob :exec
+UPDATE idp_jobs SET attempts = attempts + 1, next_attempt_at = $2, last_error = $3 WHERE id = $1;
+
+-- name: DeleteIdpJob :exec
+DELETE FROM idp_jobs WHERE id = $1;
+
+-- name: AdministratorExists :one
+SELECT EXISTS (
+    SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
+    WHERE 'role_assignment.manage' = ANY (r.permissions)
+);

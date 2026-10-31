@@ -28,9 +28,10 @@ const (
 	TopicRoles           = "organization.roles"
 	TopicRoleAssignments = "organization.role-assignments"
 	TopicHolidays        = "organization.holidays"
+	TopicIdentities      = "organization.identities"
 )
 
-var Topics = []string{TopicPersons, TopicEmployments, TopicDepartments, TopicRoles, TopicRoleAssignments, TopicHolidays}
+var Topics = []string{TopicPersons, TopicEmployments, TopicDepartments, TopicRoles, TopicRoleAssignments, TopicHolidays, TopicIdentities}
 
 func event(topic, entity, key string, msg proto.Message) (events.Event, error) {
 	e := events.Event{
@@ -64,6 +65,20 @@ func personEvent(p organization.Person) (events.Event, error) {
 		Email:          p.Email.Ptr(),
 		EmployeeNumber: p.EmployeeNumber.Ptr(),
 		Version:        p.Version,
+		AccountState:   accountStates[p.Account],
+	})
+}
+
+var accountStates = map[organization.AccountState]orgv1.AccountState{
+	organization.AccountNone:    orgv1.AccountState_ACCOUNT_STATE_NONE,
+	organization.AccountPending: orgv1.AccountState_ACCOUNT_STATE_PENDING,
+	organization.AccountInvited: orgv1.AccountState_ACCOUNT_STATE_INVITED,
+	organization.AccountFailed:  orgv1.AccountState_ACCOUNT_STATE_FAILED,
+}
+
+func identitiesEvent(person uuid.UUID, subjects []string, version int64) (events.Event, error) {
+	return event(TopicIdentities, "identities", person.String(), &orgv1.Identities{
+		PersonId: person.String(), Subjects: subjects, Version: version,
 	})
 }
 

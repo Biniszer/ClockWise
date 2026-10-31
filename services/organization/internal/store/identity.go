@@ -1,0 +1,239 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/services/organization/gen/db"
+	"github.com/Biniszer/clockwise/services/organization/internal/organization"
+)
+
+var administratorRole = uuid.MustParse("019a3a00-0000-7000-8000-000000000004")
+
+type IdentityProvider interface {
+	CreateUser(ctx context.Context, firstName, lastName, email string) (string, error)
+}
+
+func (s *Store) PersonBySubject(ctx context.Context, subject string) (uuid.UUID, bool, error) {
+	id, err := db.New(s.pool).PersonBySubject(ctx, subject)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.UUID{}, false, nil
+	}
+	if err != nil {
+		return uuid.UUID{}, false, fmt.Errorf("resolve subject: %w", err)
+	}
+	return id, true, nil
+}
+
+func setAccount(ctx context.Context, q *db.Queries, p *organization.Person, state organization.AccountState, reason organization.Opt[string]) error {
+	p.Account, p.AccountError, p.Version = state, reason, p.Version+1
+	if err := q.SetAccountState(ctx, db.SetAccountStateParams{
+		ID: p.ID, AccountState: string(state), AccountError: reason.Ptr(), Version: p.Version,
+	}); err != nil {
+		return fmt.Errorf("set account state: %w", err)
+	}
+	return nil
+}
+
+func requestAccount(ctx context.Context, q *db.Queries, p *organization.Person, publish func(events.Event, error) error) error {
+	if !p.Email.Valid {
+		return organization.ErrEmailRequired
+	}
+	if p.Account == organization.AccountInvited {
+		return nil
+	}
+	queued, err := q.HasIdpJob(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("check identity job: %w", err)
+	}
+	if !queued {
+		if err := q.InsertIdpJob(ctx, db.InsertIdpJobParams{ID: newID(), PersonID: p.ID}); err != nil {
+			return fmt.Errorf("queue identity job: %w", err)
+		}
+	}
+	if p.Account == organization.AccountPending {
+		return nil
+	}
+	if err := setAccount(ctx, q, p, organization.AccountPending, organization.Opt[string]{}); err != nil {
+		return err
+	}
+	return publish(personEvent(*p))
+}
+
+func (s *Store) RequestAccount(ctx context.Context, id uuid.UUID, version int64) (organization.Person, error) {
+	var p organization.Person
+	err := s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
+		row, err := q.LockPerson(ctx, id)
+		if err != nil {
+			return notFound("person", id, err)
+		}
+		if err := checkVersion(row.Version, version); err != nil {
+			return err
+		}
+		p = person(row)
+		return requestAccount(ctx, q, &p, publish)
+	})
+	return p, err
+}
+
+func retryAt(attempts int32, now time.Time) time.Time {
+	delay := time.Hour
+	if attempts < 6 {
+		delay = time.Duration(1<<attempts) * time.Minute
+	}
+	return now.Add(delay)
+}
+
+func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvider) (bool, error) {
+	processed := false
+	err := s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
+		job, err := q.ClaimIdpJob(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("claim identity job: %w", err)
+		}
+		processed = true
+		row, err := q.LockPerson(ctx, job.PersonID)
+		if err != nil {
+			return notFound("person", job.PersonID, err)
+		}
+		p := person(row)
+		subject, err := provider.CreateUser(ctx, p.FirstName, p.LastName, p.Email.Value)
+		var refused interface{ Permanent() bool }
+		switch {
+		case errors.As(err, &refused) && refused.Permanent():
+			if err := q.DeleteIdpJob(ctx, job.ID); err != nil {
+				return fmt.Errorf("drop identity job: %w", err)
+			}
+			if err := setAccount(ctx, q, &p, organization.AccountFailed, organization.Some(err.Error())); err != nil {
+				return err
+			}
+			return publish(personEvent(p))
+		case err != nil:
+			reason := err.Error()
+			return q.RetryIdpJob(ctx, db.RetryIdpJobParams{
+				ID: job.ID, NextAttemptAt: retryAt(job.Attempts+1, s.now()), LastError: &reason,
+			})
+		}
+		if err := q.InsertIdentity(ctx, db.InsertIdentityParams{Subject: subject, PersonID: p.ID}); err != nil {
+			return fmt.Errorf("store identity: %w", err)
+		}
+		version, err := q.BumpIdentitiesVersion(ctx, p.ID)
+		if err != nil {
+			return fmt.Errorf("bump identities: %w", err)
+		}
+		subjects, err := q.SubjectsOfPerson(ctx, p.ID)
+		if err != nil {
+			return fmt.Errorf("load identities: %w", err)
+		}
+		if err := q.DeleteIdpJob(ctx, job.ID); err != nil {
+			return fmt.Errorf("drop identity job: %w", err)
+		}
+		if err := setAccount(ctx, q, &p, organization.AccountInvited, organization.Opt[string]{}); err != nil {
+			return err
+		}
+		if err := publish(personEvent(p)); err != nil {
+			return err
+		}
+		return publish(identitiesEvent(p.ID, subjects, version))
+	})
+	return processed, err
+}
+
+type BootstrapInput struct {
+	FirstName string
+	LastName  string
+	Email     string
+}
+
+func (s *Store) Bootstrap(ctx context.Context, in BootstrapInput) (organization.Person, error) {
+	data, err := organization.CheckPersonData(organization.PersonData{
+		FirstName: in.FirstName, LastName: in.LastName, Email: organization.Some(in.Email),
+	})
+	if err != nil {
+		return organization.Person{}, err
+	}
+	today := organization.DateOf(s.now())
+	p := organization.Person{ID: newID(), PersonData: data, Account: organization.AccountNone, Version: 1}
+	err = s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
+		if err := q.LockDepartmentTree(ctx); err != nil {
+			return fmt.Errorf("lock department tree: %w", err)
+		}
+		exists, err := q.AdministratorExists(ctx)
+		if err != nil {
+			return fmt.Errorf("check administrators: %w", err)
+		}
+		if exists {
+			return organization.ErrAdministratorExists
+		}
+		root, err := rootOn(ctx, q, today)
+		if err != nil {
+			return err
+		}
+		if err := q.InsertPerson(ctx, db.InsertPersonParams{
+			ID: p.ID, FirstName: p.FirstName, LastName: p.LastName, Email: p.Email.Ptr(), Version: p.Version,
+		}); err != nil {
+			return fmt.Errorf("insert person: %w", err)
+		}
+		if err := publish(personEvent(p)); err != nil {
+			return err
+		}
+		e, err := organization.NewEmployment(newID(), p.ID, today, organization.Opt[organization.Date]{}, root,
+			organization.Fte{Fraction: organization.Fraction{Numerator: 1, Denominator: 1}}, organization.DefaultNorm, organization.Opt[int]{})
+		if err != nil {
+			return err
+		}
+		axes, err := json.Marshal(e.Axes)
+		if err != nil {
+			return fmt.Errorf("encode employment: %w", err)
+		}
+		if err := q.InsertEmployment(ctx, db.InsertEmploymentParams{
+			ID: e.ID, PersonID: p.ID, StartDate: e.Start.Time(), Axes: axes, Version: e.Version,
+		}); err != nil {
+			return fmt.Errorf("insert employment: %w", err)
+		}
+		if err := publish(employmentEvent(e)); err != nil {
+			return err
+		}
+		a := organization.RoleAssignment{
+			ID: newID(), EmploymentID: e.ID, RoleID: administratorRole, Version: 1,
+			Scope: organization.Scope{Kind: organization.ScopeOrganization},
+		}
+		scope, err := json.Marshal(a.Scope)
+		if err != nil {
+			return fmt.Errorf("encode scope: %w", err)
+		}
+		if err := q.InsertRoleAssignment(ctx, db.InsertRoleAssignmentParams{
+			ID: a.ID, EmploymentID: e.ID, RoleID: a.RoleID, Scope: scope, Version: a.Version,
+		}); err != nil {
+			return fmt.Errorf("insert role assignment: %w", err)
+		}
+		if err := publish(roleAssignmentEvent(a)); err != nil {
+			return err
+		}
+		return requestAccount(ctx, q, &p, publish)
+	})
+	return p, err
+}
+
+func rootOn(ctx context.Context, q *db.Queries, day organization.Date) (uuid.UUID, error) {
+	all, err := allDepartments(ctx, q)
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	for _, d := range all {
+		if parent, ok := d.Axes.Parent.At(day); ok && !parent.Valid {
+			return d.ID, nil
+		}
+	}
+	return uuid.UUID{}, organization.ErrNoRootDepartment
+}

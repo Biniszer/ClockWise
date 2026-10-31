@@ -64,6 +64,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "role_name_taken", "")
 	case errors.Is(err, organization.ErrRoleInUse):
 		problem(w, r, http.StatusConflict, "role_in_use", "")
+	case errors.Is(err, organization.ErrEmailRequired):
+		problem(w, r, http.StatusUnprocessableEntity, "email_required", "the person has no email")
 	default:
 		slog.ErrorContext(r.Context(), "request failed", "error", err)
 		problem(w, r, http.StatusInternalServerError, "internal", "")
@@ -146,6 +148,7 @@ func toPerson(p organization.Person) api.Person {
 	return api.Person{
 		Id: p.ID, FirstName: p.FirstName, LastName: p.LastName,
 		Email: p.Email.Ptr(), EmployeeNumber: p.EmployeeNumber.Ptr(), Version: p.Version,
+		AccountState: api.PersonAccountState(p.Account), AccountError: p.AccountError.Ptr(),
 	}
 }
 
@@ -725,4 +728,22 @@ func (a API) SetHolidays(w http.ResponseWriter, r *http.Request, year int, param
 		return
 	}
 	reply(w, http.StatusOK, h.Version, toHolidays(h))
+}
+
+func (a API) RequestPersonAccount(w http.ResponseWriter, r *http.Request, id api.Id, params api.RequestPersonAccountParams) {
+	version, err := ifMatch(params.IfMatch)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	p, err := a.store.RequestAccount(r.Context(), id, version)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	status := http.StatusAccepted
+	if p.Version == version {
+		status = http.StatusOK
+	}
+	reply(w, status, p.Version, toPerson(p))
 }

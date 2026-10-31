@@ -11,6 +11,12 @@ export AWS_ENDPOINT="${AWS_ENDPOINT:-http://localhost:9000}"
 export AWS_ALLOW_HTTP="${AWS_ALLOW_HTTP:-true}"
 export AWS_REGION="${AWS_REGION:-us-east-1}"
 export KAFKA_BROKERS="${KAFKA_BROKERS:-localhost:19092}"
+state="$HOME/.local/state/clockwise/$CLOCKWISE_INSTANCE/zitadel"
+export ZITADEL_URL="${ZITADEL_URL:-http://localhost:8081}"
+export ZITADEL_KEY_FILE="${ZITADEL_KEY_FILE:-$state/organization.json}"
+export OIDC_ISSUER="${OIDC_ISSUER:-http://localhost:8081}"
+export OIDC_JWKS_URL="${OIDC_JWKS_URL:-http://localhost:8081/oauth/v2/keys}"
+export OIDC_AUDIENCE="${OIDC_AUDIENCE:-$(cat "$state/project-id" 2>/dev/null || true)}"
 # shellcheck disable=SC2016
 exec sops exec-env "$secrets" "$(printf 'DATABASE_URL="${DATABASE_URL:-postgres://%s:${%s}@localhost:5432/${CLOCKWISE_INSTANCE}_%s}" AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-$RUSTFS_ACCESS_KEY}" AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-$RUSTFS_SECRET_KEY}" exec %s' \
   "$service" "$var" "$service" "$(printf '%q ' "$@")")"

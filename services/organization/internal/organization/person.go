@@ -14,10 +14,21 @@ type PersonData struct {
 	EmployeeNumber Opt[string]
 }
 
+type AccountState string
+
+const (
+	AccountNone    AccountState = "none"
+	AccountPending AccountState = "pending"
+	AccountInvited AccountState = "invited"
+	AccountFailed  AccountState = "failed"
+)
+
 type Person struct {
 	ID uuid.UUID
 	PersonData
-	Version int64
+	Account      AccountState
+	AccountError Opt[string]
+	Version      int64
 }
 
 func CheckPersonData(p PersonData) (PersonData, error) {

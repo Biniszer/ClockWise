@@ -8,6 +8,8 @@ if [[ ! $CLOCKWISE_INSTANCE =~ ^[a-z][a-z0-9]{0,15}$ ]]; then
   exit 1
 fi
 
+mkdir -p "$HOME/.local/state/clockwise/$CLOCKWISE_INSTANCE/zitadel"
+
 case "${1:-}" in
   up) args="up -d --wait" ;;
   down) args="down" ;;
