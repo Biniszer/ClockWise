@@ -22,11 +22,13 @@ pub const PERSONS: &str = "organization.persons";
 pub const EMPLOYMENTS: &str = "organization.employments";
 pub const DEPARTMENTS: &str = "organization.departments";
 pub const HOLIDAYS: &str = "organization.holidays";
+pub const IDENTITIES: &str = "organization.identities";
 
 pub struct Persons;
 pub struct Employments;
 pub struct Departments;
 pub struct Holidays;
+pub struct Identities;
 
 fn decoded<M: Message + Default>(batch: &[Received]) -> Result<Vec<M>, Error> {
     batch
@@ -326,6 +328,35 @@ pub fn start(
             stop.clone(),
             &mut checks,
         ),
+        spawn(
+            Consumer::new(pool.clone(), brokers, IDENTITIES, Identities),
+            stop.clone(),
+            &mut checks,
+        ),
     ];
     (checks, tasks)
+}
+
+impl Handler for Identities {
+    async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let rows = decoded::<org::Identities>(batch)?
+            .into_iter()
+            .map(|i| {
+                let id = uuid(&i.person_id)?;
+                let value = copies::Identities {
+                    person: PersonId(id),
+                    subjects: i.subjects,
+                };
+                Ok((
+                    id,
+                    Versioned {
+                        version: i.version,
+                        value,
+                    },
+                ))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::upsert_identities(conn, &newest(rows)).await?;
+        Ok(())
+    }
 }

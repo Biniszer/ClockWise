@@ -387,6 +387,44 @@ pub(crate) fn decode_plan_days(bytes: &[u8]) -> Result<Vec<DayPlan>, String> {
         .collect()
 }
 
+pub struct Identities {
+    pub person: PersonId,
+    pub subjects: Vec<String>,
+}
+
+pub async fn upsert_identities(
+    conn: &mut sqlx::PgConnection,
+    rows: &[Versioned<Identities>],
+) -> sqlx::Result<()> {
+    for row in rows {
+        sqlx::query!(
+            "INSERT INTO identities_copy (person_id, subjects, version) VALUES ($1, $2, $3)
+             ON CONFLICT (person_id) DO UPDATE
+             SET subjects = EXCLUDED.subjects, version = EXCLUDED.version
+             WHERE identities_copy.version < EXCLUDED.version",
+            row.value.person.0,
+            &row.value.subjects,
+            row.version,
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn person_by_subject(
+    ex: impl PgExecutor<'_>,
+    subject: &str,
+) -> sqlx::Result<Option<PersonId>> {
+    let id = sqlx::query_scalar!(
+        "SELECT person_id FROM identities_copy WHERE subjects @> ARRAY[$1::text] LIMIT 1",
+        subject,
+    )
+    .fetch_optional(ex)
+    .await?;
+    Ok(id.map(PersonId))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -60,10 +60,13 @@ fn main() -> ExitCode {
 }
 
 async fn api(config: Config) -> anyhow::Result<()> {
-    let brokers = std::env::var("KAFKA_BROKERS")
-        .ok()
-        .filter(|b| !b.trim().is_empty())
-        .context("invalid configuration:\nKAFKA_BROKERS: required")?;
+    let env = required(&[
+        "KAFKA_BROKERS",
+        "OIDC_ISSUER",
+        "OIDC_AUDIENCE",
+        "OIDC_JWKS_URL",
+    ])?;
+    let brokers = env[0].clone();
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
     let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(16, "2s"))?;
@@ -72,8 +75,24 @@ async fn api(config: Config) -> anyhow::Result<()> {
     let (copies, consumers) = adapters::consumers::start(&pool, &brokers, &stop);
     let mut checks = vec![infra::health::database(pool.clone())];
     checks.extend(copies);
-    let router =
-        infra::server::layers(infra::health::router(checks).merge(adapters::http::router(pool)));
+    let resolve_pool = pool.clone();
+    let resolve: infra::auth::Resolver = std::sync::Arc::new(move |subject: String| {
+        let pool = resolve_pool.clone();
+        Box::pin(async move {
+            adapters::copies::person_by_subject(&pool, &subject)
+                .await
+                .map(|p| p.map(|p| p.0))
+                .map_err(|e| e.to_string())
+        })
+    });
+    let auth = std::sync::Arc::new(infra::auth::Authenticator::new(
+        &env[1], &env[2], &env[3], resolve,
+    ));
+    let api = adapters::http::router(pool).layer(axum::middleware::from_fn_with_state(
+        auth,
+        infra::auth::middleware,
+    ));
+    let router = infra::server::layers(infra::health::router(checks).merge(api));
 
     let listener = tokio::net::TcpListener::bind(config.http_addr)
         .await
@@ -177,5 +196,23 @@ fn report_threads() -> anyhow::Result<usize> {
             .get()
             .saturating_sub(2)
             .max(1)),
+    }
+}
+
+fn required(names: &[&str]) -> anyhow::Result<Vec<String>> {
+    let values: Vec<String> = names
+        .iter()
+        .map(|n| std::env::var(n).unwrap_or_default().trim().to_owned())
+        .collect();
+    let missing: Vec<String> = names
+        .iter()
+        .zip(&values)
+        .filter(|(_, v)| v.is_empty())
+        .map(|(n, _)| format!("{n}: required"))
+        .collect();
+    if missing.is_empty() {
+        Ok(values)
+    } else {
+        anyhow::bail!("invalid configuration:\n{}", missing.join("\n"))
     }
 }

@@ -39,6 +39,11 @@
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
+    "migrate": {
+      "command": "../../deploy/with-env.sh worktime cargo run -- migrate",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
     "serve": {
       "command": "../../deploy/with-env.sh worktime cargo run -- api",
       "options": { "cwd": "{projectRoot}" },

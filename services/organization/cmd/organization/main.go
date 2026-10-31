@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -17,12 +18,14 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/libs/go/infra/config"
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/server"
 	"github.com/Biniszer/clockwise/libs/go/infra/telemetry"
 	"github.com/Biniszer/clockwise/services/organization/gen/permissions"
 	orghttp "github.com/Biniszer/clockwise/services/organization/internal/http"
+	"github.com/Biniszer/clockwise/services/organization/internal/idp"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 	"github.com/Biniszer/clockwise/services/organization/migrations"
 )
@@ -30,10 +33,10 @@ import (
 const service = "organization"
 
 func main() {
-	commands := map[string]func() error{"serve": serve, "migrate": migrate}
+	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup}
 	run, ok := commands[argument()]
 	if !ok {
-		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate")
+		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token]")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -43,7 +46,7 @@ func main() {
 }
 
 func argument() string {
-	if len(os.Args) != 2 {
+	if len(os.Args) < 2 {
 		return ""
 	}
 	return os.Args[1]
@@ -64,12 +67,68 @@ func migrate() error {
 	return migrations.Up(ctx, pool)
 }
 
-func brokers() ([]string, error) {
-	v := strings.TrimSpace(os.Getenv("KAFKA_BROKERS"))
-	if v == "" {
-		return nil, errors.New("invalid configuration:\nKAFKA_BROKERS: required")
+func env(names ...string) (map[string]string, error) {
+	values := make(map[string]string, len(names))
+	var missing []string
+	for _, n := range names {
+		v := strings.TrimSpace(os.Getenv(n))
+		if v == "" {
+			missing = append(missing, n+": required")
+		}
+		values[n] = v
 	}
-	return strings.Split(v, ","), nil
+	if len(missing) > 0 {
+		return nil, errors.New("invalid configuration:\n" + strings.Join(missing, "\n"))
+	}
+	return values, nil
+}
+
+func identityProvider(values map[string]string) (*idp.Zitadel, error) {
+	return idp.Load(values["ZITADEL_URL"], values["ZITADEL_KEY_FILE"])
+}
+
+func bootstrap() error {
+	flags := flag.NewFlagSet("bootstrap", flag.ContinueOnError)
+	email := flags.String("email", "", "administrator email")
+	first := flags.String("first-name", "", "administrator first name")
+	last := flags.String("last-name", "", "administrator last name")
+	if err := flags.Parse(os.Args[2:]); err != nil {
+		return err
+	}
+	cfg, err := config.Load(service, ":8101", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database pool: %w", err)
+	}
+	defer pool.Close()
+	p, err := store.New(pool, permissions.All, time.Now).Bootstrap(ctx, store.BootstrapInput{FirstName: *first, LastName: *last, Email: *email})
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+	fmt.Printf("administrator %s created; the identity provider account is created by organization serve\n", p.ID)
+	return nil
+}
+
+func identityJobs(ctx context.Context, s *store.Store, provider store.IdentityProvider) error {
+	for {
+		processed, err := s.ProcessIdentityJob(ctx, provider)
+		if err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "identity job", "error", err)
+		}
+		if processed && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func serve() error {
@@ -77,7 +136,11 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	seeds, err := brokers()
+	values, err := env("KAFKA_BROKERS", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL", "ZITADEL_URL", "ZITADEL_KEY_FILE")
+	if err != nil {
+		return err
+	}
+	provider, err := identityProvider(values)
 	if err != nil {
 		return err
 	}
@@ -100,7 +163,7 @@ func serve() error {
 	}
 	defer pool.Close()
 
-	kafka, err := kgo.NewClient(kgo.SeedBrokers(seeds...))
+	kafka, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(values["KAFKA_BROKERS"], ",")...))
 	if err != nil {
 		return fmt.Errorf("kafka client: %w", err)
 	}
@@ -114,14 +177,52 @@ func serve() error {
 		return fmt.Errorf("listen %s: %w", cfg.HTTPAddr, err)
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "instance", cfg.Instance)
-	router := orghttp.NewRouter(pool, store.New(pool, permissions.All, time.Now))
+	s := store.New(pool, permissions.All, time.Now)
+	authenticator := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], &auth.KeySet{URL: values["OIDC_JWKS_URL"]}, s.PersonBySubject)
+	router := orghttp.NewRouter(pool, s, authenticator)
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })
 	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })
+	g.Go(func() error { return identityJobs(ctx, s, provider) })
 	err = g.Wait()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		return err
 	}
 	slog.Info("stopped")
+	return nil
+}
+
+func zitadelSetup() error {
+	flags := flag.NewFlagSet("zitadel-setup", flag.ContinueOnError)
+	token := flags.Bool("token", false, "print an access token of the adapter account for the project instead")
+	if err := flags.Parse(os.Args[2:]); err != nil {
+		return err
+	}
+	values, err := env("ZITADEL_URL", "ZITADEL_KEY_FILE")
+	if err != nil {
+		return err
+	}
+	provider, err := identityProvider(values)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	project, err := provider.EnsureProject(ctx, "ClockWise")
+	if err != nil {
+		return err
+	}
+	if err := provider.UseJWTAccessTokens(ctx, "organization-adapter"); err != nil {
+		return err
+	}
+	if *token {
+		t, err := provider.TokenFor(ctx, project)
+		if err != nil {
+			return err
+		}
+		fmt.Println(t)
+		return nil
+	}
+	fmt.Println(project)
 	return nil
 }

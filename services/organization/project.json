@@ -35,6 +35,11 @@
       "dependsOn": ["generate"],
       "cache": false
     },
+    "zitadel-setup": {
+      "command": "f=\"$HOME/.local/state/clockwise/${CLOCKWISE_INSTANCE:-dev}/zitadel/project-id\" && ../../deploy/with-env.sh organization go run ./cmd/organization zitadel-setup > \"$f.tmp\" && mv \"$f.tmp\" \"$f\" && cat \"$f\"",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
     "serve": {
       "command": "../../deploy/with-env.sh organization go run ./cmd/organization serve",
       "options": { "cwd": "{projectRoot}" },

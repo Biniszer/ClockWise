@@ -4,6 +4,8 @@ info:
   version: 1.0.0
 servers:
   - url: /organization
+security:
+  - bearerAuth: []
 paths:
   /v1/persons:
     post:
@@ -14,6 +16,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PersonInput' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '201': { $ref: '#/components/responses/Person' }
         '400': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -24,6 +28,8 @@ paths:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200':
           description: OK
           content:
@@ -36,6 +42,8 @@ paths:
     get:
       operationId: getPerson
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Person' }
         '404': { $ref: '#/components/responses/Problem' }
     put:
@@ -48,11 +56,28 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PersonInput' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Person' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/persons/{id}/account:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    post:
+      operationId: requestPersonAccount
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Person' }
+        '202': { $ref: '#/components/responses/Person' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
         '428': { $ref: '#/components/responses/Problem' }
   /v1/employments:
     post:
@@ -63,6 +88,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/EmploymentCreate' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '201': { $ref: '#/components/responses/EmploymentWritten' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -76,6 +103,8 @@ paths:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200':
           description: OK
           content:
@@ -88,6 +117,8 @@ paths:
     get:
       operationId: getEmployment
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Employment' }
         '404': { $ref: '#/components/responses/Problem' }
   /v1/employments/{id}/dates:
@@ -102,6 +133,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/EmploymentDates' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/EmploymentWritten' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -120,6 +153,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DepartmentChange' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/EmploymentWritten' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -138,6 +173,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/FteChange' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/EmploymentWritten' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -156,6 +193,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/FullTimeNormChange' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/EmploymentWritten' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -174,6 +213,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ThresholdChange' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/EmploymentWritten' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -189,12 +230,16 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DepartmentCreate' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '201': { $ref: '#/components/responses/Department' }
         '400': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
     get:
       operationId: listDepartments
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200':
           description: OK
           content:
@@ -208,6 +253,8 @@ paths:
     get:
       operationId: getDepartment
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Department' }
         '404': { $ref: '#/components/responses/Problem' }
   /v1/departments/{id}/name:
@@ -222,6 +269,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/NameChange' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Department' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -240,6 +289,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ParentChange' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Department' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -258,6 +309,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/TimeZoneChange' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Department' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -273,6 +326,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RoleInput' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '201': { $ref: '#/components/responses/Role' }
         '400': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -283,6 +338,8 @@ paths:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200':
           description: OK
           content:
@@ -295,6 +352,8 @@ paths:
     get:
       operationId: getRole
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Role' }
         '404': { $ref: '#/components/responses/Problem' }
     put:
@@ -307,6 +366,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RoleInput' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Role' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -319,6 +380,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -333,6 +396,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RoleAssignmentCreate' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '201': { $ref: '#/components/responses/RoleAssignment' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -345,6 +410,8 @@ paths:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200':
           description: OK
           content:
@@ -357,6 +424,8 @@ paths:
     get:
       operationId: getRoleAssignment
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/RoleAssignment' }
         '404': { $ref: '#/components/responses/Problem' }
     delete:
@@ -364,6 +433,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/Problem' }
         '412': { $ref: '#/components/responses/Problem' }
@@ -380,6 +451,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/Scope' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/RoleAssignment' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -392,6 +465,8 @@ paths:
     get:
       operationId: getHolidays
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Holidays' }
         '400': { $ref: '#/components/responses/Problem' }
     put:
@@ -404,11 +479,18 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/HolidaysInput' }
       responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Holidays' }
         '400': { $ref: '#/components/responses/Problem' }
         '412': { $ref: '#/components/responses/Problem' }
         '428': { $ref: '#/components/responses/Problem' }
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     Id:
       { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -499,13 +581,15 @@ components:
         employeeNumber: { type: string, minLength: 1 }
     Person:
       type: object
-      required: [id, firstName, lastName, version]
+      required: [id, firstName, lastName, accountState, version]
       properties:
         id: { type: string, format: uuid }
         firstName: { type: string }
         lastName: { type: string }
         email: { type: string }
         employeeNumber: { type: string }
+        accountState: { type: string, enum: [none, pending, invited, failed] }
+        accountError: { type: string }
         version: { type: integer, format: int64 }
     PersonPage:
       type: object

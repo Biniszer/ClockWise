@@ -57,6 +57,12 @@ services:
       ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: postgres
       ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:?}
       ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+      ZITADEL_FIRSTINSTANCE_MACHINEKEYPATH: /machinekey/organization.json
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: organization-adapter
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: organization-adapter
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINEKEY_TYPE: 1
+    volumes:
+      - ${HOME}/.local/state/clockwise/${CLOCKWISE_INSTANCE}/zitadel:/machinekey
     ports: ["8081:8080"]
     depends_on:
       postgres:

@@ -27,7 +27,12 @@ case "${1:-}" in
       git cat-file -e "$base:contracts/$spec" 2>/dev/null || continue
       old="$tmp/${spec//\//_}"
       git show "$base:contracts/$spec" > "$old"
-      ../tools/run oasdiff breaking --fail-on ERR "$old" "$spec"
+      accepted="$(dirname "$spec")/breaking-accepted.txt"
+      if [ -f "$accepted" ]; then
+        ../tools/run oasdiff breaking --fail-on ERR --err-ignore "$accepted" "$old" "$spec"
+      else
+        ../tools/run oasdiff breaking --fail-on ERR "$old" "$spec"
+      fi
     done
     ;;
   *)

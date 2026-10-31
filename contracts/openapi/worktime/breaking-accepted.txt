@@ -1,0 +1,10 @@
+PUT /v1/departments/{id}/policy the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+GET /v1/departments/{id}/policy-timeline the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+PUT /v1/employments/{id}/policy the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+GET /v1/employments/{id}/policy-timeline the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+GET /v1/persons/{id}/calculation the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+GET /v1/policies the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+POST /v1/policies the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+GET /v1/policies/{id} the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+POST /v1/policies/{id}/archive the endpoint no longer allows anonymous access and now only accepts `bearerAuth`
+POST /v1/policies/{id}/versions the endpoint no longer allows anonymous access and now only accepts `bearerAuth`

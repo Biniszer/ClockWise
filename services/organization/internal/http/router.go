@@ -7,13 +7,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/libs/go/infra/health"
 	"github.com/Biniszer/clockwise/libs/go/infra/server"
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
-func NewRouter(pool *pgxpool.Pool, s *store.Store) http.Handler {
+func NewRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authenticator) http.Handler {
 	mux := http.NewServeMux()
 	health.Register(mux, map[string]health.Check{
 		"database": func(ctx context.Context) error {
@@ -23,6 +24,7 @@ func NewRouter(pool *pgxpool.Pool, s *store.Store) http.Handler {
 	})
 	api.HandlerWithOptions(API{store: s}, api.StdHTTPServerOptions{
 		BaseRouter:       mux,
+		Middlewares:      []api.MiddlewareFunc{authenticator.Middleware},
 		ErrorHandlerFunc: badRequest,
 	})
 	return otelhttp.NewHandler(server.Recover(mux), "organization",

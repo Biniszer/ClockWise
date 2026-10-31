@@ -11,6 +11,21 @@ message Person {
   optional string email = 4;
   optional string employee_number = 5;
   int64 version = 6;
+  AccountState account_state = 7;
+}
+
+enum AccountState {
+  ACCOUNT_STATE_UNSPECIFIED = 0;
+  ACCOUNT_STATE_NONE = 1;
+  ACCOUNT_STATE_PENDING = 2;
+  ACCOUNT_STATE_INVITED = 3;
+  ACCOUNT_STATE_FAILED = 4;
+}
+
+message Identities {
+  string person_id = 1;
+  repeated string subjects = 2;
+  int64 version = 3;
 }
 
 message Employment {

@@ -8,7 +8,10 @@ use engine::{Calculation, DateRange, PersonId, PolicyVersion};
 use jiff::civil;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use utoipa::openapi::{OpenApi, RefOr};
+use utoipa::openapi::content::ContentBuilder;
+use utoipa::openapi::response::ResponseBuilder;
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme};
+use utoipa::openapi::{OpenApi, Ref, RefOr};
 use utoipa::{IntoParams, OpenApi as _, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -43,6 +46,22 @@ pub fn openapi() -> OpenApi {
         .into_iter()
         .flatten()
         {
+            for (status, reason) in [("401", "Unauthorized"), ("403", "Forbidden")] {
+                operation.responses.responses.insert(
+                    status.to_owned(),
+                    RefOr::T(
+                        ResponseBuilder::new()
+                            .description(reason)
+                            .content(
+                                "application/problem+json",
+                                ContentBuilder::new()
+                                    .schema(Some(Ref::from_schema_name("Problem")))
+                                    .build(),
+                            )
+                            .build(),
+                    ),
+                );
+            }
             for (status, response) in &mut operation.responses.responses {
                 if let RefOr::T(response) = response
                     && response.description.is_empty()
@@ -58,6 +77,19 @@ pub fn openapi() -> OpenApi {
             }
         }
     }
+    api.components.get_or_insert_default().add_security_scheme(
+        "bearerAuth",
+        SecurityScheme::Http(
+            HttpBuilder::new()
+                .scheme(HttpAuthScheme::Bearer)
+                .bearer_format("JWT")
+                .build(),
+        ),
+    );
+    api.security = Some(vec![SecurityRequirement::new(
+        "bearerAuth",
+        Vec::<String>::new(),
+    )]);
     api
 }
 

@@ -35,6 +35,7 @@ var (
 	brokers []string
 	dbSeq   atomic.Int64
 	today   = time.Date(2026, time.October, 31, 12, 0, 0, 0, time.UTC)
+	idp     *issuer
 )
 
 func TestMain(m *testing.M) {
@@ -65,6 +66,8 @@ func run(m *testing.M) int {
 		return 1
 	}
 	brokers = []string{broker}
+	idp = newIssuer()
+	defer idp.server.Close()
 	if err := template(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -89,7 +92,9 @@ func template(ctx context.Context) error {
 	if err := migrations.Up(ctx, pool); err != nil {
 		return err
 	}
-	_, err = pool.Exec(ctx, "DELETE FROM outbox")
+	_, err = pool.Exec(ctx, `DELETE FROM outbox;
+		INSERT INTO persons (id, first_name, last_name, version) VALUES ('019a3a00-0000-7000-8000-0000000000aa', 'Test', 'Admin', 1);
+		INSERT INTO identities (subject, person_id) VALUES ('tester', '019a3a00-0000-7000-8000-0000000000aa');`)
 	return err
 }
 
@@ -103,9 +108,11 @@ func pool(ctx context.Context, name string) (*pgxpool.Pool, error) {
 }
 
 type env struct {
-	t    *testing.T
-	pool *pgxpool.Pool
-	url  string
+	t     *testing.T
+	pool  *pgxpool.Pool
+	url   string
+	store *store.Store
+	token string
 }
 
 func newEnv(t *testing.T) env {
@@ -125,9 +132,10 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.Close)
-	srv := httptest.NewServer(NewRouter(p, store.New(p, permissions.All, func() time.Time { return today })))
+	s := store.New(p, permissions.All, func() time.Time { return today })
+	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s)))
 	t.Cleanup(srv.Close)
-	return env{t: t, pool: p, url: srv.URL}
+	return env{t: t, pool: p, url: srv.URL, store: s, token: idp.token("tester")}
 }
 
 type response struct {
@@ -151,6 +159,9 @@ func (e env) call(method, path string, body any, ifMatch ...string) response {
 	}
 	if len(ifMatch) > 0 {
 		req.Header.Set("If-Match", ifMatch[0])
+	}
+	if e.token != "" {
+		req.Header.Set("Authorization", "Bearer "+e.token)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -280,7 +291,8 @@ func TestReadinessFollowsDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	srv := httptest.NewServer(NewRouter(p, store.New(p, permissions.All, time.Now)))
+	s := store.New(p, permissions.All, time.Now)
+	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s)))
 	defer srv.Close()
 
 	status := func(path string) int {

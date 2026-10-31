@@ -139,7 +139,9 @@ func person(row db.Person) organization.Person {
 			Email:          organization.OptOf(row.Email),
 			EmployeeNumber: organization.OptOf(row.EmployeeNumber),
 		},
-		Version: row.Version,
+		Account:      organization.AccountState(row.AccountState),
+		AccountError: organization.OptOf(row.AccountError),
+		Version:      row.Version,
 	}
 }
 
@@ -148,7 +150,7 @@ func (s *Store) CreatePerson(ctx context.Context, data organization.PersonData) 
 	if err != nil {
 		return organization.Person{}, err
 	}
-	p := organization.Person{ID: newID(), PersonData: data, Version: 1}
+	p := organization.Person{ID: newID(), PersonData: data, Account: organization.AccountNone, Version: 1}
 	err = s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
 		err := q.InsertPerson(ctx, db.InsertPersonParams{
 			ID: p.ID, FirstName: p.FirstName, LastName: p.LastName,
@@ -187,7 +189,8 @@ func (s *Store) UpdatePerson(ctx context.Context, id uuid.UUID, version int64, d
 		if err := checkVersion(row.Version, version); err != nil {
 			return err
 		}
-		p = organization.Person{ID: id, PersonData: data, Version: row.Version + 1}
+		p = person(row)
+		p.PersonData, p.Version = data, row.Version+1
 		err = q.UpdatePerson(ctx, db.UpdatePersonParams{
 			ID: id, FirstName: p.FirstName, LastName: p.LastName,
 			Email: p.Email.Ptr(), EmployeeNumber: p.EmployeeNumber.Ptr(), Version: p.Version,
