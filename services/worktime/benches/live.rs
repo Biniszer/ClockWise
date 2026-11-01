@@ -48,7 +48,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let addr = listener.local_addr()?;
-    tokio::spawn(axum::serve(listener, adapters::http::router(pool)).into_future());
+    tokio::spawn(axum::serve(listener, adapters::http::trusted_router(pool)).into_future());
     let http = reqwest::Client::new();
     println!(
         "live calculation — {people} people in the database, 1 person × month per request, {seconds} s per run"

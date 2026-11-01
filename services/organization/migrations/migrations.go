@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -23,7 +26,10 @@ func Up(ctx context.Context, pool *pgxpool.Pool) error {
 	db := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = db.Close() }()
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, files,
-		goose.WithGoMigrations(goose.NewGoMigration(2, &goose.GoFunc{RunTx: starterRoles}, nil)))
+		goose.WithGoMigrations(
+			goose.NewGoMigration(2, &goose.GoFunc{RunTx: starterRoles}, nil),
+			goose.NewGoMigration(5, &goose.GoFunc{RunTx: readPermissions}, nil),
+		))
 	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
 	}
@@ -61,15 +67,62 @@ func starterRoles(ctx context.Context, tx *sql.Tx) error {
 			r.ID, r.Name, r.Permissions, r.Version); err != nil {
 			return fmt.Errorf("insert starter role %s: %w", s.Name, err)
 		}
-		e, err := store.RoleEvent(r)
-		if err != nil {
+		if err := enqueue(ctx, tx, r); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload) VALUES ($1, $2, $3, $4, $5, $6)`,
-			e.Topic, e.Key, e.ID, e.Type, e.Source, e.Payload); err != nil {
-			return fmt.Errorf("publish starter role %s: %w", s.Name, err)
+	}
+	return nil
+}
+
+var readAdditions = map[uuid.UUID][]string{
+	StarterRoles[1].ID: {"person.read", "measures.read"},
+	StarterRoles[2].ID: {"person.read", "person.delete", "measures.read"},
+	StarterRoles[3].ID: permissions.All,
+}
+
+func readPermissions(ctx context.Context, tx *sql.Tx) error {
+	for id, additions := range readAdditions {
+		var (
+			name    string
+			current []string
+			version int64
+		)
+		err := tx.QueryRowContext(ctx, `SELECT name, permissions, version FROM roles WHERE id = $1`, id).
+			Scan(&name, pgtype.NewMap().SQLScanner(&current), &version)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
 		}
+		if err != nil {
+			return fmt.Errorf("load starter role %s: %w", id, err)
+		}
+		r, err := organization.NewRole(id, name, append(slices.Clone(current), additions...), permissions.All)
+		if err != nil {
+			return fmt.Errorf("starter role %s: %w", name, err)
+		}
+		if slices.Equal(r.Permissions, current) {
+			continue
+		}
+		r.Version = version + 1
+		if _, err := tx.ExecContext(ctx, `UPDATE roles SET permissions = $2, version = $3 WHERE id = $1`,
+			r.ID, r.Permissions, r.Version); err != nil {
+			return fmt.Errorf("update starter role %s: %w", name, err)
+		}
+		if err := enqueue(ctx, tx, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func enqueue(ctx context.Context, tx *sql.Tx, r organization.Role) error {
+	e, err := store.RoleEvent(r)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload) VALUES ($1, $2, $3, $4, $5, $6)`,
+		e.Topic, e.Key, e.ID, e.Type, e.Source, e.Payload); err != nil {
+		return fmt.Errorf("publish role %s: %w", r.Name, err)
 	}
 	return nil
 }

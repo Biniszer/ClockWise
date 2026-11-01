@@ -94,7 +94,10 @@ func template(ctx context.Context) error {
 	}
 	_, err = pool.Exec(ctx, `DELETE FROM outbox;
 		INSERT INTO persons (id, first_name, last_name, version) VALUES ('019a3a00-0000-7000-8000-0000000000aa', 'Test', 'Admin', 1);
-		INSERT INTO identities (subject, person_id) VALUES ('tester', '019a3a00-0000-7000-8000-0000000000aa');`)
+		INSERT INTO identities (subject, person_id) VALUES ('tester', '019a3a00-0000-7000-8000-0000000000aa');
+		INSERT INTO employments (id, person_id, start_date, axes, version) VALUES ('019a3a00-0000-7000-8000-0000000000ab', '019a3a00-0000-7000-8000-0000000000aa', '2000-01-01',
+			'{"department":[{"from":"2000-01-01","value":"019a3a00-0000-7000-8000-0000000000ac"}],"fte":[{"from":"2000-01-01","value":{"fraction":{"numerator":1,"denominator":1}}}],"fullTimeNorm":[{"from":"2000-01-01","value":{"dailyMinutes":480,"weeklyMinutes":2400}}],"additionalHoursThreshold":[{"from":"2000-01-01","value":null}]}', 1);
+		INSERT INTO role_assignments (id, employment_id, role_id, scope, version) VALUES ('019a3a00-0000-7000-8000-0000000000ad', '019a3a00-0000-7000-8000-0000000000ab', '019a3a00-0000-7000-8000-000000000004', '{"kind":"organization"}', 1);`)
 	return err
 }
 

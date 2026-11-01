@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -177,7 +178,13 @@ func serve() error {
 		return fmt.Errorf("listen %s: %w", cfg.HTTPAddr, err)
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "instance", cfg.Instance)
-	s := store.New(pool, permissions.All, time.Now)
+	retention := store.DefaultRetentionYears
+	if v := strings.TrimSpace(os.Getenv("RETENTION_YEARS")); v != "" {
+		if retention, err = strconv.Atoi(v); err != nil || retention < 1 {
+			return fmt.Errorf("invalid configuration:\nRETENTION_YEARS: %q is not a positive number of years", v)
+		}
+	}
+	s := store.New(pool, permissions.All, time.Now).WithRetention(retention)
 	authenticator := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], &auth.KeySet{URL: values["OIDC_JWKS_URL"]}, s.PersonBySubject)
 	router := orghttp.NewRouter(pool, s, authenticator)
 	g, ctx := errgroup.WithContext(ctx)

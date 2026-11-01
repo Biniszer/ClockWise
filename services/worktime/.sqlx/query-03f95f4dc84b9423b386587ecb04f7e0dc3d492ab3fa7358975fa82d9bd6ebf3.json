@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO role_assignments_copy (id, employment_id, role_id, scope, version)\n             VALUES ($1, $2, $3, $4, $5)\n             ON CONFLICT (id) DO UPDATE SET employment_id = EXCLUDED.employment_id, role_id = EXCLUDED.role_id,\n                 scope = EXCLUDED.scope, version = EXCLUDED.version\n             WHERE role_assignments_copy.version < EXCLUDED.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "03f95f4dc84b9423b386587ecb04f7e0dc3d492ab3fa7358975fa82d9bd6ebf3"
+}

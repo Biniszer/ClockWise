@@ -412,6 +412,141 @@ pub async fn upsert_identities(
     Ok(())
 }
 
+pub struct Role {
+    pub id: Uuid,
+    pub permissions: Vec<String>,
+}
+
+pub struct RoleAssignment {
+    pub id: Uuid,
+    pub employment: Uuid,
+    pub role: Uuid,
+    pub scope: infra::scope::Scope,
+}
+
+pub async fn upsert_roles(
+    conn: &mut sqlx::PgConnection,
+    rows: &[Versioned<Role>],
+) -> sqlx::Result<()> {
+    for row in rows {
+        sqlx::query!(
+            "INSERT INTO roles_copy (id, permissions, version) VALUES ($1, $2, $3)
+             ON CONFLICT (id) DO UPDATE SET permissions = EXCLUDED.permissions, version = EXCLUDED.version
+             WHERE roles_copy.version < EXCLUDED.version",
+            row.value.id,
+            &row.value.permissions,
+            row.version,
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn upsert_role_assignments(
+    conn: &mut sqlx::PgConnection,
+    rows: &[Versioned<RoleAssignment>],
+) -> sqlx::Result<()> {
+    for row in rows {
+        let scope =
+            serde_json::to_value(&row.value.scope).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        sqlx::query!(
+            "INSERT INTO role_assignments_copy (id, employment_id, role_id, scope, version)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (id) DO UPDATE SET employment_id = EXCLUDED.employment_id, role_id = EXCLUDED.role_id,
+                 scope = EXCLUDED.scope, version = EXCLUDED.version
+             WHERE role_assignments_copy.version < EXCLUDED.version",
+            row.value.id,
+            row.value.employment,
+            row.value.role,
+            scope,
+            row.version,
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn delete_copies(
+    conn: &mut sqlx::PgConnection,
+    table: CopyTable,
+    ids: &[Uuid],
+) -> sqlx::Result<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    match table {
+        CopyTable::Roles => {
+            sqlx::query!("DELETE FROM roles_copy WHERE id = ANY($1)", ids)
+                .execute(&mut *conn)
+                .await?
+        }
+        CopyTable::RoleAssignments => {
+            sqlx::query!("DELETE FROM role_assignments_copy WHERE id = ANY($1)", ids)
+                .execute(&mut *conn)
+                .await?
+        }
+        CopyTable::Employments => {
+            sqlx::query!("DELETE FROM employments_copy WHERE id = ANY($1)", ids)
+                .execute(&mut *conn)
+                .await?
+        }
+        CopyTable::Identities => {
+            sqlx::query!("DELETE FROM identities_copy WHERE person_id = ANY($1)", ids)
+                .execute(&mut *conn)
+                .await?
+        }
+    };
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum CopyTable {
+    Roles,
+    RoleAssignments,
+    Employments,
+    Identities,
+}
+
+pub async fn forget_persons(conn: &mut sqlx::PgConnection, persons: &[Uuid]) -> sqlx::Result<()> {
+    if persons.is_empty() {
+        return Ok(());
+    }
+    sqlx::query!("DELETE FROM role_assignments_copy a USING employments_copy e WHERE e.id = a.employment_id AND e.person_id = ANY($1)", persons).execute(&mut *conn).await?;
+    sqlx::query!(
+        "DELETE FROM attendance_events_copy WHERE person_id = ANY($1)",
+        persons
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!("DELETE FROM plans_copy WHERE person_id = ANY($1)", persons)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!(
+        "DELETE FROM absences_copy WHERE person_id = ANY($1)",
+        persons
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM identities_copy WHERE person_id = ANY($1)",
+        persons
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM employments_copy WHERE person_id = ANY($1)",
+        persons
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!("DELETE FROM persons_copy WHERE id = ANY($1)", persons)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn person_by_subject(
     ex: impl PgExecutor<'_>,
     subject: &str,

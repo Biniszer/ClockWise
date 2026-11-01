@@ -36,6 +36,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PersonPage' }
         '400': { $ref: '#/components/responses/Problem' }
+  /v1/persons/due-for-deletion:
+    get:
+      operationId: listPersonsDueForDeletion
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonPage' }
+        '400': { $ref: '#/components/responses/Problem' }
   /v1/persons/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -60,6 +75,18 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Person' }
         '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deletePerson
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '204': { description: Deleted }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '412': { $ref: '#/components/responses/Problem' }

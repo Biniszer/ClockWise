@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +20,7 @@ var administratorRole = uuid.MustParse("019a3a00-0000-7000-8000-000000000004")
 
 type IdentityProvider interface {
 	CreateUser(ctx context.Context, firstName, lastName, email string) (string, error)
+	DeleteUser(ctx context.Context, subject string) error
 }
 
 func (s *Store) PersonBySubject(ctx context.Context, subject string) (uuid.UUID, bool, error) {
@@ -102,6 +104,9 @@ func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvide
 			return fmt.Errorf("claim identity job: %w", err)
 		}
 		processed = true
+		if job.Kind == "delete_account" {
+			return s.deleteAccount(ctx, q, job, provider)
+		}
 		row, err := q.LockPerson(ctx, job.PersonID)
 		if err != nil {
 			return notFound("person", job.PersonID, err)
@@ -236,4 +241,20 @@ func rootOn(ctx context.Context, q *db.Queries, day organization.Date) (uuid.UUI
 		}
 	}
 	return uuid.UUID{}, organization.ErrNoRootDepartment
+}
+
+func (s *Store) deleteAccount(ctx context.Context, q *db.Queries, job db.IdpJob, provider IdentityProvider) error {
+	if job.Subject == nil {
+		return q.DeleteIdpJob(ctx, job.ID)
+	}
+	err := provider.DeleteUser(ctx, *job.Subject)
+	var refused interface{ Permanent() bool }
+	switch {
+	case errors.As(err, &refused) && refused.Permanent():
+		slog.ErrorContext(ctx, "identity provider refused account deletion", "subject", *job.Subject, "error", err)
+	case err != nil:
+		reason := err.Error()
+		return q.RetryIdpJob(ctx, db.RetryIdpJobParams{ID: job.ID, NextAttemptAt: retryAt(job.Attempts+1, s.now()), LastError: &reason})
+	}
+	return q.DeleteIdpJob(ctx, job.ID)
 }

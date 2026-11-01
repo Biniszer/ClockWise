@@ -1,3 +1,4 @@
+pub mod access;
 pub mod consumers;
 pub mod copies;
 pub mod fixtures;
