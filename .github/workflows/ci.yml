@@ -17,11 +17,6 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     steps:
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-          df -h /
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -64,11 +59,14 @@ jobs:
 
       - name: Affected projects
         run: |
+          targets=check
+          if [ "$GITHUB_EVENT_NAME" = push ]; then targets="check build"; fi
           if git rev-parse -q --verify "$NX_BASE^{commit}" > /dev/null; then
-            pnpm nx affected -t check build --output-style=static
+            pnpm nx affected -t $targets --output-style=static
           else
-            pnpm nx run-many -t check build --output-style=static
+            pnpm nx run-many -t $targets --output-style=static
           fi
+          df -h /
 
       - name: Contracts
         run: pnpm nx run-many -p contracts -t lint breaking --output-style=static
