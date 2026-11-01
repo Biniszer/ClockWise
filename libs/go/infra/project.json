@@ -5,7 +5,7 @@
     "lint": { "command": "../../../tools/run golangci-lint run --config ../../../services/organization/.golangci.yml ./...", "options": { "cwd": "{projectRoot}" } },
     "test": { "command": "go test -race ./...", "options": { "cwd": "{projectRoot}" } },
     "check": {
-      "command": "../../../tools/run golangci-lint fmt --config ../../../services/organization/.golangci.yml --diff ./... && ../../../tools/run golangci-lint run --config ../../../services/organization/.golangci.yml ./... && ../../../tools/run govulncheck ./... && go test -race ./...",
+      "command": "go mod tidy -diff && ../../../tools/run golangci-lint fmt --config ../../../services/organization/.golangci.yml --diff ./... && ../../../tools/run golangci-lint run --config ../../../services/organization/.golangci.yml ./... && ../../../tools/run govulncheck ./... && go test -race ./...",
       "options": { "cwd": "{projectRoot}" }
     }
   }
