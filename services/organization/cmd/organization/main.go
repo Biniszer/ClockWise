@@ -15,6 +15,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
@@ -34,10 +35,10 @@ import (
 const service = "organization"
 
 func main() {
-	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup}
+	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys}
 	run, ok := commands[argument()]
 	if !ok {
-		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token]")
+		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token]|badge-keys generate|activate <id>|revoke <id>")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -184,13 +185,21 @@ func serve() error {
 			return fmt.Errorf("invalid configuration:\nRETENTION_YEARS: %q is not a positive number of years", v)
 		}
 	}
-	s := store.New(pool, permissions.All, time.Now).WithRetention(retention)
+	keys, err := store.ParseBadgeKeys(os.Getenv("ORGANIZATION_BADGE_KEYS"))
+	if err != nil {
+		return fmt.Errorf("invalid configuration:\nORGANIZATION_BADGE_KEYS: %w", err)
+	}
+	s := store.New(pool, permissions.All, time.Now).WithRetention(retention).WithBadgeKeys(keys)
+	if err := s.CheckBadgeKeys(ctx); err != nil {
+		return err
+	}
 	authenticator := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], &auth.KeySet{URL: values["OIDC_JWKS_URL"]}, s.PersonBySubject)
 	router := orghttp.NewRouter(pool, s, authenticator)
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })
 	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })
 	g.Go(func() error { return identityJobs(ctx, s, provider) })
+	g.Go(func() error { return retiredDevices(ctx, s) })
 	err = g.Wait()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		return err
@@ -231,5 +240,71 @@ func zitadelSetup() error {
 		return nil
 	}
 	fmt.Println(project)
+	return nil
+}
+
+func retiredDevices(ctx context.Context, s *store.Store) error {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+		if n, err := s.BlockRetiredDevices(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "block retired devices", "error", err)
+		} else if n > 0 {
+			slog.InfoContext(ctx, "retired devices blocked", "count", n)
+		}
+	}
+}
+
+func badgeKeys() error {
+	args := os.Args[2:]
+	if len(args) == 1 && args[0] == "generate" {
+		id, seed, err := store.GenerateBadgeKey()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s:%s\n", id, seed)
+		return nil
+	}
+	if len(args) != 2 || args[0] != "activate" && args[0] != "revoke" {
+		return errors.New("usage: organization badge-keys generate|activate <id>|revoke <id>")
+	}
+	id, err := uuid.Parse(args[1])
+	if err != nil {
+		return fmt.Errorf("badge key id: %w", err)
+	}
+	cfg, err := config.Load(service, ":8101", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	keys, err := store.ParseBadgeKeys(os.Getenv("ORGANIZATION_BADGE_KEYS"))
+	if err != nil {
+		return fmt.Errorf("invalid configuration:\nORGANIZATION_BADGE_KEYS: %w", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database pool: %w", err)
+	}
+	defer pool.Close()
+	s := store.New(pool, permissions.All, time.Now).WithBadgeKeys(keys)
+	if args[0] == "activate" {
+		k, err := s.ActivateBadgeKey(ctx, id)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("badge key %s active (version %d)\n", k.ID, k.Version)
+		return nil
+	}
+	k, err := s.RevokeBadgeKey(ctx, id)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("badge key %s revoked (version %d)\n", k.ID, k.Version)
 	return nil
 }

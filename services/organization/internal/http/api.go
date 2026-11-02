@@ -66,6 +66,14 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "role_name_taken", "")
 	case errors.Is(err, organization.ErrRoleInUse):
 		problem(w, r, http.StatusConflict, "role_in_use", "")
+	case errors.Is(err, organization.ErrNoSigningKey):
+		problem(w, r, http.StatusConflict, "no_signing_key", "")
+	case errors.Is(err, organization.ErrBadgeRevoked):
+		problem(w, r, http.StatusConflict, "badge_revoked", "")
+	case errors.Is(err, organization.ErrDeviceBlocked):
+		problem(w, r, http.StatusConflict, "device_blocked", "")
+	case errors.Is(err, organization.ErrInvalidDeviceTransition):
+		problem(w, r, http.StatusConflict, "invalid_device_transition", "")
 	case errors.Is(err, errForbidden):
 		problem(w, r, http.StatusForbidden, "forbidden", "")
 	case errors.As(err, &retention):

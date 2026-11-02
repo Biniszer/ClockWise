@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	commonv1 "github.com/Biniszer/clockwise/services/organization/gen/proto/clockwise/common/v1"
@@ -29,9 +30,12 @@ const (
 	TopicRoleAssignments = "organization.role-assignments"
 	TopicHolidays        = "organization.holidays"
 	TopicIdentities      = "organization.identities"
+	TopicBadges          = "organization.badges"
+	TopicBadgeKeys       = "organization.badge-keys"
+	TopicDevices         = "organization.devices"
 )
 
-var Topics = []string{TopicPersons, TopicEmployments, TopicDepartments, TopicRoles, TopicRoleAssignments, TopicHolidays, TopicIdentities}
+var Topics = []string{TopicPersons, TopicEmployments, TopicDepartments, TopicRoles, TopicRoleAssignments, TopicHolidays, TopicIdentities, TopicBadges, TopicBadgeKeys, TopicDevices}
 
 func event(topic, entity, key string, msg proto.Message) (events.Event, error) {
 	e := events.Event{
@@ -184,4 +188,48 @@ func EnsureTopics(ctx context.Context, client *kgo.Client) error {
 		}
 	}
 	return nil
+}
+
+func timestamp(t *time.Time) *timestamppb.Timestamp {
+	if t == nil {
+		return nil
+	}
+	return timestamppb.New(*t)
+}
+
+var carriers = map[organization.Carrier]orgv1.BadgeCarrier{
+	organization.CarrierPlastic: orgv1.BadgeCarrier_BADGE_CARRIER_PLASTIC,
+	organization.CarrierPhone:   orgv1.BadgeCarrier_BADGE_CARRIER_PHONE,
+}
+
+func badgeEvent(b organization.Badge) (events.Event, error) {
+	return event(TopicBadges, "badge", b.ID.String(), &orgv1.Badge{
+		Id: b.ID.String(), PersonId: b.PersonID.String(), Carrier: carriers[b.Carrier], KeyId: b.KeyID.String(),
+		IssuedAt: timestamppb.New(b.IssuedAt), RevokedFrom: timestamp(b.RevokedFrom), Version: b.Version,
+	})
+}
+
+var badgeKeyStatuses = map[organization.BadgeKeyStatus]orgv1.BadgeKeyStatus{
+	organization.BadgeKeyActive:  orgv1.BadgeKeyStatus_BADGE_KEY_STATUS_ACTIVE,
+	organization.BadgeKeyRetired: orgv1.BadgeKeyStatus_BADGE_KEY_STATUS_RETIRED,
+	organization.BadgeKeyRevoked: orgv1.BadgeKeyStatus_BADGE_KEY_STATUS_REVOKED,
+}
+
+func badgeKeyEvent(k organization.BadgeKey) (events.Event, error) {
+	return event(TopicBadgeKeys, "badge_key", k.ID.String(), &orgv1.BadgeKey{
+		Id: k.ID.String(), PublicKey: k.PublicKey, Status: badgeKeyStatuses[k.Status], Version: k.Version,
+	})
+}
+
+var deviceStatuses = map[organization.DeviceStatus]orgv1.DeviceStatus{
+	organization.DevicePending:  orgv1.DeviceStatus_DEVICE_STATUS_PENDING,
+	organization.DeviceActive:   orgv1.DeviceStatus_DEVICE_STATUS_ACTIVE,
+	organization.DeviceRetiring: orgv1.DeviceStatus_DEVICE_STATUS_RETIRING,
+	organization.DeviceBlocked:  orgv1.DeviceStatus_DEVICE_STATUS_BLOCKED,
+}
+
+func deviceEvent(d organization.Device) (events.Event, error) {
+	return event(TopicDevices, "device", d.ID.String(), &orgv1.Device{
+		Id: d.ID.String(), Name: d.Name, Status: deviceStatuses[d.Status], RetiringUntil: timestamp(d.RetiringUntil), Version: d.Version,
+	})
 }

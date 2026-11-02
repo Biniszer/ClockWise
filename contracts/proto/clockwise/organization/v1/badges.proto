@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package clockwise.organization.v1;
+
+import "google/protobuf/timestamp.proto";
+
+message Badge {
+  string id = 1;
+  string person_id = 2;
+  BadgeCarrier carrier = 3;
+  string key_id = 4;
+  google.protobuf.Timestamp issued_at = 5;
+  optional google.protobuf.Timestamp revoked_from = 6;
+  int64 version = 7;
+}
+
+enum BadgeCarrier {
+  BADGE_CARRIER_UNSPECIFIED = 0;
+  BADGE_CARRIER_PLASTIC = 1;
+  BADGE_CARRIER_PHONE = 2;
+}
+
+message BadgeKey {
+  string id = 1;
+  bytes public_key = 2;
+  BadgeKeyStatus status = 3;
+  int64 version = 4;
+}
+
+enum BadgeKeyStatus {
+  BADGE_KEY_STATUS_UNSPECIFIED = 0;
+  BADGE_KEY_STATUS_ACTIVE = 1;
+  BADGE_KEY_STATUS_RETIRED = 2;
+  BADGE_KEY_STATUS_REVOKED = 3;
+}
+
+message Device {
+  string id = 1;
+  string name = 2;
+  DeviceStatus status = 3;
+  optional google.protobuf.Timestamp retiring_until = 4;
+  int64 version = 5;
+}
+
+enum DeviceStatus {
+  DEVICE_STATUS_UNSPECIFIED = 0;
+  DEVICE_STATUS_PENDING = 1;
+  DEVICE_STATUS_ACTIVE = 2;
+  DEVICE_STATUS_RETIRING = 3;
+  DEVICE_STATUS_BLOCKED = 4;
+}

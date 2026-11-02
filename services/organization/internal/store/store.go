@@ -25,6 +25,7 @@ type Store struct {
 	catalog        []string
 	now            func() time.Time
 	retentionYears int
+	badgeKeys      BadgeKeys
 }
 
 const DefaultRetentionYears = 10
