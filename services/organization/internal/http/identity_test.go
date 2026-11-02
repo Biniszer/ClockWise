@@ -129,7 +129,7 @@ func TestI05AccountNeedsEmail(t *testing.T) {
 	}).expect(t, http.StatusCreated))
 	pending := into[api.Person](t, e.call("POST", "/v1/persons/"+withEmail.Id.String()+"/account", nil, etag(1)).
 		expect(t, http.StatusAccepted))
-	if pending.AccountState != api.Pending || pending.Version != 2 {
+	if pending.AccountState != api.PersonAccountStatePending || pending.Version != 2 {
 		t.Fatalf("person = %+v", pending)
 	}
 	if got := last(t, e.outbox(store.TopicPersons), &orgv1.Person{}); got.GetAccountState() != orgv1.AccountState_ACCOUNT_STATE_PENDING {
@@ -153,7 +153,7 @@ func TestI06SuccessfulJobPublishesTheIdentity(t *testing.T) {
 	p := e.requestAccount("ok@example.com")
 	e.process(&fakeProvider{})
 	got := into[api.Person](t, e.call("GET", "/v1/persons/"+p.Id.String(), nil).expect(t, http.StatusOK))
-	if got.AccountState != api.Invited {
+	if got.AccountState != api.PersonAccountStateInvited {
 		t.Fatalf("person = %+v", got)
 	}
 	ids := last(t, e.outbox(store.TopicIdentities), &orgv1.Identities{})
@@ -179,7 +179,7 @@ func TestI07TransientFailureIsRetriedLater(t *testing.T) {
 	if attempts != 1 || !next.After(today) {
 		t.Fatalf("job after failure: %d attempts, next %v", attempts, next)
 	}
-	if got := into[api.Person](t, e.call("GET", "/v1/persons/"+p.Id.String(), nil).expect(t, http.StatusOK)); got.AccountState != api.Pending {
+	if got := into[api.Person](t, e.call("GET", "/v1/persons/"+p.Id.String(), nil).expect(t, http.StatusOK)); got.AccountState != api.PersonAccountStatePending {
 		t.Fatalf("person = %+v", got)
 	}
 	if _, err := e.pool.Exec(context.Background(), `UPDATE idp_jobs SET next_attempt_at = now() - interval '1 second'`); err != nil {
@@ -187,7 +187,7 @@ func TestI07TransientFailureIsRetriedLater(t *testing.T) {
 	}
 	provider.err = nil
 	e.process(provider)
-	if got := into[api.Person](t, e.call("GET", "/v1/persons/"+p.Id.String(), nil).expect(t, http.StatusOK)); got.AccountState != api.Invited {
+	if got := into[api.Person](t, e.call("GET", "/v1/persons/"+p.Id.String(), nil).expect(t, http.StatusOK)); got.AccountState != api.PersonAccountStateInvited {
 		t.Fatalf("person after retry = %+v", got)
 	}
 }
@@ -198,7 +198,7 @@ func TestI08PermanentFailureMarksTheAccountFailed(t *testing.T) {
 	p := e.requestAccount("taken@example.com")
 	e.process(&fakeProvider{err: refused{}})
 	got := into[api.Person](t, e.call("GET", "/v1/persons/"+p.Id.String(), nil).expect(t, http.StatusOK))
-	if got.AccountState != api.Failed || got.AccountError == nil || *got.AccountError != "user already exists" {
+	if got.AccountState != api.PersonAccountStateFailed || got.AccountError == nil || *got.AccountError != "user already exists" {
 		t.Fatalf("person = %+v", got)
 	}
 	var jobs int
@@ -206,7 +206,7 @@ func TestI08PermanentFailureMarksTheAccountFailed(t *testing.T) {
 		t.Fatalf("%d jobs left: %v", jobs, err)
 	}
 	again := into[api.Person](t, e.call("POST", "/v1/persons/"+p.Id.String()+"/account", nil, etag(got.Version)).expect(t, http.StatusAccepted))
-	if again.AccountState != api.Pending {
+	if again.AccountState != api.PersonAccountStatePending {
 		t.Fatalf("retried = %+v", again)
 	}
 }

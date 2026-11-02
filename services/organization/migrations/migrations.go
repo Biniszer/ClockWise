@@ -28,7 +28,8 @@ func Up(ctx context.Context, pool *pgxpool.Pool) error {
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, files,
 		goose.WithGoMigrations(
 			goose.NewGoMigration(2, &goose.GoFunc{RunTx: starterRoles}, nil),
-			goose.NewGoMigration(5, &goose.GoFunc{RunTx: readPermissions}, nil),
+			goose.NewGoMigration(5, &goose.GoFunc{RunTx: addPermissions(readAdditions)}, nil),
+			goose.NewGoMigration(7, &goose.GoFunc{RunTx: addPermissions(badgeAdditions)}, nil),
 		))
 	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
@@ -80,8 +81,19 @@ var readAdditions = map[uuid.UUID][]string{
 	StarterRoles[3].ID: permissions.All,
 }
 
-func readPermissions(ctx context.Context, tx *sql.Tx) error {
-	for id, additions := range readAdditions {
+var badgeAdditions = map[uuid.UUID][]string{
+	StarterRoles[2].ID: {"badge.manage"},
+	StarterRoles[3].ID: permissions.All,
+}
+
+func addPermissions(roles map[uuid.UUID][]string) func(context.Context, *sql.Tx) error {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		return grantStarter(ctx, tx, roles)
+	}
+}
+
+func grantStarter(ctx context.Context, tx *sql.Tx, roles map[uuid.UUID][]string) error {
+	for id, additions := range roles {
 		var (
 			name    string
 			current []string

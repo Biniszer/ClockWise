@@ -81,6 +81,11 @@ Zitadel creates the organization adapter's machine account and key on its first 
 (`~/.local/state/clockwise/<instance>/zitadel/organization.json`); `serve` creates people's accounts from it.
 Every `/v1` request needs `Authorization: Bearer <JWT>` from Zitadel whose `sub` belongs to a person.
 
+Badge QR codes are signed with an Ed25519 key kept only in the secret. `organization badge-keys generate` prints a new
+`<id>:<seed>` line for `ORGANIZATION_BADGE_KEYS`, `badge-keys activate <id>` makes it the signing key (the previous one
+keeps verifying old badges) and `badge-keys revoke <id>` invalidates a retired key. `serve` refuses to start when the
+active key has no seed.
+
 | Variable | Required | Default |
 |---|---|---|
 | `CLOCKWISE_INSTANCE` | yes | — (`^[a-z][a-z0-9]{0,15}$`) |
@@ -91,6 +96,7 @@ Every `/v1` request needs `Authorization: Bearer <JWT>` from Zitadel whose `sub`
 | `KAFKA_BROKERS` | yes (`serve`, `api`) | `with-env.sh`: `localhost:19092` |
 | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | yes (`serve`, `api`) | `with-env.sh`: local Zitadel, audience from `zitadel-setup` |
 | `ZITADEL_URL`, `ZITADEL_KEY_FILE` | yes (organization `serve`) | `with-env.sh`: local Zitadel and its machine key |
+| `ORGANIZATION_BADGE_KEYS` | no (needed to issue badges) | `<key id>:<base64 Ed25519 seed>`, comma-separated; add to `local.sops.env` when you need badges locally |
 
 `GET /livez` and `GET /readyz` are served on the API port and are not exposed by the gateway.
 

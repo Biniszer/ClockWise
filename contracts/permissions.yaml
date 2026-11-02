@@ -59,6 +59,12 @@ permissions:
   - name: person.read
     service: organization
     description: Read persons and employments within scope.
+  - name: badge.manage
+    service: organization
+    description: Issue and revoke badges of persons within scope.
+  - name: device.manage
+    service: organization
+    description: Register, pair, retire and block devices.
   - name: person.delete
     service: organization
     description: Delete persons after the retention period.

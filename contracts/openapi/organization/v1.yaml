@@ -106,6 +106,72 @@ paths:
         '412': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '428': { $ref: '#/components/responses/Problem' }
+  /v1/persons/{id}/badges:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: issueBadge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BadgeIssue' }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '201': { $ref: '#/components/responses/Badge' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listBadges
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BadgeList' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/badges/{id}/revoke:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    post:
+      operationId: revokeBadge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BadgeRevoke' }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Badge' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/me/phone-badge:
+    post:
+      operationId: getPhoneBadge
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Badge' }
+        '201': { $ref: '#/components/responses/Badge' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/me/phone-badge/replace:
+    post:
+      operationId: replacePhoneBadge
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '201': { $ref: '#/components/responses/Badge' }
+        '409': { $ref: '#/components/responses/Problem' }
   /v1/employments:
     post:
       operationId: createEmployment
@@ -486,6 +552,97 @@ paths:
         '412': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '428': { $ref: '#/components/responses/Problem' }
+  /v1/devices:
+    post:
+      operationId: createDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NameChange' }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '201': { $ref: '#/components/responses/Device' }
+        '400': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listDevices
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DevicePage' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /v1/devices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getDevice
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Device' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/devices/{id}/name:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    put:
+      operationId: setDeviceName
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NameChange' }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Device' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/devices/{id}/retire:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    post:
+      operationId: retireDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRetire' }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Device' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/devices/{id}/block:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+    post:
+      operationId: blockDevice
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Device' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
   /v1/holidays/{year}:
     parameters:
       - { name: year, in: path, required: true, schema: { type: integer } }
@@ -578,7 +735,68 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Holidays' }
+    Badge:
+      description: Badge
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Badge' }
+    Device:
+      description: Device
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Device' }
   schemas:
+    BadgeIssue:
+      type: object
+      required: [carrier]
+      properties:
+        carrier: { type: string, enum: [plastic, phone] }
+    Badge:
+      type: object
+      required: [id, personId, carrier, keyId, issuedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        carrier: { type: string, enum: [plastic, phone] }
+        keyId: { type: string, format: uuid }
+        issuedAt: { type: string, format: date-time }
+        revokedFrom: { type: string, format: date-time }
+        qr: { type: string }
+        version: { type: integer, format: int64 }
+    BadgeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Badge' }
+    BadgeRevoke:
+      type: object
+      properties:
+        from: { type: string, format: date-time }
+    Device:
+      type: object
+      required: [id, name, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [pending, active, retiring, blocked] }
+        retiringUntil: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    DevicePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Device' }
+        nextCursor: { type: string }
+    DeviceRetire:
+      type: object
+      properties:
+        until: { type: string, format: date-time }
     Problem:
       type: object
       required: [type, title, status, code, traceId]

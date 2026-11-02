@@ -225,3 +225,72 @@ DELETE FROM persons WHERE id = $1;
 
 -- name: InsertDeleteAccountJob :exec
 INSERT INTO idp_jobs (id, person_id, kind, subject) VALUES ($1, $2, 'delete_account', $3);
+
+-- name: GetBadgeKey :one
+SELECT * FROM badge_keys WHERE id = $1;
+
+-- name: LockBadgeKey :one
+SELECT * FROM badge_keys WHERE id = $1 FOR UPDATE;
+
+-- name: LockActiveBadgeKey :one
+SELECT * FROM badge_keys WHERE status = 'active' FOR UPDATE;
+
+-- name: ActiveBadgeKeyID :one
+SELECT id FROM badge_keys WHERE status = 'active';
+
+-- name: InsertBadgeKey :exec
+INSERT INTO badge_keys (id, public_key, status, version) VALUES ($1, $2, $3, $4);
+
+-- name: UpdateBadgeKey :exec
+UPDATE badge_keys SET status = $2, version = $3 WHERE id = $1;
+
+-- name: BadgeKeyStatuses :many
+SELECT id, status FROM badge_keys;
+
+-- name: InsertBadge :exec
+INSERT INTO badges (id, person_id, carrier, key_id, issued_at, version) VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: GetBadge :one
+SELECT * FROM badges WHERE id = $1;
+
+-- name: LockBadge :one
+SELECT * FROM badges WHERE id = $1 FOR UPDATE;
+
+-- name: LockActiveBadge :one
+SELECT * FROM badges WHERE person_id = $1 AND carrier = $2 AND revoked_from IS NULL FOR UPDATE;
+
+-- name: GetActiveBadge :one
+SELECT * FROM badges WHERE person_id = $1 AND carrier = $2 AND revoked_from IS NULL;
+
+-- name: RevokeBadge :exec
+UPDATE badges SET revoked_from = $2, version = $3 WHERE id = $1;
+
+-- name: BadgesOfPerson :many
+SELECT * FROM badges WHERE person_id = $1 ORDER BY id;
+
+-- name: BadgeIDsOfPerson :many
+SELECT id FROM badges WHERE person_id = $1;
+
+-- name: DeleteBadgesOfPerson :exec
+DELETE FROM badges WHERE person_id = $1;
+
+-- name: InsertDevice :exec
+INSERT INTO devices (id, name, status, retiring_until, version) VALUES ($1, $2, $3, $4, $5);
+
+-- name: GetDevice :one
+SELECT * FROM devices WHERE id = $1;
+
+-- name: LockDevice :one
+SELECT * FROM devices WHERE id = $1 FOR UPDATE;
+
+-- name: UpdateDevice :exec
+UPDATE devices SET name = $2, status = $3, retiring_until = $4, version = $5 WHERE id = $1;
+
+-- name: ListDevices :many
+SELECT * FROM devices
+WHERE sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: LockExpiredDevices :many
+SELECT * FROM devices WHERE status = 'retiring' AND retiring_until <= $1 ORDER BY id FOR UPDATE SKIP LOCKED;
