@@ -2,5 +2,6 @@ go 1.26.10
 
 use (
 	./libs/go/infra
+	./services/attendance
 	./services/organization
 )

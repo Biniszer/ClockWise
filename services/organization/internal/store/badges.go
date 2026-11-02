@@ -332,7 +332,7 @@ func (s *Store) PhoneBadge(ctx context.Context, person uuid.UUID) (IssuedBadge, 
 }
 
 func device(row db.Device) organization.Device {
-	d := organization.Device{ID: row.ID, Name: row.Name, Status: organization.DeviceStatus(row.Status), RetiringUntil: utc(row.RetiringUntil), Version: row.Version}
+	d := organization.Device{ID: row.ID, Name: row.Name, Status: organization.DeviceStatus(row.Status), RetiringFrom: utc(row.RetiringFrom), RetiringUntil: utc(row.RetiringUntil), Version: row.Version}
 	if row.Subject != nil {
 		d.Subject = *row.Subject
 	}
@@ -403,7 +403,7 @@ func (s *Store) UpdateDevice(ctx context.Context, id uuid.UUID, version int64, c
 
 func saveDevice(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, d organization.Device) error {
 	if err := q.UpdateDevice(ctx, db.UpdateDeviceParams{
-		ID: d.ID, Name: d.Name, Status: string(d.Status), RetiringUntil: d.RetiringUntil, Version: d.Version,
+		ID: d.ID, Name: d.Name, Status: string(d.Status), RetiringFrom: d.RetiringFrom, RetiringUntil: d.RetiringUntil, Version: d.Version,
 	}); err != nil {
 		return fmt.Errorf("update device: %w", err)
 	}

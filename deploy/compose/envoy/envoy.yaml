@@ -20,6 +20,8 @@ static_resources:
                       routes:
                         - match: { prefix: /organization/v1/ }
                           route: { cluster: organization, prefix_rewrite: /v1/ }
+                        - match: { prefix: /attendance/v1/ }
+                          route: { cluster: attendance, prefix_rewrite: /v1/ }
                         - match: { prefix: /worktime/v1/ }
                           route: { cluster: worktime, prefix_rewrite: /v1/ }
                 http_filters:
@@ -35,6 +37,13 @@ static_resources:
         endpoints:
           - lb_endpoints:
               - endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8101 } } }
+    - name: attendance
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: attendance
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8102 } } }
     - name: worktime
       type: STRICT_DNS
       load_assignment:

@@ -61,6 +61,7 @@ reports 8106.
 | Service | Language | Run locally | Port |
 |---|---|---|---|
 | organization | Go | `pnpm nx run organization:serve` | 8101 |
+| attendance | Go | `pnpm nx run attendance:serve` | 8102 |
 | worktime | Rust | `pnpm nx run worktime:serve` | 8105 |
 
 `serve` runs the service on the host against `deploy:up`, with `DATABASE_URL` built from the SOPS
@@ -72,6 +73,7 @@ First run of an instance:
 pnpm nx run deploy:up
 pnpm nx run organization:zitadel-setup   # ClockWise project in Zitadel, prints its id (token audience)
 pnpm nx run organization:migrate
+pnpm nx run attendance:migrate
 pnpm nx run worktime:migrate
 (cd services/organization && ../../deploy/with-env.sh organization go run ./cmd/organization bootstrap \
   --email admin@example.com --first-name Admin --last-name Local)   # first administrator, once
@@ -91,17 +93,25 @@ kiosk sends the code with its RSA public key to `POST /v1/pairings` (no token). 
 machine account in Zitadel (`sub` = device id) with that key; the kiosk gets tokens with JWT Profile and no secret.
 Blocking a device deactivates the account.
 
+Attendance takes punches from kiosks and from the web and mobile apps. A paired kiosk asks for the server time
+(`GET /v1/kiosk/anchor`), the badge keys and revoked badges (`GET /v1/kiosk/config`), and sends its queued scans in
+batches (`POST /v1/kiosk/attendance-events`, idempotent by punch id). A person punches online with
+`POST /v1/me/attendance-events`. Punches are never refused because of a badge or the clock: they are flagged (`drift`,
+`uncertain_time`, `badge_revoked`, `unknown_badge`, `multi_device`) and published on `attendance.events`; a badge revoked
+later flags the punches made with it since then.
+
 | Variable | Required | Default |
 |---|---|---|
 | `CLOCKWISE_INSTANCE` | yes | — (`^[a-z][a-z0-9]{0,15}$`) |
 | `DATABASE_URL` | yes | — (database name must be `<instance>_<service>`) |
-| `HTTP_ADDR` | no | `:8101` / `:8105` |
+| `HTTP_ADDR` | no | `:8101` / `:8102` / `:8105` |
 | `SHUTDOWN_TIMEOUT` | no | `25s` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | unset = no trace export |
 | `KAFKA_BROKERS` | yes (`serve`, `api`) | `with-env.sh`: `localhost:19092` |
 | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | yes (`serve`, `api`) | `with-env.sh`: local Zitadel, audience from `zitadel-setup` |
 | `ZITADEL_URL`, `ZITADEL_KEY_FILE` | yes (organization `serve`) | `with-env.sh`: local Zitadel and its machine key |
 | `ORGANIZATION_BADGE_KEYS` | no (needed to issue badges) | `<key id>:<base64 Ed25519 seed>`, comma-separated; add to `local.sops.env` when you need badges locally |
+| `ATTENDANCE_DRIFT`, `ATTENDANCE_MULTI_DEVICE` | no | `2m`, `10m` (kiosk clock drift, two kiosks for one person) |
 
 `GET /livez` and `GET /readyz` are served on the API port and are not exposed by the gateway.
 

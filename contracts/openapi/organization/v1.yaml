@@ -817,6 +817,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         status: { type: string, enum: [pending, active, retiring, blocked] }
+        retiringFrom: { type: string, format: date-time }
         retiringUntil: { type: string, format: date-time }
         subject: { type: string }
         version: { type: integer, format: int64 }
