@@ -482,8 +482,8 @@ impl Day<'_> {
         (-1..=1)
             .filter_map(|offset| self.date.checked_add(jiff::Span::new().days(offset)).ok())
             .filter(|d| on(*d))
-            .filter_map(|d| d.to_datetime(start).to_zoned(self.ctx.tz.clone()).ok())
-            .map(|z| (z.timestamp(), z.timestamp() + length))
+            .filter_map(|d| self.ctx.tz.to_timestamp(d.to_datetime(start)).ok())
+            .map(|t| (t, t + length))
             .collect()
     }
 }
@@ -584,8 +584,8 @@ fn higher_supplement_windows(
     let mut d = from;
     while d <= to {
         let plan = e.plans.iter().find(|p| p.date == d).map(|p| p.day_type);
-        if let Ok(z) = d.to_datetime(policy.night_start).to_zoned(ctx.tz.clone()) {
-            windows.push((z.timestamp(), z.timestamp() + NIGHT));
+        if let Ok(t) = ctx.tz.to_timestamp(d.to_datetime(policy.night_start)) {
+            windows.push((t, t + NIGHT));
         }
         let sunday = d.weekday() == jiff::civil::Weekday::Sunday || ctx.holidays.contains(&d);
         let compensation = e.absences.iter().any(|a| {
@@ -593,11 +593,11 @@ fn higher_supplement_windows(
                 && matches!(a.span, AbsenceSpan::Days(r) if r.contains(d))
         });
         if ((sunday && plan != Some(DayType::Work)) || compensation)
-            && let Ok(z) = d
-                .to_datetime(policy.sunday_holiday_start)
-                .to_zoned(ctx.tz.clone())
+            && let Ok(t) = ctx
+                .tz
+                .to_timestamp(d.to_datetime(policy.sunday_holiday_start))
         {
-            windows.push((z.timestamp(), z.timestamp() + DAY));
+            windows.push((t, t + DAY));
         }
         d = d.saturating_add(jiff::Span::new().days(1));
     }
@@ -803,7 +803,7 @@ fn touches(ctx: &Ctx<'_>, a: &Absence, date: civil::Date) -> bool {
 }
 
 fn midnight(ctx: &Ctx<'_>, date: civil::Date) -> Option<Timestamp> {
-    date.to_zoned(ctx.tz.clone()).ok().map(|z| z.timestamp())
+    ctx.tz.to_timestamp(date.into()).ok()
 }
 
 fn next_midnight(ctx: &Ctx<'_>, date: civil::Date) -> Option<Timestamp> {

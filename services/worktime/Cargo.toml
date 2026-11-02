@@ -50,7 +50,7 @@ tracing-opentelemetry = "0.34.0"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 utoipa = { version = "6.0.0", features = ["uuid", "yaml"] }
 utoipa-axum = "0.3.0"
-zstd = "0.14.3"
+zstd = { version = "0.14.3", features = ["zstdmt"] }
 uuid = { version = "1.29.0", features = ["serde", "v7"] }
 
 [package]
@@ -83,6 +83,9 @@ synth.workspace = true
 prost.workspace = true
 rdkafka.workspace = true
 testcontainers-modules.workspace = true
+aws-lc-rs = "1.19.0"
+base64 = "0.22.1"
+serde_json.workspace = true
 
 [[bench]]
 name = "live"

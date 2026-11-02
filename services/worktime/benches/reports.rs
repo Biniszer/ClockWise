@@ -1,5 +1,7 @@
 #![allow(clippy::print_stdout, reason = "the report goes to stdout")]
 
+mod common;
+
 use std::error::Error;
 use std::process::{Child, Command};
 use std::sync::Arc;
@@ -10,6 +12,9 @@ use adapters::reports;
 use engine::DateRange;
 use infra::db::PoolSettings;
 use object_store::ObjectStoreExt;
+use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
+use testcontainers_modules::testcontainers::runners::AsyncRunner;
+use testcontainers_modules::testcontainers::{GenericImage, ImageExt};
 use uuid::Uuid;
 
 const YEAR: i16 = 2026;
@@ -20,11 +25,21 @@ const WORKER_ADDR: &str = "127.0.0.1:18106";
 struct Role(Child);
 
 impl Role {
-    fn start(role: &str, addr: &str) -> std::io::Result<Self> {
+    fn start(role: &str, addr: &str, cpus: &str, env: &[(&str, &str)]) -> std::io::Result<Self> {
+        let exe = env!("CARGO_BIN_EXE_worktime");
+        let mut command = match std::env::var(cpus) {
+            Ok(list) => {
+                let mut c = Command::new("taskset");
+                c.args(["-c", &list, exe]);
+                c
+            }
+            Err(_) => Command::new(exe),
+        };
         Ok(Self(
-            Command::new(env!("CARGO_BIN_EXE_worktime"))
+            command
                 .arg(role)
                 .env("HTTP_ADDR", addr)
+                .envs(env.iter().copied())
                 .env_remove("OTEL_EXPORTER_OTLP_ENDPOINT")
                 .spawn()?,
         ))
@@ -77,8 +92,38 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let pool = infra::db::pool(&std::env::var("DATABASE_URL")?, &PoolSettings::new(2, "0"))?;
     let store = reports::store(&format!("{instance}-worktime"))?;
     let http = reqwest::Client::new();
-    let api = Role::start("api", API_ADDR)?;
-    let worker = Role::start("worker-reports", WORKER_ADDR)?;
+    let kafka_port = std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
+        .port();
+    let _redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+        .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
+        .with_mapped_port(kafka_port, 9092.tcp())
+        .with_cmd([
+            "redpanda".to_owned(),
+            "start".to_owned(),
+            "--mode=dev-container".to_owned(),
+            "--smp=1".to_owned(),
+            "--kafka-addr=0.0.0.0:9092".to_owned(),
+            format!("--advertise-kafka-addr=127.0.0.1:{kafka_port}"),
+        ])
+        .start()
+        .await?;
+    let idp = common::Idp::start().await?;
+    common::grant_measures_read(&pool).await?;
+    let token = Arc::new(idp.token()?);
+    let brokers = format!("127.0.0.1:{kafka_port}");
+    let api = Role::start(
+        "api",
+        API_ADDR,
+        "BENCH_API_CPUS",
+        &[
+            ("KAFKA_BROKERS", &brokers),
+            ("OIDC_ISSUER", common::ISSUER),
+            ("OIDC_AUDIENCE", common::AUDIENCE),
+            ("OIDC_JWKS_URL", &idp.jwks_url),
+        ],
+    )?;
+    let worker = Role::start("worker-reports", WORKER_ADDR, "BENCH_WORKER_CPUS", &[])?;
     ready(&http, API_ADDR).await?;
     ready(&http, WORKER_ADDR).await?;
     let year = DateRange {
@@ -88,7 +133,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let threads =
         std::env::var("WORKTIME_REPORT_THREADS").unwrap_or_else(|_| "cores - 2".to_owned());
     println!(
-        "reports — year {YEAR}, api and worker-reports as separate processes, report threads: {threads}, live API probed by 1 client"
+        "reports — year {YEAR}, api and worker-reports as separate processes, report threads: {threads}, cpus: api {}, worker {}, live API probed by 1 client",
+        std::env::var("BENCH_API_CPUS").unwrap_or_else(|_| "all".to_owned()),
+        std::env::var("BENCH_WORKER_CPUS").unwrap_or_else(|_| "all".to_owned()),
     );
 
     let mut runs = Vec::new();
@@ -99,9 +146,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         let running = Arc::new(AtomicBool::new(true));
         let probe = {
-            let (http, running) = (http.clone(), running.clone());
+            let (http, running, token) = (http.clone(), running.clone(), token.clone());
             tokio::spawn(async move {
                 let mut latencies = Vec::new();
+                let mut failed = 0_u64;
                 let mut i: u64 = 1;
                 while running.load(Ordering::Relaxed) {
                     i = i
@@ -114,12 +162,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         first.last_of_month()
                     );
                     let sent = Instant::now();
-                    if let Ok(r) = http.get(&url).send().await {
-                        let _ = r.bytes().await;
-                        latencies.push(sent.elapsed());
+                    match http.get(&url).bearer_auth(token.as_str()).send().await {
+                        Ok(r) if r.status().is_success() => {
+                            let _ = r.bytes().await;
+                            latencies.push(sent.elapsed());
+                        }
+                        _ => failed += 1,
                     }
                 }
-                latencies
+                (latencies, failed)
             })
         };
 
@@ -137,7 +188,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             tokio::time::sleep(Duration::from_millis(50)).await;
         };
         running.store(false, Ordering::Relaxed);
-        let mut latencies = probe.await?;
+        let (mut latencies, failed) = probe.await?;
+        if failed > 0 {
+            return Err(format!("{failed} API probes did not return 200").into());
+        }
         latencies.sort();
         let p95 = latencies
             .get(latencies.len() * 95 / 100)

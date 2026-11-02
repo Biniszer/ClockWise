@@ -4396,7 +4396,9 @@ version = "0.1.0"
 dependencies = [
  "adapters",
  "anyhow",
+ "aws-lc-rs",
  "axum",
+ "base64 0.22.1",
  "engine",
  "infra",
  "jiff",
@@ -4405,6 +4407,7 @@ dependencies = [
  "rayon",
  "rdkafka",
  "reqwest",
+ "serde_json",
  "sqlx",
  "synth",
  "testcontainers-modules",

@@ -223,7 +223,7 @@ fn week_start(date: civil::Date) -> civil::Date {
 }
 
 fn midnight(ctx: &Ctx<'_>, date: civil::Date) -> Option<Timestamp> {
-    date.to_zoned(ctx.tz.clone()).ok().map(|z| z.timestamp())
+    ctx.tz.to_timestamp(date.into()).ok()
 }
 
 #[cfg(test)]

@@ -25,6 +25,7 @@ use crate::{LoadError, Loaded};
 
 pub const MAX_ATTEMPTS: i32 = 3;
 pub const BATCH: usize = 1_000;
+const ZSTD_THREADS: u32 = 4;
 pub const URL_VALIDITY: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Clone)]
@@ -174,6 +175,7 @@ pub async fn run(
     let object: Arc<dyn ObjectStore> = store.clone();
     let mut writer = BufWriter::new(object, path.clone());
     let mut encoder = zstd::Encoder::new(Vec::new(), 3)?;
+    encoder.multithread(ZSTD_THREADS)?;
     let range = job.range;
     let batches: Vec<Vec<PersonId>> = job
         .persons
@@ -190,17 +192,25 @@ pub async fn run(
     let mut pending = batches.into_iter();
     let mut loading: std::collections::VecDeque<_> =
         pending.by_ref().take(ahead).map(load).collect();
+    let mut compressing: Compressed =
+        tokio::task::spawn_blocking(move || Ok((encoder, Vec::new())));
     while let Some(next) = loading.pop_front() {
         let loaded = next.await.map_err(|e| ReportError::Task(e.to_string()))??;
         loading.extend(pending.next().map(load));
         let threads = threads.clone();
-        let (returned, bytes) =
-            tokio::task::spawn_blocking(move || encode_batch(&threads, &loaded, range, encoder))
-                .await
-                .map_err(|e| ReportError::Task(e.to_string()))??;
-        encoder = returned;
-        writer.write_all(&bytes).await?;
+        let (loaded, messages) = tokio::task::spawn_blocking(move || {
+            let messages = encode_batch(&threads, &loaded, range);
+            (loaded, messages)
+        })
+        .await
+        .map_err(|e| ReportError::Task(e.to_string()))?;
+        let encoder = write_compressed(&mut writer, compressing).await?;
+        compressing = tokio::task::spawn_blocking(move || {
+            drop(loaded);
+            compress(encoder, &messages)
+        });
     }
+    let encoder = write_compressed(&mut writer, compressing).await?;
     writer.write_all(&encoder.finish()?).await?;
     writer.shutdown().await?;
     let url = store
@@ -211,13 +221,30 @@ pub async fn run(
 
 type Encoder = zstd::Encoder<'static, Vec<u8>>;
 
-fn encode_batch(
-    threads: &ThreadPool,
-    loaded: &[Loaded],
-    range: DateRange,
-    mut encoder: Encoder,
-) -> std::io::Result<(Encoder, Vec<u8>)> {
-    let messages: Vec<Vec<u8>> = threads.install(|| {
+type Compressed = tokio::task::JoinHandle<std::io::Result<(Encoder, Vec<u8>)>>;
+
+async fn write_compressed(
+    writer: &mut BufWriter,
+    compressed: Compressed,
+) -> Result<Encoder, ReportError> {
+    let (encoder, bytes) = compressed
+        .await
+        .map_err(|e| ReportError::Task(e.to_string()))??;
+    writer.write_all(&bytes).await?;
+    Ok(encoder)
+}
+
+fn compress(mut encoder: Encoder, messages: &[Vec<u8>]) -> std::io::Result<(Encoder, Vec<u8>)> {
+    for m in messages {
+        encoder.write_all(m)?;
+    }
+    encoder.flush()?;
+    let bytes = std::mem::take(encoder.get_mut());
+    Ok((encoder, bytes))
+}
+
+fn encode_batch(threads: &ThreadPool, loaded: &[Loaded], range: DateRange) -> Vec<Vec<u8>> {
+    threads.install(|| {
         loaded
             .par_iter()
             .map(|l| {
@@ -230,13 +257,7 @@ fn encode_batch(
                 buf
             })
             .collect()
-    });
-    for m in messages {
-        encoder.write_all(&m)?;
-    }
-    encoder.flush()?;
-    let bytes = std::mem::take(encoder.get_mut());
-    Ok((encoder, bytes))
+    })
 }
 
 pub fn to_proto(person: PersonId, calculation: &Calculation) -> Vec<EmploymentResult> {
