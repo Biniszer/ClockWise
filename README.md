@@ -193,8 +193,16 @@ Copies of other services' data are rebuilt from compacted topics when a consumer
 | `organization.persons` | 100 000 | 65 000–72 000 |
 | all four topics | 490 941 | full replay 4.3–4.4 s (target < 9 s) |
 
-At the slowest measured rate, 150 million attendance events (3 years × 100 000 people) would take ~35–39 minutes;
-that topic gets its own measurement when it exists.
+`pnpm nx run worktime:bench-replay -- <people>` also produces attendance events from `synth` (about 2 350 per person
+over 3 years) to `attendance.events` and times the attendance copy:
+
+| People | Attendance events | Time | Events/s | `attendance_events_copy` | Peak disk |
+|---|---|---|---|---|---|
+| 1 000 | 2 348 800 | 23.1 s | 101 600 | 498 MB | — |
+| 10 000 | 23 468 497 | 231.0 s | 101 610 | 4 977 MB | +14.5 GB |
+
+The rate does not change with scale, so 100 000 people (~235 million events) extrapolate to ~38.5 minutes,
+~50 GB of copy and ~145 GB of peak disk; the target is < 77 minutes.
 
 ## Contracts
 

@@ -3,8 +3,10 @@
 use std::time::Duration;
 
 use adapters::consumers::{
-    self, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, IDENTITIES, PERSONS, ROLE_ASSIGNMENTS, ROLES,
+    self, ATTENDANCE_EVENTS, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, IDENTITIES, PERSONS,
+    ROLE_ASSIGNMENTS, ROLES,
 };
+use adapters::proto::clockwise::attendance::v1 as att;
 use adapters::proto::clockwise::common::v1 as common;
 use adapters::proto::clockwise::organization::v1 as org;
 use axum::Router;
@@ -241,6 +243,7 @@ fn holidays_2026() -> Vec<Date> {
 }
 
 async fn publish_organization(pool: &PgPool) {
+    publish(pool, ATTENDANCE_EVENTS, &Uuid::nil().to_string(), None).await;
     let person = org::Person {
         id: ORG.person.to_string(),
         first_name: "Anna".to_owned(),
@@ -510,4 +513,128 @@ async fn readiness_waits_for_copies_and_survives_broker_loss() {
     );
     assert_eq!(status(&router, "/readyz").await, StatusCode::OK);
     assert_eq!(status(&router, &calculation).await, StatusCode::OK);
+}
+
+fn punch(
+    id: Uuid,
+    at: jiff::Timestamp,
+    kind: att::AttendanceEventKind,
+    flags: &[att::AttendanceFlag],
+    version: i64,
+) -> Vec<u8> {
+    att::AttendanceEvent {
+        id: id.to_string(),
+        person_id: ORG.person.to_string(),
+        kind: kind as i32,
+        at: Some(prost_types::Timestamp {
+            seconds: at.as_second(),
+            nanos: 0,
+        }),
+        received_at: Some(prost_types::Timestamp {
+            seconds: at.as_second(),
+            nanos: 0,
+        }),
+        source: att::AttendanceSource::Kiosk as i32,
+        flags: flags.iter().map(|f| *f as i32).collect(),
+        version,
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
+async fn attendance_copy(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT id || ' ' || at || ' ' || kind || ' ' || uncertain || ' ' || remote || ' ' || version
+         FROM attendance_events_copy ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn attendance_events_build_the_attendance_copy() {
+    use att::{AttendanceEventKind as K, AttendanceFlag as F};
+    let env = env().await;
+    let pool = env.database("punches").await;
+    publish_organization(&pool).await;
+    let ts = |s: &str| s.parse::<jiff::Timestamp>().unwrap();
+    let [arrival, departure, revoked, gone, broken] =
+        std::array::from_fn(|i| Uuid::from_u128(100 + i as u128));
+    let events = [
+        (
+            arrival,
+            punch(arrival, ts("2026-01-12T07:00:00Z"), K::In, &[], 1),
+        ),
+        (
+            departure,
+            punch(
+                departure,
+                ts("2026-01-12T15:00:00Z"),
+                K::Out,
+                &[F::Drift, F::MultiDevice],
+                1,
+            ),
+        ),
+        (
+            revoked,
+            punch(
+                revoked,
+                ts("2026-01-13T07:00:00Z"),
+                K::In,
+                &[F::BadgeRevoked],
+                2,
+            ),
+        ),
+        (
+            revoked,
+            punch(revoked, ts("2026-01-13T07:00:00Z"), K::In, &[], 1),
+        ),
+        (gone, punch(gone, ts("2026-01-14T07:00:00Z"), K::In, &[], 1)),
+        (
+            broken,
+            punch(broken, ts("2026-01-15T07:00:00Z"), K::Unspecified, &[], 1),
+        ),
+    ];
+    for (id, payload) in events {
+        publish(&pool, ATTENDANCE_EVENTS, &id.to_string(), Some(payload)).await;
+    }
+    publish(&pool, ATTENDANCE_EVENTS, &gone.to_string(), None).await;
+    relay_all(&pool, &env.brokers).await;
+    caught_up(&pool, &env.brokers).await;
+
+    let copy = attendance_copy(&pool).await;
+    assert_eq!(copy.len(), 3, "{copy:?}");
+    assert!(
+        copy[0].starts_with(&format!(
+            "{arrival} 2026-01-12 07:00:00+00 in false false 1"
+        )),
+        "{copy:?}"
+    );
+    assert!(copy[1].ends_with("out false false 1"), "{copy:?}");
+    assert!(copy[2].ends_with("in true false 2"), "{copy:?}");
+
+    let range = DateRange {
+        start: date(2026, 1, 12),
+        end: date(2026, 1, 12),
+    };
+    let loaded = adapters::load(&pool, &[PersonId(ORG.person)], range)
+        .await
+        .unwrap();
+    let day = loaded[0].calculate(range);
+    let ids: Vec<Uuid> = loaded[0]
+        .input
+        .attendance_events
+        .iter()
+        .map(|e| e.id.0)
+        .collect();
+    assert!(
+        ids.contains(&arrival) && ids.contains(&departure) && !ids.contains(&gone),
+        "{ids:?}"
+    );
+    assert!(!day.segments.is_empty(), "{day:?}");
+
+    let replayed = env.database("punches_replayed").await;
+    caught_up(&replayed, &env.brokers).await;
+    assert_eq!(attendance_copy(&replayed).await, copy);
 }

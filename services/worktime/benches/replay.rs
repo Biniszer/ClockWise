@@ -3,7 +3,11 @@
 use std::error::Error;
 use std::time::{Duration, Instant};
 
-use adapters::consumers::{self, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, PERSONS};
+use adapters::consumers::{
+    self, ATTENDANCE_EVENTS, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, IDENTITIES, PERSONS,
+    ROLE_ASSIGNMENTS, ROLES,
+};
+use adapters::proto::clockwise::attendance::v1 as att;
 use adapters::proto::clockwise::common::v1 as common;
 use adapters::proto::clockwise::organization::v1 as org;
 use jiff::ToSpan;
@@ -17,9 +21,7 @@ use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use testcontainers_modules::testcontainers::{GenericImage, ImageExt};
 use uuid::Uuid;
 
-const PEOPLE: u64 = 100_000;
 const DEPARTMENT_COUNT: u64 = 500;
-const ATTENDANCE_EVENTS: f64 = 150_000_000.0;
 const START: Date = date(2024, 1, 1);
 
 type Events = Vec<(String, Vec<u8>)>;
@@ -81,9 +83,9 @@ fn departments() -> Events {
     out
 }
 
-fn people(rng: &mut Rng) -> (Events, Events) {
+fn people(rng: &mut Rng, count: u64) -> (Events, Events) {
     let (mut persons, mut employments) = (Vec::new(), Vec::new());
-    for p in 0..PEOPLE {
+    for p in 0..count {
         let person = Uuid::from_u64_pair(2, p);
         persons.push((
             person.to_string(),
@@ -213,13 +215,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .await?;
     adapters::MIGRATOR.run(&pool).await?;
 
+    let people_count: u64 = std::env::args()
+        .skip(1)
+        .find(|a| a != "--bench")
+        .map_or(Ok(100_000), |a| a.parse())?;
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let (persons, employments) = people(&mut rng);
+    let (persons, employments) = people(&mut rng, people_count);
+    let nothing = || vec![(Uuid::nil().to_string(), Vec::new())];
     let topics = [
         (PERSONS, persons),
         (EMPLOYMENTS, employments),
         (DEPARTMENTS, departments()),
         (HOLIDAYS, holidays()),
+        (IDENTITIES, nothing()),
+        (ROLES, nothing()),
+        (ROLE_ASSIGNMENTS, nothing()),
     ];
     let producer = infra::events::producer(&brokers)?;
     let produced = Instant::now();
@@ -227,9 +237,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         for chunk in events.chunks(10_000) {
             let mut pending = Vec::with_capacity(chunk.len());
             for (key, payload) in chunk {
-                let record = FutureRecord::to(topic)
-                    .key(key.as_bytes())
-                    .payload(payload.as_slice());
+                let mut record = FutureRecord::to(topic).key(key.as_bytes());
+                if !payload.is_empty() {
+                    record = record.payload(payload.as_slice());
+                }
                 pending.push(producer.send_result(record).map_err(|(e, _)| e)?);
             }
             for delivery in pending {
@@ -237,9 +248,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         }
     }
-    let total: usize = topics.iter().map(|(_, e)| e.len()).sum();
+    let organization: usize = topics.iter().map(|(_, e)| e.len()).sum();
+    let punches = produce_attendance(&producer, people_count).await?;
     println!(
-        "replay of organization topics — {PEOPLE} people, 3 years of history, {total} events (produced in {:.1} s)",
+        "replay — {people_count} people, 3 years: {organization} organization events, {punches} attendance events (produced in {:.0} s)",
         produced.elapsed().as_secs_f64()
     );
 
@@ -253,33 +265,100 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 done[i] = Some(started.elapsed());
             }
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
     let all = started.elapsed().as_secs_f64();
     let _ = stop_tx.send(true);
     for t in tasks {
         t.await?;
     }
+    let size: String = sqlx::query_scalar(
+        "SELECT pg_size_pretty(pg_total_relation_size('attendance_events_copy'))",
+    )
+    .fetch_one(&pool)
+    .await?;
 
     println!(
-        "{:<28} {:>9} {:>9} {:>12}",
+        "{:<28} {:>11} {:>9} {:>12}",
         "topic", "events", "s", "events/s"
     );
-    let mut slowest = f64::INFINITY;
-    for ((topic, events), took) in topics.iter().zip(&done) {
+    let counts = topics
+        .iter()
+        .map(|(topic, events)| (*topic, events.len()))
+        .chain(std::iter::once((ATTENDANCE_EVENTS, punches)));
+    for ((topic, events), took) in counts.zip(&done) {
         let s = took.map_or(all, |d| d.as_secs_f64());
         #[allow(clippy::cast_precision_loss, reason = "report only")]
-        let rate = events.len() as f64 / s;
-        if events.len() > 10_000 {
-            slowest = slowest.min(rate);
-        }
-        println!("{topic:<28} {:>9} {s:>9.1} {rate:>12.0}", events.len());
+        let rate = events as f64 / s;
+        println!("{topic:<28} {events:>11} {s:>9.1} {rate:>12.0}");
     }
-    println!("full replay: {all:.1} s");
-    println!(
-        "estimate for {:.0} M attendance events at {slowest:.0} events/s: {:.0} min",
-        ATTENDANCE_EVENTS / 1e6,
-        ATTENDANCE_EVENTS / slowest / 60.0
-    );
+    println!("full replay: {all:.1} s, attendance_events_copy: {size}");
     Ok(())
+}
+
+fn kind(k: engine::AttendanceEventKind) -> att::AttendanceEventKind {
+    use att::AttendanceEventKind as K;
+    use engine::AttendanceEventKind as E;
+    match k {
+        E::In => K::In,
+        E::Out => K::Out,
+        E::PrivateOut => K::PrivateOut,
+        E::PrivateReturn => K::PrivateReturn,
+        E::BusinessOut => K::BusinessOut,
+        E::BusinessReturn => K::BusinessReturn,
+        E::BreakStart => K::BreakStart,
+        E::BreakEnd => K::BreakEnd,
+    }
+}
+
+async fn produce_attendance(
+    producer: &rdkafka::producer::FutureProducer,
+    people: u64,
+) -> Result<usize, Box<dyn Error>> {
+    let mut total = 0;
+    let mut pending = Vec::with_capacity(20_000);
+    for p in 0..people {
+        let person = Uuid::from_u64_pair(2, p).to_string();
+        for year in [2024, 2025, 2026] {
+            for e in synth::generate(synth::DEFAULT_SEED, p, year).attendance_events {
+                let at = Some(prost_types::Timestamp {
+                    seconds: e.at.as_second(),
+                    nanos: 0,
+                });
+                let id = Uuid::from_u64_pair(4, total as u64).to_string();
+                let flags = if e.uncertain {
+                    vec![att::AttendanceFlag::UncertainTime as i32]
+                } else {
+                    Vec::new()
+                };
+                let payload = att::AttendanceEvent {
+                    id: id.clone(),
+                    person_id: person.clone(),
+                    kind: kind(e.kind) as i32,
+                    at,
+                    received_at: at,
+                    source: att::AttendanceSource::Kiosk as i32,
+                    remote: e.remote,
+                    flags,
+                    version: 1,
+                    ..Default::default()
+                }
+                .encode_to_vec();
+                let record = FutureRecord::to(ATTENDANCE_EVENTS)
+                    .key(id.as_bytes())
+                    .payload(&payload);
+                pending.push(producer.send_result(record).map_err(|(e, _)| e)?);
+                total += 1;
+                if pending.len() == 20_000 {
+                    for delivery in pending.drain(..) {
+                        delivery.await?.map_err(|(e, _)| e)?;
+                    }
+                }
+            }
+        }
+    }
+    for delivery in pending {
+        delivery.await?.map_err(|(e, _)| e)?;
+    }
+    Ok(total)
 }
