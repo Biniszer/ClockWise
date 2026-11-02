@@ -1,5 +1,7 @@
 #![allow(clippy::print_stdout, reason = "the report goes to stdout")]
 
+mod common;
+
 use std::error::Error;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -46,12 +48,35 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Err("no people in the database; run nx run worktime:seed first".into());
     }
 
+    let idp = common::Idp::start().await?;
+    common::grant_measures_read(&pool).await?;
+    let token = Arc::new(idp.token()?);
+    let resolve_pool = pool.clone();
+    let resolve: infra::auth::Resolver = Arc::new(move |subject: String| {
+        let pool = resolve_pool.clone();
+        Box::pin(async move {
+            adapters::copies::person_by_subject(&pool, &subject)
+                .await
+                .map(|p| p.map(|p| p.0))
+                .map_err(|e| e.to_string())
+        })
+    });
+    let auth = Arc::new(infra::auth::Authenticator::new(
+        common::ISSUER,
+        common::AUDIENCE,
+        &idp.jwks_url,
+        resolve,
+    ));
+    let router = adapters::http::router(pool).layer(axum::middleware::from_fn_with_state(
+        auth,
+        infra::auth::middleware,
+    ));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let addr = listener.local_addr()?;
-    tokio::spawn(axum::serve(listener, adapters::http::trusted_router(pool)).into_future());
+    tokio::spawn(axum::serve(listener, router).into_future());
     let http = reqwest::Client::new();
     println!(
-        "live calculation — {people} people in the database, 1 person × month per request, {seconds} s per run"
+        "live calculation — {people} people in the database, 1 person × month per request, JWT + permission check, {seconds} s per run"
     );
 
     let mut runs = Vec::new();
@@ -62,7 +87,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let started = Instant::now();
         let mut tasks = Vec::new();
         for c in 0..n {
-            let (http, latencies, errors) = (http.clone(), latencies.clone(), errors.clone());
+            let (http, latencies, errors, token) = (
+                http.clone(),
+                latencies.clone(),
+                errors.clone(),
+                token.clone(),
+            );
             tasks.push(tokio::spawn(async move {
                 let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (c as u64 + 1));
                 let mut own = Vec::new();
@@ -76,7 +106,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         "http://{addr}/v1/persons/{person}/calculation?from={first}&to={last}"
                     );
                     let sent = Instant::now();
-                    match http.get(&url).send().await {
+                    match http.get(&url).bearer_auth(token.as_str()).send().await {
                         Ok(r) if r.status().is_success() => {
                             let _ = r.bytes().await;
                             own.push(sent.elapsed());
@@ -109,6 +139,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             r#"{{"clients":{n},"requests":{},"rps":{rps:.0},"p50_ms":{p50:.1},"p95_ms":{p95:.1},"p99_ms":{p99:.1},"errors":{errors}}}"#,
             l.len()
         ));
+        if errors > 0 {
+            return Err(format!("{errors} requests did not return 200").into());
+        }
     }
     println!(
         r#"{{"people":{people},"seconds":{seconds},"runs":[{}]}}"#,

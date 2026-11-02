@@ -114,36 +114,48 @@ AMD Ryzen 9 7900X (24 threads), seed `0xC10C4715E`, year 2026, engine only (no d
 
 | Scenario | Time |
 |---|---|
-| 400 people × year | 0.043 s (legacy .NET system: 3 s) |
-| 10 000 people × year | 1.06 s |
-| 100 000 people × year | 10.8 s |
-| 1 person × month, single thread | p50 0.054 ms, p95 0.077 ms |
+| 400 people × year | 0.021 s (legacy .NET system: 3 s) |
+| 10 000 people × year | 0.44 s |
+| 100 000 people × year | 4.5 s |
+| 1 person × month, single thread | p50 0.050 ms, p95 0.066 ms |
 
-Throughput stays at ~0.11 ms per person-year from 400 to 100 000 people; peak memory 340 MB.
+Throughput stays at ~0.045 ms per person-year from 400 to 100 000 people; peak memory 350 MB.
 
 The first version took 78 s for 100 000 people. Timing each pipeline step showed 84% of the time in the
 per-day measures loop, which scanned every attendance event, segment and plan of the year for every day. Indexing those
 facts by date once, and finding shifts and working days by binary search instead of linear scans, made one
 person-year 6.8× faster on one thread (4.89 ms → 0.72 ms) and the 100 000-people run 7.3× faster.
 
+That version still ran 12 cores no faster than 6. The per-day loops converted dates with `to_zoned(tz.clone())`, and
+`jiff` hands every person in the same zone a clone of one shared `Arc`: each clone and drop was an atomic write to
+one cache line bouncing between the two CCDs of the CPU. Converting through `tz.to_timestamp(datetime)` borrows the
+zone instead (same disambiguation, same results) and scales the engine 14.5× on 24 threads instead of 6.3×.
+
 With the database, `pnpm nx run worktime:bench-live` serves `GET /v1/persons/{id}/calculation` for a random person ×
-month out of 100 000 people × year in Postgres (10 s per run):
+month out of 100 000 people × year in Postgres (10 s per run), with a signed JWT and the permission check of every
+request (the benchmark serves its own JWKS and grants itself `measures.read`):
 
 | Clients | Requests/s | p50 | p95 | p99 |
 |---|---|---|---|---|
-| 1 | 805 | 1.2 ms | 1.5 ms | 1.8 ms |
-| 16 | 4 535 | 3.5 ms | 4.1 ms | 4.6 ms |
-| 64 | 4 528 | 14.0 ms | 15.1 ms | 16.7 ms |
+| 1 | 615 | 1.6 ms | 1.9 ms | 2.1 ms |
+| 16 | 3 279 | 4.8 ms | 5.4 ms | 6.3 ms |
+| 64 | 3 274 | 19.5 ms | 20.6 ms | 21.3 ms |
 
-Reports run in the `worker-reports` role: batches of 1 000 people, three batches loading ahead while one is
-calculated, results streamed as zstd-compressed Protobuf to S3. `pnpm nx run worktime:bench-reports` starts `api`
-and `worker-reports` as separate processes and probes the API with one client during the report:
+Reports run in the `worker-reports` role: batches of 1 000 people, eight batches loading ahead, each batch calculated
+on the `rayon` pool while the previous one is compressed (zstd on 4 threads), uploaded to S3 and freed.
+`pnpm nx run worktime:bench-reports` starts its own Redpanda, `api` and `worker-reports` as separate processes and
+probes the API with one authenticated client during the report. On one machine shared by Postgres, the API and the
+worker:
 
 | Report | Time | Target | API p95 during |
 |---|---|---|---|
-| 400 people × year | 0.25–0.28 s | < 0.6 s | 1.7 ms |
-| 10 000 people × year | 2.8–3.0 s | < 6 s | 3.8–5.3 ms |
-| 100 000 people × year | 22.8–25.2 s | < 51 s | 6.4–7.5 ms |
+| 400 people × year | 0.23–0.24 s | < 0.5 s | 2.2–2.4 ms |
+| 10 000 people × year | 1.57–1.71 s | < 3.5 s | 5.8–6.4 ms |
+| 100 000 people × year | 12.7–13.2 s | < 27 s | 12.7–16.1 ms |
+
+With `BENCH_API_CPUS=0-5,12-17 BENCH_WORKER_CPUS=6-11,18-23` and Postgres pinned to the API's CPUs
+(`docker update --cpuset-cpus`), the worker gets one CCD and the rest the other, closer to separate machines in
+production: 10 000 × year 1.91 s with API p95 3.4 ms, 100 000 × year 15.8 s with API p95 2.6 ms.
 
 Targets are twice the slower measured run; the live target is p95 < 5 ms with one client. Loading dominated the
 first version (62 s for 100 000 people): Postgres scanned the whole 79-million-row attendance table for every batch

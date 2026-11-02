@@ -130,7 +130,7 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
     let report_threads = report_threads()?;
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
-    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(4, "120s"))?;
+    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(9, "120s"))?;
     let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
     let store = std::sync::Arc::new(
         adapters::reports::store(&format!("{}-{SERVICE}", config.instance))
