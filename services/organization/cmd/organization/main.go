@@ -194,7 +194,9 @@ func serve() error {
 		return err
 	}
 	authenticator := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], &auth.KeySet{URL: values["OIDC_JWKS_URL"]}, s.PersonBySubject)
-	router := orghttp.NewRouter(pool, s, authenticator)
+	router := orghttp.NewRouter(pool, s, authenticator, orghttp.Pairing{
+		Provider: provider, Issuer: values["OIDC_ISSUER"], Project: values["OIDC_AUDIENCE"], Now: time.Now,
+	})
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })
 	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })

@@ -162,10 +162,10 @@ SELECT subject FROM identities WHERE person_id = $1 ORDER BY subject;
 UPDATE persons SET identities_version = identities_version + 1 WHERE id = $1 RETURNING identities_version;
 
 -- name: InsertIdpJob :exec
-INSERT INTO idp_jobs (id, person_id) VALUES ($1, $2);
+INSERT INTO idp_jobs (id, person_id) VALUES ($1, sqlc.arg(person_id)::uuid);
 
 -- name: HasIdpJob :one
-SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = $1 AND kind = 'create_account');
+SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid AND kind = 'create_account');
 
 -- name: ClaimIdpJob :one
 SELECT * FROM idp_jobs WHERE next_attempt_at <= now()
@@ -218,13 +218,13 @@ DELETE FROM employments WHERE person_id = $1;
 DELETE FROM identities WHERE person_id = $1;
 
 -- name: DeleteIdpJobsOfPerson :exec
-DELETE FROM idp_jobs WHERE person_id = $1;
+DELETE FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid;
 
 -- name: DeletePerson :exec
 DELETE FROM persons WHERE id = $1;
 
 -- name: InsertDeleteAccountJob :exec
-INSERT INTO idp_jobs (id, person_id, kind, subject) VALUES ($1, $2, 'delete_account', $3);
+INSERT INTO idp_jobs (id, person_id, kind, subject) VALUES ($1, sqlc.arg(person_id)::uuid, 'delete_account', $2);
 
 -- name: GetBadgeKey :one
 SELECT * FROM badge_keys WHERE id = $1;
@@ -294,3 +294,19 @@ LIMIT sqlc.arg(max_rows);
 
 -- name: LockExpiredDevices :many
 SELECT * FROM devices WHERE status = 'retiring' AND retiring_until <= $1 ORDER BY id FOR UPDATE SKIP LOCKED;
+
+-- name: UpsertPairingCode :exec
+INSERT INTO pairing_codes (code_hash, device_id, expires_at) VALUES ($1, $2, $3)
+ON CONFLICT (device_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at;
+
+-- name: LockPairingCode :one
+SELECT * FROM pairing_codes WHERE code_hash = $1 FOR UPDATE;
+
+-- name: DeletePairingCode :exec
+DELETE FROM pairing_codes WHERE device_id = $1;
+
+-- name: SetDeviceAccount :exec
+UPDATE devices SET status = $2, subject = $3, idp_key_id = $4, version = $5 WHERE id = $1;
+
+-- name: InsertDeactivateDeviceJob :exec
+INSERT INTO idp_jobs (id, kind, subject) VALUES ($1, 'deactivate_device', $2);

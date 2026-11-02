@@ -332,7 +332,11 @@ func (s *Store) PhoneBadge(ctx context.Context, person uuid.UUID) (IssuedBadge, 
 }
 
 func device(row db.Device) organization.Device {
-	return organization.Device{ID: row.ID, Name: row.Name, Status: organization.DeviceStatus(row.Status), RetiringUntil: utc(row.RetiringUntil), Version: row.Version}
+	d := organization.Device{ID: row.ID, Name: row.Name, Status: organization.DeviceStatus(row.Status), RetiringUntil: utc(row.RetiringUntil), Version: row.Version}
+	if row.Subject != nil {
+		d.Subject = *row.Subject
+	}
+	return d
 }
 
 func (s *Store) CreateDevice(ctx context.Context, name string) (organization.Device, error) {
@@ -385,7 +389,11 @@ func (s *Store) UpdateDevice(ctx context.Context, id uuid.UUID, version int64, c
 			return err
 		}
 		d = device(row)
+		before := d.Status
 		if err := change(&d, s.now().UTC()); err != nil {
+			return err
+		}
+		if err := deactivateIfBlocked(ctx, q, before, d); err != nil {
 			return err
 		}
 		return saveDevice(ctx, q, publish, d)
@@ -412,7 +420,11 @@ func (s *Store) BlockRetiredDevices(ctx context.Context) (int, error) {
 		}
 		for _, r := range rows {
 			d := device(r)
+			before := d.Status
 			if err := d.Block(); err != nil {
+				return err
+			}
+			if err := deactivateIfBlocked(ctx, q, before, d); err != nil {
 				return err
 			}
 			if err := saveDevice(ctx, q, publish, d); err != nil {
@@ -423,4 +435,14 @@ func (s *Store) BlockRetiredDevices(ctx context.Context) (int, error) {
 		return nil
 	})
 	return blocked, err
+}
+
+func deactivateIfBlocked(ctx context.Context, q *db.Queries, before organization.DeviceStatus, d organization.Device) error {
+	if before == organization.DeviceBlocked || d.Status != organization.DeviceBlocked || d.Subject == "" {
+		return nil
+	}
+	if err := q.InsertDeactivateDeviceJob(ctx, db.InsertDeactivateDeviceJobParams{ID: newID(), Subject: &d.Subject}); err != nil {
+		return fmt.Errorf("queue device deactivation: %w", err)
+	}
+	return nil
 }
