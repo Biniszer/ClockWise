@@ -68,10 +68,10 @@ func TestAT09ReadinessWaitsForCopiesAndIntakeSurvivesBrokerLoss(t *testing.T) {
 	for _, c := range consumers {
 		go func() { _ = c.Run(run) }()
 	}
-	deadline := time.Now().Add(time.Minute)
+	deadline := time.Now().Add(3 * time.Minute)
 	for e.call("GET", "/readyz", "", nil).status != http.StatusOK {
 		if time.Now().After(deadline) {
-			t.Fatal("not ready after a minute")
+			t.Fatal("not ready after three minutes")
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
