@@ -64,11 +64,14 @@ jobs:
 
       - name: Affected projects
         run: |
+          targets=check
+          if [ "$GITHUB_EVENT_NAME" = push ]; then targets="check build"; fi
           if git rev-parse -q --verify "$NX_BASE^{commit}" > /dev/null; then
-            pnpm nx affected -t check build --output-style=static
+            pnpm nx affected -t $targets --output-style=static
           else
-            pnpm nx run-many -t check build --output-style=static
+            pnpm nx run-many -t $targets --output-style=static
           fi
+          df -h /
 
       - name: Contracts
         run: pnpm nx run-many -p contracts -t lint breaking --output-style=static

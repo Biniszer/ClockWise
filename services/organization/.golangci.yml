@@ -1,4 +1,6 @@
 version: "2"
+run:
+  allow-serial-runners: true
 linters:
   enable:
     - errcheck
