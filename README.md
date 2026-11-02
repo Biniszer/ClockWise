@@ -86,6 +86,11 @@ Badge QR codes are signed with an Ed25519 key kept only in the secret. `organiza
 keeps verifying old badges) and `badge-keys revoke <id>` invalidates a retired key. `serve` refuses to start when the
 active key has no seed.
 
+A kiosk is paired with a one-time code: `POST /v1/devices/{id}/pairing-code` (`device.manage`, valid 15 min), then the
+kiosk sends the code with its RSA public key to `POST /v1/pairings` (no token). Organization creates the device's
+machine account in Zitadel (`sub` = device id) with that key; the kiosk gets tokens with JWT Profile and no secret.
+Blocking a device deactivates the account.
+
 | Variable | Required | Default |
 |---|---|---|
 | `CLOCKWISE_INSTANCE` | yes | — (`^[a-z][a-z0-9]{0,15}$`) |

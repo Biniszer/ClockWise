@@ -127,7 +127,11 @@ func (a API) ReplacePhoneBadge(w http.ResponseWriter, r *http.Request) {
 }
 
 func toDevice(d organization.Device) api.Device {
-	return api.Device{Id: d.ID, Name: d.Name, Status: api.DeviceStatus(d.Status), RetiringUntil: d.RetiringUntil, Version: d.Version}
+	out := api.Device{Id: d.ID, Name: d.Name, Status: api.DeviceStatus(d.Status), RetiringUntil: d.RetiringUntil, Version: d.Version}
+	if d.Subject != "" {
+		out.Subject = &d.Subject
+	}
+	return out
 }
 
 func (a API) CreateDevice(w http.ResponseWriter, r *http.Request) {

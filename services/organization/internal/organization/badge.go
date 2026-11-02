@@ -106,6 +106,7 @@ type Device struct {
 	Name          string
 	Status        DeviceStatus
 	RetiringUntil *time.Time
+	Subject       string
 	Version       int64
 }
 

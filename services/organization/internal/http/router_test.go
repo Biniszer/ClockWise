@@ -111,11 +111,13 @@ func pool(ctx context.Context, name string) (*pgxpool.Pool, error) {
 }
 
 type env struct {
-	t     *testing.T
-	pool  *pgxpool.Pool
-	url   string
-	store *store.Store
-	token string
+	t       *testing.T
+	pool    *pgxpool.Pool
+	url     string
+	store   *store.Store
+	token   string
+	clock   *atomic.Int64
+	devices *fakeProvider
 }
 
 func newEnv(t *testing.T) env {
@@ -135,10 +137,14 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.Close)
-	s := store.New(p, permissions.All, func() time.Time { return today })
-	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s)))
+	clock := &atomic.Int64{}
+	clock.Store(today.UnixNano())
+	now := func() time.Time { return time.Unix(0, clock.Load()).UTC() }
+	s := store.New(p, permissions.All, now)
+	devices := &fakeProvider{}
+	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s), Pairing{Provider: devices, Issuer: testIssuer, Project: testAudience, Now: now}))
 	t.Cleanup(srv.Close)
-	return env{t: t, pool: p, url: srv.URL, store: s, token: idp.token("tester")}
+	return env{t: t, pool: p, url: srv.URL, store: s, token: idp.token("tester"), clock: clock, devices: devices}
 }
 
 type response struct {
@@ -295,7 +301,7 @@ func TestReadinessFollowsDatabase(t *testing.T) {
 	}
 	defer p.Close()
 	s := store.New(p, permissions.All, time.Now)
-	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s)))
+	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s), Pairing{Now: time.Now}))
 	defer srv.Close()
 
 	status := func(path string) int {

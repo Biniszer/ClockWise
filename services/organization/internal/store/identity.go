@@ -21,6 +21,10 @@ var administratorRole = uuid.MustParse("019a3a00-0000-7000-8000-000000000004")
 type IdentityProvider interface {
 	CreateUser(ctx context.Context, firstName, lastName, email string) (string, error)
 	DeleteUser(ctx context.Context, subject string) error
+	CreateMachineUser(ctx context.Context, userID, name string) error
+	AddMachineKey(ctx context.Context, userID string, publicKeyPEM []byte) (string, error)
+	RemoveMachineKey(ctx context.Context, userID, keyID string) error
+	DeactivateUser(ctx context.Context, userID string) error
 }
 
 func (s *Store) PersonBySubject(ctx context.Context, subject string) (uuid.UUID, bool, error) {
@@ -104,12 +108,17 @@ func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvide
 			return fmt.Errorf("claim identity job: %w", err)
 		}
 		processed = true
-		if job.Kind == "delete_account" {
+		switch {
+		case job.Kind == "delete_account":
 			return s.deleteAccount(ctx, q, job, provider)
+		case job.Kind == "deactivate_device":
+			return s.deactivateDevice(ctx, q, job, provider)
+		case job.PersonID == nil:
+			return q.DeleteIdpJob(ctx, job.ID)
 		}
-		row, err := q.LockPerson(ctx, job.PersonID)
+		row, err := q.LockPerson(ctx, *job.PersonID)
 		if err != nil {
-			return notFound("person", job.PersonID, err)
+			return notFound("person", *job.PersonID, err)
 		}
 		p := person(row)
 		subject, err := provider.CreateUser(ctx, p.FirstName, p.LastName, p.Email.Value)
@@ -244,14 +253,22 @@ func rootOn(ctx context.Context, q *db.Queries, day organization.Date) (uuid.UUI
 }
 
 func (s *Store) deleteAccount(ctx context.Context, q *db.Queries, job db.IdpJob, provider IdentityProvider) error {
+	return s.subjectJob(ctx, q, job, "account deletion", provider.DeleteUser)
+}
+
+func (s *Store) deactivateDevice(ctx context.Context, q *db.Queries, job db.IdpJob, provider IdentityProvider) error {
+	return s.subjectJob(ctx, q, job, "device deactivation", provider.DeactivateUser)
+}
+
+func (s *Store) subjectJob(ctx context.Context, q *db.Queries, job db.IdpJob, what string, call func(context.Context, string) error) error {
 	if job.Subject == nil {
 		return q.DeleteIdpJob(ctx, job.ID)
 	}
-	err := provider.DeleteUser(ctx, *job.Subject)
+	err := call(ctx, *job.Subject)
 	var refused interface{ Permanent() bool }
 	switch {
 	case errors.As(err, &refused) && refused.Permanent():
-		slog.ErrorContext(ctx, "identity provider refused account deletion", "subject", *job.Subject, "error", err)
+		slog.ErrorContext(ctx, "identity provider refused "+what, "subject", *job.Subject, "error", err)
 	case err != nil:
 		reason := err.Error()
 		return q.RetryIdpJob(ctx, db.RetryIdpJobParams{ID: job.ID, NextAttemptAt: retryAt(job.Attempts+1, s.now()), LastError: &reason})

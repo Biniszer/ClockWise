@@ -40,6 +40,7 @@ message Device {
   DeviceStatus status = 3;
   optional google.protobuf.Timestamp retiring_until = 4;
   int64 version = 5;
+  optional string subject = 6;
 }
 
 enum DeviceStatus {

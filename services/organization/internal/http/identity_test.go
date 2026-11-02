@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -83,10 +84,56 @@ func TestI01To03OnlyKnownIdentitiesGetIn(t *testing.T) {
 }
 
 type fakeProvider struct {
-	mu      sync.Mutex
-	calls   []string
-	deleted []string
-	err     error
+	mu          sync.Mutex
+	calls       []string
+	deleted     []string
+	err         error
+	machines    []string
+	keys        map[string][]string
+	removed     []string
+	deactivated []string
+	deviceErr   error
+}
+
+func (f *fakeProvider) CreateMachineUser(_ context.Context, userID, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deviceErr != nil {
+		return f.deviceErr
+	}
+	f.machines = append(f.machines, userID)
+	return nil
+}
+
+func (f *fakeProvider) AddMachineKey(_ context.Context, userID string, _ []byte) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deviceErr != nil {
+		return "", f.deviceErr
+	}
+	if f.keys == nil {
+		f.keys = map[string][]string{}
+	}
+	id := fmt.Sprintf("key-%d", len(f.keys[userID])+1)
+	f.keys[userID] = append(f.keys[userID], id)
+	return id, nil
+}
+
+func (f *fakeProvider) RemoveMachineKey(_ context.Context, _, keyID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.removed = append(f.removed, keyID)
+	return f.deviceErr
+}
+
+func (f *fakeProvider) DeactivateUser(_ context.Context, userID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deviceErr != nil {
+		return f.deviceErr
+	}
+	f.deactivated = append(f.deactivated, userID)
+	return nil
 }
 
 func (f *fakeProvider) DeleteUser(_ context.Context, subject string) error {

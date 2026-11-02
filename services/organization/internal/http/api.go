@@ -18,7 +18,11 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
-type API struct{ store *store.Store }
+type API struct {
+	store   *store.Store
+	pairing Pairing
+	limiter *limiter
+}
 
 var _ api.ServerInterface = API{}
 
@@ -48,6 +52,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		invalid   *organization.InvalidError
 		broken    *organization.RuleError
 		retention *store.RetentionError
+		provider  *store.ProviderError
 	)
 	switch {
 	case errors.As(err, &invalid):
@@ -74,6 +79,11 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "device_blocked", "")
 	case errors.Is(err, organization.ErrInvalidDeviceTransition):
 		problem(w, r, http.StatusConflict, "invalid_device_transition", "")
+	case errors.Is(err, organization.ErrInvalidPairingCode):
+		problem(w, r, http.StatusUnauthorized, "invalid_pairing_code", "")
+	case errors.As(err, &provider):
+		slog.ErrorContext(r.Context(), "identity provider failed", "error", err)
+		problem(w, r, http.StatusBadGateway, "identity_provider_unavailable", "")
 	case errors.Is(err, errForbidden):
 		problem(w, r, http.StatusForbidden, "forbidden", "")
 	case errors.As(err, &retention):

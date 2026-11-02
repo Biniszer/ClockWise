@@ -14,7 +14,7 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
-func NewRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authenticator) http.Handler {
+func NewRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authenticator, pairing Pairing) http.Handler {
 	mux := http.NewServeMux()
 	health.Register(mux, map[string]health.Check{
 		"database": func(ctx context.Context) error {
@@ -22,9 +22,9 @@ func NewRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authentic
 			return err
 		},
 	})
-	api.HandlerWithOptions(API{store: s}, api.StdHTTPServerOptions{
+	api.HandlerWithOptions(API{store: s, pairing: pairing, limiter: &limiter{}}, api.StdHTTPServerOptions{
 		BaseRouter:       mux,
-		Middlewares:      []api.MiddlewareFunc{authenticator.Middleware},
+		Middlewares:      []api.MiddlewareFunc{authenticated(authenticator)},
 		ErrorHandlerFunc: badRequest,
 	})
 	return otelhttp.NewHandler(server.Recover(mux), "organization",
@@ -34,4 +34,17 @@ func NewRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authentic
 			}
 			return r.Method
 		}))
+}
+
+func authenticated(authenticator *auth.Authenticator) api.MiddlewareFunc {
+	return func(next http.Handler) http.Handler {
+		guarded := authenticator.Middleware(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost && r.URL.Path == "/v1/pairings" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			guarded.ServeHTTP(w, r)
+		})
+	}
 }

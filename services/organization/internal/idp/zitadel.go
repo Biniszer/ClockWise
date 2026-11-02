@@ -47,6 +47,7 @@ type Zitadel struct {
 	mu      sync.Mutex
 	token   string
 	expires time.Time
+	org     string
 }
 
 func Load(baseURL, keyFile string) (*Zitadel, error) {
@@ -254,6 +255,104 @@ func (z *Zitadel) DeleteUser(ctx context.Context, subject string) error {
 	}
 	if err != nil {
 		return fmt.Errorf("delete user: %w", err)
+	}
+	return nil
+}
+
+func (z *Zitadel) call(ctx context.Context, method, path string, in, out any) error {
+	token, err := z.accessToken(ctx)
+	if err != nil {
+		return err
+	}
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return fmt.Errorf("encode %s: %w", path, err)
+		}
+		body = bytes.NewReader(raw)
+	}
+	if out == nil {
+		out = &map[string]any{}
+	}
+	return z.do(ctx, method, path, "application/json", body, token, out)
+}
+
+func (z *Zitadel) organization(ctx context.Context) (string, error) {
+	z.mu.Lock()
+	org := z.org
+	z.mu.Unlock()
+	if org != "" {
+		return org, nil
+	}
+	var out struct {
+		Org struct {
+			ID string `json:"id"`
+		} `json:"org"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/management/v1/orgs/me", nil, &out); err != nil {
+		return "", fmt.Errorf("own organization: %w", err)
+	}
+	z.mu.Lock()
+	z.org = out.Org.ID
+	z.mu.Unlock()
+	return out.Org.ID, nil
+}
+
+func (z *Zitadel) CreateMachineUser(ctx context.Context, userID, name string) error {
+	org, err := z.organization(ctx)
+	if err != nil {
+		return err
+	}
+	err = z.call(ctx, http.MethodPost, "/v2/users/new", map[string]any{
+		"organizationId": org,
+		"userId":         userID,
+		"username":       "device-" + userID,
+		"machine":        map[string]string{"name": name, "accessTokenType": "ACCESS_TOKEN_TYPE_JWT"},
+	}, nil)
+	var refused *PermanentError
+	if errors.As(err, &refused) && strings.Contains(refused.Message, "AlreadyExisting") {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("create machine user: %w", err)
+	}
+	return nil
+}
+
+func (z *Zitadel) AddMachineKey(ctx context.Context, userID string, publicKeyPEM []byte) (string, error) {
+	var out struct {
+		KeyID string `json:"keyId"`
+	}
+	if err := z.call(ctx, http.MethodPost, "/v2/users/"+url.PathEscape(userID)+"/keys", map[string]any{"publicKey": publicKeyPEM, "expirationDate": "9999-12-31T23:59:59Z"}, &out); err != nil {
+		return "", fmt.Errorf("add machine key: %w", err)
+	}
+	if out.KeyID == "" {
+		return "", errors.New("add machine key: empty keyId")
+	}
+	return out.KeyID, nil
+}
+
+func (z *Zitadel) RemoveMachineKey(ctx context.Context, userID, keyID string) error {
+	err := z.call(ctx, http.MethodDelete, "/v2/users/"+url.PathEscape(userID)+"/keys/"+url.PathEscape(keyID), nil, nil)
+	var refused *PermanentError
+	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("remove machine key: %w", err)
+	}
+	return nil
+}
+
+func (z *Zitadel) DeactivateUser(ctx context.Context, userID string) error {
+	err := z.call(ctx, http.MethodPost, "/v2/users/"+url.PathEscape(userID)+"/deactivate", map[string]any{}, nil)
+	var refused *PermanentError
+	if errors.As(err, &refused) && (refused.Status == http.StatusNotFound || strings.Contains(refused.Message, "already")) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("deactivate user: %w", err)
 	}
 	return nil
 }
