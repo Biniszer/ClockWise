@@ -59,11 +59,12 @@ func (c *Consumer) Run(ctx context.Context) error {
 }
 
 func (c *Consumer) lead(ctx context.Context) error {
-	conn, err := c.Pool.Acquire(ctx)
+	pooled, err := c.Pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("acquire: %w", err)
 	}
-	defer conn.Release()
+	conn := pooled.Hijack()
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	var locked bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, c.Topic).Scan(&locked); err != nil {
 		return fmt.Errorf("lock: %w", err)
@@ -72,9 +73,6 @@ func (c *Consumer) lead(ctx context.Context) error {
 		c.ready.Store(true)
 		return nil
 	}
-	defer func() {
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, c.Topic)
-	}()
 
 	next, err := c.storedOffsets(ctx)
 	if err != nil {

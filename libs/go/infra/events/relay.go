@@ -40,11 +40,12 @@ func (r *Relay) Run(ctx context.Context) error {
 }
 
 func (r *Relay) lead(ctx context.Context) error {
-	conn, err := r.Pool.Acquire(ctx)
+	pooled, err := r.Pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("acquire: %w", err)
 	}
-	defer conn.Release()
+	conn := pooled.Hijack()
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	var locked bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, relayLock).Scan(&locked); err != nil {
 		return fmt.Errorf("lock: %w", err)
@@ -52,9 +53,6 @@ func (r *Relay) lead(ctx context.Context) error {
 	if !locked {
 		return nil
 	}
-	defer func() {
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, relayLock)
-	}()
 	if _, err := conn.Exec(ctx, `LISTEN `+notifyChannel); err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
@@ -67,7 +65,7 @@ func (r *Relay) lead(ctx context.Context) error {
 			continue
 		}
 		wait, cancel := context.WithTimeout(ctx, relayPoll)
-		_, err = conn.Conn().WaitForNotification(wait)
+		_, err = conn.WaitForNotification(wait)
 		cancel()
 		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 			if ctx.Err() != nil {
