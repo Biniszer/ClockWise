@@ -15,6 +15,7 @@ use crate::copies::{
     self, CopyTable, Department, DepartmentData, Employment, EmploymentData, Versioned,
     upsert_departments, upsert_employments, upsert_persons,
 };
+use crate::proto::clockwise::attendance::v1 as att;
 use crate::proto::clockwise::common::v1 as common;
 use crate::proto::clockwise::organization::v1 as org;
 
@@ -362,6 +363,11 @@ pub fn start(
             stop.clone(),
             &mut checks,
         ),
+        spawn(
+            Consumer::new(pool.clone(), brokers, ATTENDANCE_EVENTS, AttendanceEvents),
+            stop.clone(),
+            &mut checks,
+        ),
     ];
     (checks, tasks)
 }
@@ -465,6 +471,60 @@ impl Handler for RoleAssignments {
             .collect::<Result<Vec<_>, Error>>()?;
         copies::upsert_role_assignments(conn, &newest(rows)).await?;
         copies::delete_copies(conn, CopyTable::RoleAssignments, &deleted(batch)?).await?;
+        Ok(())
+    }
+}
+
+pub const ATTENDANCE_EVENTS: &str = "attendance.events";
+
+pub struct AttendanceEvents;
+
+type EventRow = (Uuid, Versioned<(PersonId, engine::AttendanceEvent)>);
+
+fn attendance_event(e: &att::AttendanceEvent) -> Result<EventRow, Error> {
+    use att::{AttendanceEventKind as K, AttendanceFlag as F};
+    let id = uuid(&e.id)?;
+    let at = e.at.as_ref().ok_or("missing at")?;
+    let kind = match e.kind() {
+        K::Unspecified => {
+            return Err(format!("attendance event {id}: unknown kind {}", e.kind).into());
+        }
+        K::In => engine::AttendanceEventKind::In,
+        K::Out => engine::AttendanceEventKind::Out,
+        K::PrivateOut => engine::AttendanceEventKind::PrivateOut,
+        K::PrivateReturn => engine::AttendanceEventKind::PrivateReturn,
+        K::BusinessOut => engine::AttendanceEventKind::BusinessOut,
+        K::BusinessReturn => engine::AttendanceEventKind::BusinessReturn,
+        K::BreakStart => engine::AttendanceEventKind::BreakStart,
+        K::BreakEnd => engine::AttendanceEventKind::BreakEnd,
+    };
+    let uncertain = e
+        .flags()
+        .any(|f| matches!(f, F::UncertainTime | F::BadgeRevoked | F::UnknownBadge));
+    let value = engine::AttendanceEvent {
+        id: engine::AttendanceEventId(id),
+        at: jiff::Timestamp::new(at.seconds, at.nanos)?,
+        kind,
+        uncertain,
+        remote: e.remote,
+    };
+    Ok((
+        id,
+        Versioned {
+            version: e.version,
+            value: (PersonId(uuid(&e.person_id)?), value),
+        },
+    ))
+}
+
+impl Handler for AttendanceEvents {
+    async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let rows = decoded::<att::AttendanceEvent>(batch)?
+            .iter()
+            .map(attendance_event)
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::upsert_attendance_events(&mut *conn, &newest(rows)).await?;
+        copies::delete_copies(conn, CopyTable::AttendanceEvents, &deleted(batch)?).await?;
         Ok(())
     }
 }

@@ -497,6 +497,11 @@ pub async fn delete_copies(
                 .execute(&mut *conn)
                 .await?
         }
+        CopyTable::AttendanceEvents => {
+            sqlx::query!("DELETE FROM attendance_events_copy WHERE id = ANY($1)", ids)
+                .execute(&mut *conn)
+                .await?
+        }
     };
     Ok(())
 }
@@ -507,6 +512,7 @@ pub enum CopyTable {
     RoleAssignments,
     Employments,
     Identities,
+    AttendanceEvents,
 }
 
 pub async fn forget_persons(conn: &mut sqlx::PgConnection, persons: &[Uuid]) -> sqlx::Result<()> {
