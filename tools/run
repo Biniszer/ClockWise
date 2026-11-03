@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-exe=$(cd "$(dirname "$0")" && GOWORK=off go tool -n "$1")
+exe=$(cd "$(dirname "$0")" && GOWORK=off flock "${TMPDIR:-/tmp}/clockwise-tools-run.lock" go tool -n "$1")
 shift
 exec "$exe" "$@"
