@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package clockwise.attendance.v1;
+
+import "google/protobuf/timestamp.proto";
+
+message AttendanceEvent {
+  string id = 1;
+  string person_id = 2;
+  AttendanceEventKind kind = 3;
+  google.protobuf.Timestamp at = 4;
+  optional google.protobuf.Timestamp device_time = 5;
+  google.protobuf.Timestamp received_at = 6;
+  AttendanceSource source = 7;
+  bool remote = 8;
+  optional string device_id = 9;
+  optional string badge_id = 10;
+  optional string key_id = 11;
+  repeated AttendanceFlag flags = 12;
+  int64 version = 13;
+}
+
+enum AttendanceEventKind {
+  ATTENDANCE_EVENT_KIND_UNSPECIFIED = 0;
+  ATTENDANCE_EVENT_KIND_IN = 1;
+  ATTENDANCE_EVENT_KIND_OUT = 2;
+  ATTENDANCE_EVENT_KIND_PRIVATE_OUT = 3;
+  ATTENDANCE_EVENT_KIND_PRIVATE_RETURN = 4;
+  ATTENDANCE_EVENT_KIND_BUSINESS_OUT = 5;
+  ATTENDANCE_EVENT_KIND_BUSINESS_RETURN = 6;
+  ATTENDANCE_EVENT_KIND_BREAK_START = 7;
+  ATTENDANCE_EVENT_KIND_BREAK_END = 8;
+}
+
+enum AttendanceSource {
+  ATTENDANCE_SOURCE_UNSPECIFIED = 0;
+  ATTENDANCE_SOURCE_KIOSK = 1;
+  ATTENDANCE_SOURCE_MOBILE = 2;
+  ATTENDANCE_SOURCE_WEB = 3;
+}
+
+enum AttendanceFlag {
+  ATTENDANCE_FLAG_UNSPECIFIED = 0;
+  ATTENDANCE_FLAG_DRIFT = 1;
+  ATTENDANCE_FLAG_UNCERTAIN_TIME = 2;
+  ATTENDANCE_FLAG_BADGE_REVOKED = 3;
+  ATTENDANCE_FLAG_UNKNOWN_BADGE = 4;
+  ATTENDANCE_FLAG_MULTI_DEVICE = 5;
+}

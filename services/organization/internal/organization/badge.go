@@ -105,6 +105,7 @@ type Device struct {
 	ID            uuid.UUID
 	Name          string
 	Status        DeviceStatus
+	RetiringFrom  *time.Time
 	RetiringUntil *time.Time
 	Subject       string
 	Version       int64
@@ -133,8 +134,8 @@ func (d *Device) Retire(until, now time.Time) error {
 	if !until.After(now) {
 		return rule(CodeRetirementNotInFuture, "retirement until %s is not after now", until.Format(time.RFC3339))
 	}
-	until = until.UTC()
-	d.Status, d.RetiringUntil = DeviceRetiring, &until
+	until, from := until.UTC(), now.UTC()
+	d.Status, d.RetiringFrom, d.RetiringUntil = DeviceRetiring, &from, &until
 	d.Version++
 	return nil
 }
@@ -143,7 +144,7 @@ func (d *Device) Block() error {
 	if d.Status == DeviceBlocked {
 		return ErrDeviceBlocked
 	}
-	d.Status, d.RetiringUntil = DeviceBlocked, nil
+	d.Status, d.RetiringFrom, d.RetiringUntil = DeviceBlocked, nil, nil
 	d.Version++
 	return nil
 }

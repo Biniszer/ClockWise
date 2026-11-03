@@ -284,7 +284,7 @@ SELECT * FROM devices WHERE id = $1;
 SELECT * FROM devices WHERE id = $1 FOR UPDATE;
 
 -- name: UpdateDevice :exec
-UPDATE devices SET name = $2, status = $3, retiring_until = $4, version = $5 WHERE id = $1;
+UPDATE devices SET name = $2, status = $3, retiring_from = $4, retiring_until = $5, version = $6 WHERE id = $1;
 
 -- name: ListDevices :many
 SELECT * FROM devices

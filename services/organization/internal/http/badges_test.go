@@ -274,8 +274,12 @@ func TestO22DeviceLifecycle(t *testing.T) {
 	e.call("POST", path+"/retire", map[string]any{"until": today}, etag(1)).
 		expectProblem(t, http.StatusUnprocessableEntity, "retirement_not_in_future")
 	retiring := into[api.Device](t, e.call("POST", path+"/retire", map[string]any{"until": today.Add(time.Minute)}, etag(1)).expect(t, http.StatusOK))
-	if retiring.Status != api.DeviceStatusRetiring || retiring.RetiringUntil == nil || !retiring.RetiringUntil.Equal(today.Add(time.Minute)) {
+	if retiring.Status != api.DeviceStatusRetiring || retiring.RetiringUntil == nil || !retiring.RetiringUntil.Equal(today.Add(time.Minute)) ||
+		retiring.RetiringFrom == nil || !retiring.RetiringFrom.Equal(today) {
 		t.Fatalf("retiring = %+v", retiring)
+	}
+	if ev := last(t, e.outbox(store.TopicDevices), &orgv1.Device{}); ev.RetiringFrom == nil || !ev.RetiringFrom.AsTime().Equal(today) {
+		t.Fatalf("retiring event = %v", ev)
 	}
 	defaulted := into[api.Device](t, e.call("POST", "/v1/devices", map[string]any{"name": "Kiosk C"}).expect(t, http.StatusCreated))
 	if _, err := e.pool.Exec(context.Background(), `UPDATE devices SET status = 'active' WHERE id = $1`, defaulted.Id); err != nil {
@@ -293,11 +297,11 @@ func TestO22DeviceLifecycle(t *testing.T) {
 	if n, err := afterDeadline.BlockRetiredDevices(context.Background()); err != nil || n != 1 {
 		t.Fatalf("blocked %d after the deadline, %v", n, err)
 	}
-	if got := into[api.Device](t, e.call("GET", path, nil).expect(t, http.StatusOK)); got.Status != api.DeviceStatusBlocked || got.RetiringUntil != nil {
+	if got := into[api.Device](t, e.call("GET", path, nil).expect(t, http.StatusOK)); got.Status != api.DeviceStatusBlocked || got.RetiringUntil != nil || got.RetiringFrom != nil {
 		t.Fatalf("after deadline = %+v", got)
 	}
 	ev := last(t, e.outbox(store.TopicDevices), &orgv1.Device{})
-	if ev.Id != kiosk.Id.String() || ev.Status != orgv1.DeviceStatus_DEVICE_STATUS_BLOCKED || ev.RetiringUntil != nil {
+	if ev.Id != kiosk.Id.String() || ev.Status != orgv1.DeviceStatus_DEVICE_STATUS_BLOCKED || ev.RetiringUntil != nil || ev.RetiringFrom != nil {
 		t.Fatalf("device event = %v", ev)
 	}
 	renamed := into[api.Device](t, e.call("PUT", "/v1/devices/"+defaulted.Id.String()+"/name", map[string]any{"name": "Hala 2"}, etag(2)).expect(t, http.StatusOK))

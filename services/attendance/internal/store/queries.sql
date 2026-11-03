@@ -1,0 +1,79 @@
+-- name: InsertEvent :execrows
+INSERT INTO attendance_events (id, person_id, kind, at, device_time, received_at, source, remote, device_id, badge_id, key_id, flags, version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 1)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: GetEvent :one
+SELECT * FROM attendance_events WHERE id = $1;
+
+-- name: LockBadgeEventsFrom :many
+SELECT * FROM attendance_events
+WHERE badge_id = $1 AND at >= $2 AND NOT ('badge_revoked' = ANY (flags))
+ORDER BY id FOR UPDATE;
+
+-- name: LockOtherKioskEvents :many
+SELECT * FROM attendance_events
+WHERE person_id = $1 AND device_id IS NOT NULL AND device_id <> $2 AND at > $3 AND at < $4
+ORDER BY id FOR UPDATE;
+
+-- name: SetEventFlags :exec
+UPDATE attendance_events SET flags = $2, version = $3 WHERE id = $1;
+
+-- name: EventIDsOfPerson :many
+SELECT id FROM attendance_events WHERE person_id = $1;
+
+-- name: DeleteEventsOfPerson :exec
+DELETE FROM attendance_events WHERE person_id = $1;
+
+-- name: UpsertBadge :exec
+INSERT INTO badges_copy (id, person_id, revoked_from, version) VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO UPDATE SET person_id = EXCLUDED.person_id, revoked_from = EXCLUDED.revoked_from, version = EXCLUDED.version
+WHERE badges_copy.version < EXCLUDED.version;
+
+-- name: GetBadge :one
+SELECT * FROM badges_copy WHERE id = $1;
+
+-- name: DeleteBadge :exec
+DELETE FROM badges_copy WHERE id = $1;
+
+-- name: DeleteBadgesOfPerson :exec
+DELETE FROM badges_copy WHERE person_id = $1;
+
+-- name: RevokedBadges :many
+SELECT id, revoked_from FROM badges_copy WHERE revoked_from IS NOT NULL ORDER BY id;
+
+-- name: UpsertBadgeKey :exec
+INSERT INTO badge_keys_copy (id, public_key, status, version) VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO UPDATE SET public_key = EXCLUDED.public_key, status = EXCLUDED.status, version = EXCLUDED.version
+WHERE badge_keys_copy.version < EXCLUDED.version;
+
+-- name: GetBadgeKey :one
+SELECT * FROM badge_keys_copy WHERE id = $1;
+
+-- name: DeleteBadgeKey :exec
+DELETE FROM badge_keys_copy WHERE id = $1;
+
+-- name: UsableBadgeKeys :many
+SELECT * FROM badge_keys_copy WHERE status IN ('active', 'retired') ORDER BY id;
+
+-- name: UpsertDevice :exec
+INSERT INTO devices_copy (id, status, retiring_from, version) VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, retiring_from = EXCLUDED.retiring_from, version = EXCLUDED.version
+WHERE devices_copy.version < EXCLUDED.version;
+
+-- name: GetDevice :one
+SELECT * FROM devices_copy WHERE id = $1;
+
+-- name: DeleteDevice :exec
+DELETE FROM devices_copy WHERE id = $1;
+
+-- name: UpsertIdentities :exec
+INSERT INTO identities_copy (person_id, subjects, version) VALUES ($1, $2, $3)
+ON CONFLICT (person_id) DO UPDATE SET subjects = EXCLUDED.subjects, version = EXCLUDED.version
+WHERE identities_copy.version < EXCLUDED.version;
+
+-- name: DeleteIdentities :exec
+DELETE FROM identities_copy WHERE person_id = $1;
+
+-- name: PersonBySubject :one
+SELECT person_id FROM identities_copy WHERE subjects @> ARRAY[sqlc.arg(subject)::text] LIMIT 1;

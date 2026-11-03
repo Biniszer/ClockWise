@@ -230,7 +230,7 @@ var deviceStatuses = map[organization.DeviceStatus]orgv1.DeviceStatus{
 
 func deviceEvent(d organization.Device) (events.Event, error) {
 	return event(TopicDevices, "device", d.ID.String(), &orgv1.Device{
-		Id: d.ID.String(), Name: d.Name, Status: deviceStatuses[d.Status], RetiringUntil: timestamp(d.RetiringUntil), Version: d.Version,
+		Id: d.ID.String(), Name: d.Name, Status: deviceStatuses[d.Status], RetiringUntil: timestamp(d.RetiringUntil), RetiringFrom: timestamp(d.RetiringFrom), Version: d.Version,
 		Subject: optional(d.Subject),
 	})
 }

@@ -1,0 +1,173 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Biniszer/clockwise/libs/go/infra/auth"
+	"github.com/Biniszer/clockwise/libs/go/infra/config"
+	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/libs/go/infra/health"
+	"github.com/Biniszer/clockwise/libs/go/infra/server"
+	"github.com/Biniszer/clockwise/libs/go/infra/telemetry"
+	atthttp "github.com/Biniszer/clockwise/services/attendance/internal/http"
+	"github.com/Biniszer/clockwise/services/attendance/internal/store"
+	"github.com/Biniszer/clockwise/services/attendance/migrations"
+)
+
+const service = "attendance"
+
+func main() {
+	commands := map[string]func() error{"serve": serve, "migrate": migrate}
+	run, ok := commands[argument()]
+	if !ok {
+		fmt.Fprintln(os.Stderr, "usage: attendance serve|migrate")
+		os.Exit(2)
+	}
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func argument() string {
+	if len(os.Args) < 2 {
+		return ""
+	}
+	return os.Args[1]
+}
+
+func migrate() error {
+	cfg, err := config.Load(service, ":8102", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database pool: %w", err)
+	}
+	defer pool.Close()
+	return migrations.Up(ctx, pool)
+}
+
+func settings() (map[string]string, time.Duration, time.Duration, error) {
+	values := map[string]string{}
+	var problems []string
+	for _, n := range []string{"KAFKA_BROKERS", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL"} {
+		if values[n] = strings.TrimSpace(os.Getenv(n)); values[n] == "" {
+			problems = append(problems, n+": required")
+		}
+	}
+	duration := func(name string, fallback time.Duration) time.Duration {
+		v := strings.TrimSpace(os.Getenv(name))
+		if v == "" {
+			return fallback
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			problems = append(problems, fmt.Sprintf("%s: %q is not a positive duration like 2m", name, v))
+		}
+		return d
+	}
+	drift := duration("ATTENDANCE_DRIFT", store.DefaultDrift)
+	multi := duration("ATTENDANCE_MULTI_DEVICE", store.DefaultMultiDevice)
+	if len(problems) > 0 {
+		return nil, 0, 0, errors.New("invalid configuration:\n" + strings.Join(problems, "\n"))
+	}
+	return values, drift, multi, nil
+}
+
+func serve() error {
+	cfg, err := config.Load(service, ":8102", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	values, drift, multi, err := settings()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	shutdownTelemetry, err := telemetry.Setup(ctx, service, cfg.Instance, cfg.OTLPEndpoint)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := shutdownTelemetry(context.WithoutCancel(ctx)); err != nil {
+			slog.Error("flush telemetry", "error", err)
+		}
+	}()
+
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database pool: %w", err)
+	}
+	defer pool.Close()
+	brokers := strings.Split(values["KAFKA_BROKERS"], ",")
+	kafka, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
+	if err != nil {
+		return fmt.Errorf("kafka client: %w", err)
+	}
+	defer kafka.Close()
+	if err := store.EnsureTopics(ctx, kafka); err != nil {
+		slog.Warn("topics not ensured, relay keeps retrying", "error", err)
+	}
+
+	s := store.New(pool, time.Now, drift, multi)
+	var consumers []*events.Consumer
+	for topic, handle := range store.Handlers() {
+		consumers = append(consumers, &events.Consumer{Pool: pool, Brokers: brokers, Topic: topic, Handle: handle})
+	}
+	checks := map[string]health.Check{
+		"database": func(ctx context.Context) error {
+			_, err := pool.Exec(ctx, "SELECT 1")
+			return err
+		},
+		"copies": func(ctx context.Context) error {
+			for _, c := range consumers {
+				if err := c.Check(ctx); err != nil {
+					return fmt.Errorf("%s: %w", c.Topic, err)
+				}
+			}
+			return nil
+		},
+	}
+	keys := &auth.KeySet{URL: values["OIDC_JWKS_URL"]}
+	kiosk := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], keys, atthttp.DeviceSubject)
+	person := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], keys, s.PersonBySubject)
+	router := atthttp.NewRouter(s, checks, kiosk, person, time.Now)
+
+	ln, err := net.Listen("tcp", cfg.HTTPAddr)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", cfg.HTTPAddr, err)
+	}
+	slog.Info("listening", "addr", ln.Addr().String(), "instance", cfg.Instance)
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })
+	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })
+	for _, c := range consumers {
+		g.Go(func() error { return c.Run(ctx) })
+	}
+	err = g.Wait()
+	if err != nil && !errors.Is(err, context.Canceled) {
+		return err
+	}
+	slog.Info("stopped")
+	return nil
+}

@@ -362,3 +362,34 @@ func TestReadyOnlyAfterCatchingUpSinceStart(t *testing.T) {
 	close(release)
 	eventually(t, "readiness", func() bool { return c.Check(context.Background()) == nil })
 }
+
+func TestLeadersDoNotHoldPoolConnections(t *testing.T) {
+	t.Parallel()
+	cfg := database(t).Config()
+	cfg.MaxConns = 2
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	names := []string{topic(t, 1), topic(t, 1), topic(t, 1)}
+	for _, name := range names {
+		enqueue(t, pool, name, name, "x", true)
+	}
+	relay(t, pool)
+	var consumers []*Consumer
+	for _, name := range names {
+		c, _ := consume(t, pool, name, recording)
+		consumers = append(consumers, c)
+	}
+
+	eventually(t, "readiness", func() bool {
+		for _, c := range consumers {
+			if c.Check(context.Background()) != nil {
+				return false
+			}
+		}
+		return true
+	})
+	eventually(t, "consumed events", func() bool { return count(t, pool, `SELECT count(*) FROM seen`) == len(names) })
+}
