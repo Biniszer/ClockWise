@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
 	orgv1 "github.com/Biniszer/clockwise/services/organization/gen/proto/clockwise/organization/v1"
@@ -159,8 +160,8 @@ func TestA04PersonsAreDeletedAfterTheRetentionPeriod(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-func TestA07MigrationAddsReadPermissionsToStarterRoles(t *testing.T) {
-	t.Parallel()
+func migratedDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, pgURL)
 	if err != nil {
@@ -175,10 +176,17 @@ func TestA07MigrationAddsReadPermissionsToStarterRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	if err := migrations.Up(ctx, p); err != nil {
 		t.Fatal(err)
 	}
+	return p
+}
+
+func TestA07MigrationAddsReadPermissionsToStarterRoles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	p := migratedDatabase(t)
 	var perms []string
 	if err := p.QueryRow(ctx, `SELECT permissions FROM roles WHERE id = $1`, managerRole).Scan(&perms); err != nil {
 		t.Fatal(err)
@@ -200,5 +208,40 @@ func TestA07MigrationAddsReadPermissionsToStarterRoles(t *testing.T) {
 	}
 	if !slices.Equal(versions, []int64{1, 2}) {
 		t.Fatalf("manager role events = %v", versions)
+	}
+}
+
+func TestMigrationMovesCorrectionPermissionsBetweenStarterRoles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	p := migratedDatabase(t)
+	permissionsOf := func(role string) ([]string, int64) {
+		var (
+			perms   []string
+			version int64
+		)
+		if err := p.QueryRow(ctx, `SELECT permissions, version FROM roles WHERE id = $1`, role).Scan(&perms, &version); err != nil {
+			t.Fatal(err)
+		}
+		return perms, version
+	}
+	hr, _ := permissionsOf(hrRole)
+	if !slices.Contains(hr, "off_plan.approve") {
+		t.Fatalf("hr = %v", hr)
+	}
+	manager, _ := permissionsOf(managerRole)
+	if slices.Contains(manager, "off_plan.approve") {
+		t.Fatalf("manager = %v", manager)
+	}
+	employee, version := permissionsOf(employeeRole)
+	if len(employee) != 0 || version != 2 {
+		t.Fatalf("employee = %v, version %d", employee, version)
+	}
+	var published int
+	if err := p.QueryRow(ctx, `SELECT count(*) FROM outbox WHERE topic = $1 AND key = $2`, store.TopicRoles, []byte(employeeRole)).Scan(&published); err != nil {
+		t.Fatal(err)
+	}
+	if published != 2 {
+		t.Fatalf("employee role events = %d", published)
 	}
 }

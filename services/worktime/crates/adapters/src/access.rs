@@ -114,11 +114,8 @@ pub fn filter_calculation(
     calculation: &mut Calculation,
 ) -> bool {
     const PERMISSION: &str = "measures.read";
-    let day = |employment: Option<EmploymentId>, date: Date| match employment {
-        Some(e) => model.covers_day(actor, PERMISSION, e.0, date),
-        None => employments
-            .iter()
-            .any(|e| model.covers_day(actor, PERMISSION, *e, date)),
+    let day = |employment: Option<EmploymentId>, date: Date| {
+        covers(model, actor, PERMISSION, employment, employments, date)
     };
     calculation
         .segments
@@ -128,12 +125,37 @@ pub fn filter_calculation(
     calculation
         .periods
         .retain(|p| model.covers_period(actor, PERMISSION, p.employment.0, p.period.end));
-    !calculation.periods.is_empty()
-        || range
-            .start
-            .series(jiff::ToSpan::day(1))
-            .take_while(|d| *d <= range.end)
-            .any(|d| day(None, d))
+    !calculation.periods.is_empty() || covers_any_day(model, actor, PERMISSION, employments, range)
+}
+
+pub fn covers(
+    model: &Model,
+    actor: Uuid,
+    permission: &str,
+    employment: Option<EmploymentId>,
+    employments: &[Uuid],
+    day: Date,
+) -> bool {
+    match employment {
+        Some(e) => model.covers_day(actor, permission, e.0, day),
+        None => employments
+            .iter()
+            .any(|e| model.covers_day(actor, permission, *e, day)),
+    }
+}
+
+pub fn covers_any_day(
+    model: &Model,
+    actor: Uuid,
+    permission: &str,
+    employments: &[Uuid],
+    range: DateRange,
+) -> bool {
+    range
+        .start
+        .series(jiff::ToSpan::day(1))
+        .take_while(|d| *d <= range.end)
+        .any(|d| covers(model, actor, permission, None, employments, d))
 }
 
 pub fn organization_wide(model: &Model, actor: Uuid, permission: &str) -> bool {

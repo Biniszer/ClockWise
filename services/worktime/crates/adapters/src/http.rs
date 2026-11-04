@@ -20,6 +20,8 @@ use uuid::Uuid;
 
 use crate::policies::{self, Refusal, Target};
 
+mod corrections;
+
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(title = "ClockWise worktime API", version = "1.0.0"),
@@ -109,6 +111,15 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
         .routes(routes!(assign_employment))
         .routes(routes!(employment_timeline))
         .routes(routes!(calculation))
+        .routes(routes!(
+            corrections::create_correction,
+            corrections::list_corrections
+        ))
+        .routes(routes!(
+            corrections::create_request,
+            corrections::list_requests
+        ))
+        .routes(routes!(corrections::get_request, corrections::decide))
         .split_for_parts()
 }
 
@@ -120,6 +131,7 @@ enum ApiError {
     Kp(Vec<KpViolation>),
     Refused(Refusal),
     PersonNotFound,
+    Rule(StatusCode, &'static str),
     Db(sqlx::Error),
     Internal(String),
 }
@@ -210,6 +222,7 @@ impl IntoResponse for ApiError {
                 (status, code, detail, none())
             }
             Self::PersonNotFound => (StatusCode::NOT_FOUND, "person_not_found", None, none()),
+            Self::Rule(status, code) => (status, code, None, none()),
             Self::Db(e) => {
                 tracing::error!(error = %e, "database");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal", None, none())
@@ -548,6 +561,25 @@ impl From<crate::LoadError> for ApiError {
     }
 }
 
+fn date_range(from: civil::Date, to: civil::Date) -> Result<DateRange, ApiError> {
+    if from > to {
+        return Err(ApiError::Validation("from is after to".to_owned()));
+    }
+    let days = from
+        .until(to)
+        .map_err(|e| ApiError::Validation(e.to_string()))?
+        .get_days();
+    if i64::from(days) + 1 > MAX_RANGE_DAYS {
+        return Err(ApiError::Validation(format!(
+            "the range is longer than {MAX_RANGE_DAYS} days"
+        )));
+    }
+    Ok(DateRange {
+        start: from,
+        end: to,
+    })
+}
+
 #[utoipa::path(get, path = "/v1/persons/{id}/calculation",
     params(("id" = Uuid, Path), CalculationRange), responses(
     (status = 200, body = Calculation),
@@ -560,23 +592,7 @@ async fn calculation(
     PathId(id): PathId<Uuid>,
     Query(range): Query<CalculationRange>,
 ) -> Result<Json<Calculation>, ApiError> {
-    if range.from > range.to {
-        return Err(ApiError::Validation("from is after to".to_owned()));
-    }
-    let days = range
-        .from
-        .until(range.to)
-        .map_err(|e| ApiError::Validation(e.to_string()))?
-        .get_days();
-    if i64::from(days) + 1 > MAX_RANGE_DAYS {
-        return Err(ApiError::Validation(format!(
-            "the range is longer than {MAX_RANGE_DAYS} days"
-        )));
-    }
-    let range = DateRange {
-        start: range.from,
-        end: range.to,
-    };
+    let range = date_range(range.from, range.to)?;
     let loaded = crate::load(&pool, &[PersonId(id)], range)
         .await?
         .pop()

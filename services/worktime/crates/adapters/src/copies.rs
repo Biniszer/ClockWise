@@ -526,6 +526,15 @@ pub async fn forget_persons(conn: &mut sqlx::PgConnection, persons: &[Uuid]) -> 
     )
     .execute(&mut *conn)
     .await?;
+    sqlx::query!("DELETE FROM corrections WHERE person_id = ANY($1)", persons)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!(
+        "DELETE FROM correction_requests WHERE person_id = ANY($1)",
+        persons
+    )
+    .execute(&mut *conn)
+    .await?;
     sqlx::query!("DELETE FROM plans_copy WHERE person_id = ANY($1)", persons)
         .execute(&mut *conn)
         .await?;

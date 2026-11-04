@@ -7,10 +7,11 @@ use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
 
+use adapters::corrections::{self, Correction, Days, NewAttendanceEvent, Op};
 use adapters::proto::clockwise::worktime::v1::EmploymentResult;
 use adapters::reports;
 use common::*;
-use engine::{DateRange, PersonId};
+use engine::{AttendanceEventId, AttendanceEventKind, CorrectionId, DateRange, PersonId};
 use jiff::civil::date;
 use object_store::ObjectStoreExt;
 use object_store::aws::{AmazonS3, AmazonS3Builder};
@@ -194,21 +195,7 @@ async fn the_same_job_id_is_enqueued_once() {
     assert_eq!(count, 1);
 }
 
-#[tokio::test]
-async fn the_result_file_streams_the_engine_results() {
-    let (_pg, pool) = db().await;
-    let (_rustfs, store) = s3().await;
-    let people = seed(&pool, 30).await;
-    let job = Uuid::now_v7();
-    reports::enqueue(&pool, job, &people, year()).await.unwrap();
-
-    reports::process_next(&pool, &store, &threads())
-        .await
-        .unwrap();
-
-    let (state, _, error, url) = status(&pool, job).await;
-    assert_eq!(state, "done", "{error:?}");
-    assert!(url.unwrap().contains("X-Amz-Signature"));
+async fn results(store: &AmazonS3, job: Uuid) -> Vec<EmploymentResult> {
     let compressed = store
         .get(&reports::object_path(job))
         .await
@@ -226,6 +213,25 @@ async fn the_result_file_streams_the_engine_results() {
     while !buf.is_empty() {
         read.push(EmploymentResult::decode_length_delimited(&mut buf).unwrap());
     }
+    read
+}
+
+#[tokio::test]
+async fn the_result_file_streams_the_engine_results() {
+    let (_pg, pool) = db().await;
+    let (_rustfs, store) = s3().await;
+    let people = seed(&pool, 30).await;
+    let job = Uuid::now_v7();
+    reports::enqueue(&pool, job, &people, year()).await.unwrap();
+
+    reports::process_next(&pool, &store, &threads())
+        .await
+        .unwrap();
+
+    let (state, _, error, url) = status(&pool, job).await;
+    assert_eq!(state, "done", "{error:?}");
+    assert!(url.unwrap().contains("X-Amz-Signature"));
+    let read = results(&store, job).await;
     let expected: Vec<EmploymentResult> = (0..30)
         .flat_map(|i| {
             let input = synth::generate(synth::DEFAULT_SEED, i, 2026);
@@ -272,4 +278,67 @@ async fn batches_loaded_ahead_keep_the_order_of_the_job() {
     }
     let expected: Vec<String> = people.iter().map(|p| p.0.to_string()).collect();
     assert_eq!(persons, expected);
+}
+
+#[tokio::test]
+async fn report_and_calculation_agree_for_a_person_with_a_correction() {
+    let (_pg, pool) = db().await;
+    let (_rustfs, store) = s3().await;
+    let person = seed(&pool, 1).await[0];
+    let input = synth::generate(synth::DEFAULT_SEED, 0, 2026);
+    let first = *input
+        .attendance_events
+        .iter()
+        .find(|e| {
+            e.kind == AttendanceEventKind::In
+                && input.time_zone.to_datetime(e.at).date() >= date(2026, 1, 10)
+        })
+        .unwrap();
+    let day = input.time_zone.to_datetime(first.at).date();
+    let correction = Correction {
+        id: CorrectionId(Uuid::now_v7()),
+        person_id: person,
+        op: Op::ReplaceAttendanceEvent {
+            cancel: first.id,
+            add: NewAttendanceEvent {
+                id: Some(AttendanceEventId(Uuid::now_v7())),
+                at: first.at + jiff::SignedDuration::from_hours(2),
+                kind: first.kind,
+                remote: first.remote,
+            },
+        },
+        reason: "test".to_owned(),
+        author_person_id: person,
+        request_id: None,
+        created_at: jiff::Timestamp::now(),
+        days: Days {
+            first: day,
+            last: day,
+        },
+    };
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(
+        corrections::insert_correction(&mut conn, &correction)
+            .await
+            .unwrap()
+    );
+    drop(conn);
+    let job = Uuid::now_v7();
+    reports::enqueue(&pool, job, &[person], year())
+        .await
+        .unwrap();
+
+    reports::process_next(&pool, &store, &threads())
+        .await
+        .unwrap();
+
+    let loaded = adapters::load(&pool, &[person], year()).await.unwrap();
+    assert_eq!(loaded[0].input.corrections.len(), 1);
+    let live = loaded[0].calculate(year());
+    let read = results(&store, job).await;
+    assert_eq!(read, reports::to_proto(person, &live));
+    assert_ne!(
+        read,
+        reports::to_proto(person, &engine::calculate(&input, year()))
+    );
 }

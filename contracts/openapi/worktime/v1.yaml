@@ -5,6 +5,218 @@ info:
 servers:
 - url: /worktime
 paths:
+  /v1/correction-requests:
+    get:
+      operationId: list_requests
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionRequestPage'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      operationId: create_request
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewCorrectionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionRequest'
+        '201':
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionRequest'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/correction-requests/{id}:
+    get:
+      operationId: get_request
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    patch:
+      operationId: decide
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Decision'
+        required: true
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionRequest'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          description: Precondition Failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '428':
+          description: Precondition Required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/departments/{id}/policy:
     put:
       operationId: assign_department
@@ -226,6 +438,129 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '404':
           description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/persons/{id}/corrections:
+    get:
+      operationId: list_corrections
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionPage'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      operationId: create_correction
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewCorrection'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Correction'
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Correction'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
           content:
             application/problem+json:
               schema:
@@ -515,6 +850,104 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Segment'
+    Correction:
+      type: object
+      required:
+      - id
+      - personId
+      - op
+      - reason
+      - authorPersonId
+      - createdAt
+      properties:
+        authorPersonId:
+          $ref: '#/components/schemas/PersonId'
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          $ref: '#/components/schemas/CorrectionId'
+        op:
+          $ref: '#/components/schemas/Op'
+        personId:
+          $ref: '#/components/schemas/PersonId'
+        reason:
+          type: string
+        requestId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    CorrectionId:
+      type: string
+      format: uuid
+    CorrectionPage:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Correction'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    CorrectionRequest:
+      type: object
+      required:
+      - id
+      - personId
+      - op
+      - reason
+      - state
+      - version
+      - createdAt
+      properties:
+        correctionId:
+          oneOf:
+          - $ref: '#/components/schemas/CorrectionId'
+          - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        decidedBy:
+          oneOf:
+          - $ref: '#/components/schemas/PersonId'
+          - type: 'null'
+        id:
+          type: string
+          format: uuid
+        op:
+          $ref: '#/components/schemas/Op'
+        personId:
+          $ref: '#/components/schemas/PersonId'
+        reason:
+          type: string
+        state:
+          $ref: '#/components/schemas/State'
+        version:
+          type: integer
+          format: int64
+    CorrectionRequestPage:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CorrectionRequest'
+        nextCursor:
+          type:
+          - string
+          - 'null'
     DateRange:
       type: object
       required:
@@ -546,6 +979,19 @@ components:
             format: int64
           propertyNames:
             type: string
+    Decision:
+      type: object
+      required:
+      - decision
+      properties:
+        decision:
+          $ref: '#/components/schemas/DecisionKind'
+    DecisionKind:
+      type: string
+      enum:
+      - approve
+      - reject
+      - withdraw
     EmploymentId:
       type: string
       format: uuid
@@ -786,6 +1232,53 @@ components:
     Minutes:
       type: integer
       format: int64
+    NewAttendanceEvent:
+      type: object
+      required:
+      - at
+      - kind
+      - remote
+      properties:
+        at:
+          type: string
+          format: date-time
+        id:
+          oneOf:
+          - $ref: '#/components/schemas/AttendanceEventId'
+          - type: 'null'
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/AttendanceEventKind'
+        remote:
+          type: boolean
+    NewCorrection:
+      type: object
+      required:
+      - id
+      - op
+      - reason
+      properties:
+        id:
+          type: string
+          format: uuid
+        op:
+          $ref: '#/components/schemas/Op'
+        reason:
+          type: string
+    NewCorrectionRequest:
+      type: object
+      required:
+      - id
+      - op
+      - reason
+      properties:
+        id:
+          type: string
+          format: uuid
+        op:
+          $ref: '#/components/schemas/Op'
+        reason:
+          type: string
     NewPolicy:
       type: object
       required:
@@ -807,6 +1300,132 @@ components:
         validFrom:
           type: string
           format: date
+    OffPlanCategory:
+      type: string
+      enum:
+      - overtime
+      - make_up
+    Op:
+      oneOf:
+      - type: object
+        required:
+        - attendanceEvent
+        - kind
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/NewAttendanceEvent'
+          kind:
+            type: string
+            enum:
+            - add_attendance_event
+      - type: object
+        required:
+        - attendanceEvent
+        - kind
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          kind:
+            type: string
+            enum:
+            - cancel_attendance_event
+      - type: object
+        required:
+        - cancel
+        - add
+        - kind
+        properties:
+          add:
+            $ref: '#/components/schemas/NewAttendanceEvent'
+          cancel:
+            $ref: '#/components/schemas/AttendanceEventId'
+          kind:
+            type: string
+            enum:
+            - replace_attendance_event
+      - type: object
+        required:
+        - segment
+        - employmentId
+        - kind
+        properties:
+          employmentId:
+            $ref: '#/components/schemas/EmploymentId'
+          kind:
+            type: string
+            enum:
+            - assign_segment
+          segment:
+            $ref: '#/components/schemas/AttendanceEventId'
+      - type: object
+        required:
+        - anchor
+        - missing
+        - kind
+        properties:
+          anchor:
+            $ref: '#/components/schemas/AttendanceEventId'
+          kind:
+            type: string
+            enum:
+            - accept_suggestion
+          missing:
+            $ref: '#/components/schemas/AttendanceEventKind'
+      - type: object
+        required:
+        - employmentId
+        - start
+        - end
+        - category
+        - kind
+        properties:
+          category:
+            $ref: '#/components/schemas/OffPlanCategory'
+          employmentId:
+            $ref: '#/components/schemas/EmploymentId'
+          end:
+            type: string
+            format: date-time
+          kind:
+            type: string
+            enum:
+            - approve_off_plan
+          start:
+            type: string
+            format: date-time
+      - type: object
+        required:
+        - employmentId
+        - date
+        - destination
+        - kind
+        properties:
+          date:
+            type: string
+            format: date
+          destination:
+            $ref: '#/components/schemas/OvertimeDestination'
+          employmentId:
+            $ref: '#/components/schemas/EmploymentId'
+          kind:
+            type: string
+            enum:
+            - set_overtime_destination
+      - type: object
+        required:
+        - employmentId
+        - workingDayStart
+        - kind
+        properties:
+          employmentId:
+            $ref: '#/components/schemas/EmploymentId'
+          kind:
+            type: string
+            enum:
+            - accept_dst_warning
+          workingDayStart:
+            type: string
+            format: date-time
     OvertimeDestination:
       type: string
       enum:
@@ -850,6 +1469,9 @@ components:
               type: string
           partial:
             type: boolean
+    PersonId:
+      type: string
+      format: uuid
     Policy:
       type: object
       required:
@@ -1012,6 +1634,13 @@ components:
           format: date
     SegmentKey:
       $ref: '#/components/schemas/AttendanceEventId'
+    State:
+      type: string
+      enum:
+      - submitted
+      - approved
+      - rejected
+      - withdrawn
     SuggestionKey:
       type: object
       required:

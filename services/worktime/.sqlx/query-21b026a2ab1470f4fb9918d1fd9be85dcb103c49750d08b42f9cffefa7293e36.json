@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, person_id, op AS \"op: Json<Op>\", reason, author_person_id, request_id,\n                  first_day AS \"first_day: jiff_sqlx::Date\", last_day AS \"last_day: jiff_sqlx::Date\",\n                  created_at AS \"created_at: jiff_sqlx::Timestamp\"\n           FROM corrections WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "person_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "op: Json<Op>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "op"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "author_person_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "author_person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "first_day: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "first_day"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "last_day: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "last_day"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "21b026a2ab1470f4fb9918d1fd9be85dcb103c49750d08b42f9cffefa7293e36"
+}

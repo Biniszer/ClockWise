@@ -1,6 +1,7 @@
 pub mod access;
 pub mod consumers;
 pub mod copies;
+pub mod corrections;
 pub mod fixtures;
 pub mod http;
 mod load;

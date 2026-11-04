@@ -23,6 +23,9 @@ permissions:
   - name: time_bank.assign
     service: worktime
     description: Switch overtime between time bank and payout.
+  - name: off_plan.approve
+    service: worktime
+    description: Approve time outside the plan as overtime or make-up.
   - name: measures.read
     service: worktime
     description: Read calculated measures of persons within scope.

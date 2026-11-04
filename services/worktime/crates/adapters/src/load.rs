@@ -1,8 +1,9 @@
 use std::collections::{BTreeSet, HashMap};
 
 use engine::{
-    Absence, AbsenceId, AttendanceEvent, AttendanceEventId, DateRange, Employment, EmploymentId,
-    Issue, IssueKind, Minutes, PersonId, PersonInput, PolicyVersion, Temporal, Validity,
+    Absence, AbsenceId, AttendanceEvent, AttendanceEventId, Correction, CorrectionId, DateRange,
+    Employment, EmploymentId, Issue, IssueKind, Minutes, PersonId, PersonInput, PolicyVersion,
+    Temporal, Validity,
 };
 use jiff::ToSpan;
 use jiff::civil;
@@ -122,6 +123,18 @@ pub async fn load(
     )
     .fetch_all(pool)
     .await?;
+    let corrections = sqlx::query!(
+        r#"SELECT c.id, c.person_id, c.op AS "op: Json<crate::corrections::Op>",
+                  c.first_day AS "first_day: jiff_sqlx::Date", c.last_day AS "last_day: jiff_sqlx::Date"
+           FROM unnest($1::uuid[]) AS p(id) JOIN corrections c ON c.person_id = p.id
+           WHERE c.first_day <= $3 AND c.last_day >= $2
+           ORDER BY c.created_at, c.id"#,
+        &ids,
+        lo.to_sqlx() as _,
+        hi.to_sqlx() as _,
+    )
+    .fetch_all(pool)
+    .await?;
     let first_month = lo.first_of_month();
     let plans = sqlx::query!(
         r#"SELECT e.employment_id, e.days
@@ -211,6 +224,29 @@ pub async fn load(
             });
     }
 
+    let mut corrections_by_person: HashMap<Uuid, Vec<(DateRange, Correction)>> = HashMap::new();
+    for row in corrections {
+        let op = row.op.0.to_engine().ok_or_else(|| {
+            LoadError::Data(format!(
+                "correction {} without an attendance event id",
+                row.id
+            ))
+        })?;
+        corrections_by_person
+            .entry(row.person_id)
+            .or_default()
+            .push((
+                DateRange {
+                    start: row.first_day.to_jiff(),
+                    end: row.last_day.to_jiff(),
+                },
+                Correction {
+                    id: CorrectionId(row.id),
+                    op,
+                },
+            ));
+    }
+
     let mut out = Vec::with_capacity(persons.len());
     for person in persons {
         if !known.contains(&person.0) {
@@ -235,7 +271,13 @@ pub async fn load(
             input: PersonInput {
                 time_zone,
                 attendance_events,
-                corrections: Vec::new(),
+                corrections: corrections_by_person
+                    .remove(&person.0)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(days, _)| days.start <= w.end && w.start <= days.end)
+                    .map(|(_, c)| c)
+                    .collect(),
                 employments: list.into_iter().map(|(e, _)| e).collect(),
                 holidays: holidays
                     .iter()
