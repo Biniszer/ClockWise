@@ -30,6 +30,7 @@ func Up(ctx context.Context, pool *pgxpool.Pool) error {
 			goose.NewGoMigration(2, &goose.GoFunc{RunTx: starterRoles}, nil),
 			goose.NewGoMigration(5, &goose.GoFunc{RunTx: addPermissions(readAdditions)}, nil),
 			goose.NewGoMigration(7, &goose.GoFunc{RunTx: addPermissions(badgeAdditions)}, nil),
+			goose.NewGoMigration(10, &goose.GoFunc{RunTx: offPlanApproval}, nil),
 		))
 	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
@@ -86,44 +87,64 @@ var badgeAdditions = map[uuid.UUID][]string{
 	StarterRoles[3].ID: permissions.All,
 }
 
+var offPlanAdditions = map[uuid.UUID][]string{
+	StarterRoles[2].ID: {"off_plan.approve"},
+	StarterRoles[3].ID: permissions.All,
+}
+
 func addPermissions(roles map[uuid.UUID][]string) func(context.Context, *sql.Tx) error {
 	return func(ctx context.Context, tx *sql.Tx) error {
 		return grantStarter(ctx, tx, roles)
 	}
 }
 
+func offPlanApproval(ctx context.Context, tx *sql.Tx) error {
+	if err := grantStarter(ctx, tx, offPlanAdditions); err != nil {
+		return err
+	}
+	return changeStarter(ctx, tx, StarterRoles[0].ID, func(current []string) []string {
+		return slices.DeleteFunc(slices.Clone(current), func(p string) bool { return p == "attendance_event.correct_own" })
+	})
+}
+
 func grantStarter(ctx context.Context, tx *sql.Tx, roles map[uuid.UUID][]string) error {
 	for id, additions := range roles {
-		var (
-			name    string
-			current []string
-			version int64
-		)
-		err := tx.QueryRowContext(ctx, `SELECT name, permissions, version FROM roles WHERE id = $1`, id).
-			Scan(&name, pgtype.NewMap().SQLScanner(&current), &version)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("load starter role %s: %w", id, err)
-		}
-		r, err := organization.NewRole(id, name, append(slices.Clone(current), additions...), permissions.All)
-		if err != nil {
-			return fmt.Errorf("starter role %s: %w", name, err)
-		}
-		if slices.Equal(r.Permissions, current) {
-			continue
-		}
-		r.Version = version + 1
-		if _, err := tx.ExecContext(ctx, `UPDATE roles SET permissions = $2, version = $3 WHERE id = $1`,
-			r.ID, r.Permissions, r.Version); err != nil {
-			return fmt.Errorf("update starter role %s: %w", name, err)
-		}
-		if err := enqueue(ctx, tx, r); err != nil {
+		if err := changeStarter(ctx, tx, id, func(current []string) []string {
+			return append(slices.Clone(current), additions...)
+		}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func changeStarter(ctx context.Context, tx *sql.Tx, id uuid.UUID, change func([]string) []string) error {
+	var (
+		name    string
+		current []string
+		version int64
+	)
+	err := tx.QueryRowContext(ctx, `SELECT name, permissions, version FROM roles WHERE id = $1`, id).
+		Scan(&name, pgtype.NewMap().SQLScanner(&current), &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("load starter role %s: %w", id, err)
+	}
+	r, err := organization.NewRole(id, name, change(current), permissions.All)
+	if err != nil {
+		return fmt.Errorf("starter role %s: %w", name, err)
+	}
+	if slices.Equal(r.Permissions, current) {
+		return nil
+	}
+	r.Version = version + 1
+	if _, err := tx.ExecContext(ctx, `UPDATE roles SET permissions = $2, version = $3 WHERE id = $1`,
+		r.ID, r.Permissions, r.Version); err != nil {
+		return fmt.Errorf("update starter role %s: %w", name, err)
+	}
+	return enqueue(ctx, tx, r)
 }
 
 func enqueue(ctx context.Context, tx *sql.Tx, r organization.Role) error {

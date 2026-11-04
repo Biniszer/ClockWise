@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT data AS \"data: Json<EmploymentData>\" FROM employments_copy WHERE person_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "data: Json<EmploymentData>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "employments_copy",
+            "name": "data"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "503f2e5a1224422c3bba9842ba735a7ba8555faaca04d002f2cd1de89df817dc"
+}

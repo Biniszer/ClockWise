@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT op AS \"op: Json<Op>\" FROM corrections WHERE person_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "op: Json<Op>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "op"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a45533f47bc75d3294ef7a6b08b7f640c24ba9dc8938c1e364d1ac52b7db33ce"
+}

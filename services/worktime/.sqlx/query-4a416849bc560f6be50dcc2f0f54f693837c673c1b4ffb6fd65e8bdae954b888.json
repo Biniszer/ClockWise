@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.person_id, c.op AS \"op: Json<crate::corrections::Op>\",\n                  c.first_day AS \"first_day: jiff_sqlx::Date\", c.last_day AS \"last_day: jiff_sqlx::Date\"\n           FROM unnest($1::uuid[]) AS p(id) JOIN corrections c ON c.person_id = p.id\n           WHERE c.first_day <= $3 AND c.last_day >= $2\n           ORDER BY c.created_at, c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "person_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "op: Json<crate::corrections::Op>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "op"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "first_day: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "first_day"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_day: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "corrections",
+            "name": "last_day"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4a416849bc560f6be50dcc2f0f54f693837c673c1b4ffb6fd65e8bdae954b888"
+}

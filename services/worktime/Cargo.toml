@@ -22,6 +22,7 @@ engine = { path = "crates/engine" }
 infra = { path = "crates/infra" }
 synth = { path = "crates/synth" }
 anyhow = "1.0.104"
+base64 = "0.22.1"
 axum = "0.8.9"
 jiff = { version = "0.2.38", features = ["serde"] }
 jiff-sqlx = { version = "0.2.0", features = ["postgres"] }
@@ -86,7 +87,7 @@ prost-types.workspace = true
 rdkafka.workspace = true
 testcontainers-modules.workspace = true
 aws-lc-rs = "1.19.0"
-base64 = "0.22.1"
+base64.workspace = true
 serde_json.workspace = true
 
 [[bench]]
