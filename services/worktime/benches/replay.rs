@@ -1,6 +1,9 @@
 #![allow(clippy::print_stdout, reason = "the report goes to stdout")]
 
+use std::collections::BTreeMap;
 use std::error::Error;
+use std::process::Command;
+use std::str::FromStr;
 use std::time::{Duration, Instant};
 
 use adapters::consumers::{
@@ -14,14 +17,55 @@ use jiff::ToSpan;
 use jiff::civil::{Date, date};
 use prost::Message;
 use rdkafka::producer::FutureRecord;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::PgPool;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use testcontainers_modules::postgres::Postgres;
 use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use testcontainers_modules::testcontainers::{GenericImage, ImageExt};
+use tokio::sync::watch;
+use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 const DEPARTMENT_COUNT: u64 = 500;
+const MONITOR: &str = "bench-monitor";
+const WAITS: &str = "SELECT coalesce(wait_event_type || ':' || wait_event, 'CPU') FROM pg_stat_activity \
+    WHERE state = 'active' AND backend_type = 'client backend' AND datname = current_database() \
+    AND application_name <> 'bench-monitor'";
+const WINDOW: &str = "SELECT n_tup_ins + n_tup_upd, pg_table_size(relid) / 1048576, pg_indexes_size(relid) / 1048576 \
+    FROM pg_stat_user_tables WHERE relname = 'attendance_events_copy'";
+const IO: &str = "SELECT backend_type, object, context, coalesce(reads, 0), (coalesce(read_bytes, 0) / 1048576)::bigint, \
+    coalesce(writes, 0), (coalesce(write_bytes, 0) / 1048576)::bigint, coalesce(extends, 0), coalesce(hits, 0), \
+    coalesce(evictions, 0), coalesce(fsyncs, 0) FROM pg_stat_io \
+    WHERE coalesce(reads, 0) + coalesce(writes, 0) + coalesce(extends, 0) + coalesce(hits, 0) + coalesce(fsyncs, 0) > 0 \
+    ORDER BY backend_type, object, context";
+const INDEXES: &str = "SELECT indexrelname::text, idx_blks_read, idx_blks_hit FROM pg_statio_user_indexes \
+    WHERE relname = 'attendance_events_copy' ORDER BY indexrelname";
+const WAL: &str =
+    "SELECT wal_records, wal_fpi, (wal_bytes / 1048576)::bigint, wal_buffers_full FROM pg_stat_wal";
+
+type Io = (
+    String,
+    String,
+    String,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+);
+
+struct Window {
+    at: f64,
+    rate: f64,
+    table_mb: i64,
+    indexes_mb: i64,
+    postgres: String,
+    redpanda: String,
+}
 const START: Date = date(2024, 1, 1);
 
 type Events = Vec<(String, Vec<u8>)>;
@@ -187,33 +231,49 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let port = std::net::TcpListener::bind("127.0.0.1:0")?
         .local_addr()?
         .port();
-    let _redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+    let shared_buffers =
+        std::env::var("BENCH_PG_SHARED_BUFFERS").unwrap_or_else(|_| "1GB".to_owned());
+    let redpanda_memory = std::env::var("BENCH_REDPANDA_MEMORY").ok();
+    let covering_after = std::env::var("BENCH_COVERING_AFTER").is_ok_and(|v| v == "1");
+    let mut redpanda_cmd = vec![
+        "redpanda".to_owned(),
+        "start".to_owned(),
+        "--mode=dev-container".to_owned(),
+        "--smp=2".to_owned(),
+        "--kafka-addr=0.0.0.0:9092".to_owned(),
+        format!("--advertise-kafka-addr=127.0.0.1:{port}"),
+    ];
+    if let Some(memory) = &redpanda_memory {
+        redpanda_cmd.push(format!("--memory={memory}"));
+    }
+    let redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(port, 9092.tcp())
-        .with_cmd([
-            "redpanda".to_owned(),
-            "start".to_owned(),
-            "--mode=dev-container".to_owned(),
-            "--smp=2".to_owned(),
-            "--kafka-addr=0.0.0.0:9092".to_owned(),
-            format!("--advertise-kafka-addr=127.0.0.1:{port}"),
-        ])
+        .with_cmd(redpanda_cmd)
         .start()
         .await?;
     let brokers = format!("127.0.0.1:{port}");
     let pg = Postgres::default()
         .with_tag("18.6")
-        .with_cmd(["-c", "shared_buffers=1GB", "-c", "max_wal_size=4GB"])
+        .with_cmd([
+            "-c".to_owned(),
+            format!("shared_buffers={shared_buffers}"),
+            "-c".to_owned(),
+            "max_wal_size=4GB".to_owned(),
+        ])
         .start()
         .await?;
     let pg_port = pg.get_host_port_ipv4(5432).await?;
+    let url = format!("postgres://postgres:postgres@127.0.0.1:{pg_port}/postgres");
     let pool = PgPoolOptions::new()
         .max_connections(8)
-        .connect(&format!(
-            "postgres://postgres:postgres@127.0.0.1:{pg_port}/postgres"
-        ))
+        .connect(&url)
         .await?;
     adapters::MIGRATOR.run(&pool).await?;
+    let monitor = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(PgConnectOptions::from_str(&url)?.application_name(MONITOR))
+        .await?;
 
     let people_count: u64 = std::env::args()
         .skip(1)
@@ -255,8 +315,32 @@ async fn main() -> Result<(), Box<dyn Error>> {
         produced.elapsed().as_secs_f64()
     );
 
-    let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    let covering = if covering_after {
+        let definition: String = sqlx::query_scalar(
+            "SELECT pg_get_indexdef('attendance_events_copy_covering'::regclass)",
+        )
+        .fetch_one(&pool)
+        .await?;
+        sqlx::query("DROP INDEX attendance_events_copy_covering")
+            .execute(&pool)
+            .await?;
+        Some(definition)
+    } else {
+        None
+    };
+    sqlx::query("SELECT pg_stat_reset(), pg_stat_reset_shared('io'), pg_stat_reset_shared('wal')")
+        .execute(&pool)
+        .await?;
+
+    let (stop_tx, stop) = watch::channel(false);
     let started = Instant::now();
+    let waits = tokio::spawn(sample_waits(monitor.clone(), stop.clone()));
+    let windows = tokio::spawn(sample_windows(
+        monitor.clone(),
+        [pg.id().to_owned(), redpanda.id().to_owned()],
+        started,
+        stop.clone(),
+    ));
     let (checks, tasks) = consumers::start(&pool, &brokers, &stop);
     let mut done: Vec<Option<Duration>> = vec![None; checks.len()];
     while done.iter().any(Option::is_none) {
@@ -272,10 +356,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
     for t in tasks {
         t.await?;
     }
+    let waits = waits.await??;
+    let windows = windows.await??;
+    pool.close().await;
+    let io: Vec<Io> = sqlx::query_as(IO).fetch_all(&monitor).await?;
+    let indexes: Vec<(String, i64, i64)> = sqlx::query_as(INDEXES).fetch_all(&monitor).await?;
+    let wal: (i64, i64, i64, i64) = sqlx::query_as(WAL).fetch_one(&monitor).await?;
+    let mut built = None;
+    if let Some(definition) = covering {
+        let t = Instant::now();
+        sqlx::query(sqlx::AssertSqlSafe(definition))
+            .execute(&monitor)
+            .await?;
+        built = Some(t.elapsed().as_secs_f64());
+    }
     let size: String = sqlx::query_scalar(
         "SELECT pg_size_pretty(pg_total_relation_size('attendance_events_copy'))",
     )
-    .fetch_one(&pool)
+    .fetch_one(&monitor)
     .await?;
 
     println!(
@@ -293,7 +391,174 @@ async fn main() -> Result<(), Box<dyn Error>> {
         println!("{topic:<28} {events:>11} {s:>9.1} {rate:>12.0}");
     }
     println!("full replay: {all:.1} s, attendance_events_copy: {size}");
+
+    println!();
+    println!(
+        "parameters: shared_buffers {shared_buffers}, redpanda memory {}, covering index {}",
+        redpanda_memory.as_deref().unwrap_or("default"),
+        if covering_after {
+            "after replay"
+        } else {
+            "during replay"
+        }
+    );
+    if let Some(s) = built {
+        println!("covering index built after replay: {s:.1} s");
+    }
+
+    println!();
+    println!(
+        "{:>7} {:>10} {:>9} {:>11} {:>14} {:>14}",
+        "s", "events/s", "table MB", "indexes MB", "postgres mem", "redpanda mem"
+    );
+    for w in &windows {
+        println!(
+            "{:>7.0} {:>10.0} {:>9} {:>11} {:>14} {:>14}",
+            w.at, w.rate, w.table_mb, w.indexes_mb, w.postgres, w.redpanda
+        );
+    }
+
+    println!();
+    let samples: u64 = waits.values().sum();
+    println!("wait events of active consumer backends, 1 s samples: {samples}");
+    let mut waits: Vec<_> = waits.into_iter().collect();
+    waits.sort_by_key(|w| std::cmp::Reverse(w.1));
+    for (wait, n) in waits {
+        #[allow(clippy::cast_precision_loss, reason = "report only")]
+        let share = n as f64 * 100.0 / samples as f64;
+        println!("{wait:<36} {n:>9} {share:>6.1}%");
+    }
+
+    println!();
+    println!(
+        "{:<20} {:<9} {:<10} {:>11} {:>9} {:>11} {:>9} {:>11} {:>12} {:>10} {:>8}",
+        "pg_stat_io",
+        "object",
+        "context",
+        "reads",
+        "read MB",
+        "writes",
+        "write MB",
+        "extends",
+        "hits",
+        "evictions",
+        "fsyncs"
+    );
+    for (
+        backend,
+        object,
+        context,
+        reads,
+        read_mb,
+        writes,
+        write_mb,
+        extends,
+        hits,
+        evictions,
+        fsyncs,
+    ) in io
+    {
+        println!(
+            "{backend:<20} {object:<9} {context:<10} {reads:>11} {read_mb:>9} {writes:>11} {write_mb:>9} {extends:>11} {hits:>12} {evictions:>10} {fsyncs:>8}"
+        );
+    }
+
+    println!();
+    println!(
+        "{:<36} {:>14} {:>14} {:>7}",
+        "index", "blks read", "blks hit", "hit %"
+    );
+    for (index, read, hit) in indexes {
+        #[allow(clippy::cast_precision_loss, reason = "report only")]
+        let ratio = hit as f64 * 100.0 / (read + hit).max(1) as f64;
+        println!("{index:<36} {read:>14} {hit:>14} {ratio:>6.1}%");
+    }
+
+    let (records, fpi, wal_mb, buffers_full) = wal;
+    println!();
+    println!(
+        "pg_stat_wal: {records} records, {fpi} full page images, {wal_mb} MB, buffers full {buffers_full}"
+    );
     Ok(())
+}
+
+async fn sample_waits(
+    pool: PgPool,
+    mut stop: watch::Receiver<bool>,
+) -> Result<BTreeMap<String, u64>, sqlx::Error> {
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    let mut waits = BTreeMap::new();
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            _ = stop.changed() => break,
+        }
+        for wait in sqlx::query_scalar::<_, String>(WAITS)
+            .fetch_all(&pool)
+            .await?
+        {
+            *waits.entry(wait).or_insert(0) += 1;
+        }
+    }
+    Ok(waits)
+}
+
+async fn sample_windows(
+    pool: PgPool,
+    [postgres, redpanda]: [String; 2],
+    started: Instant,
+    mut stop: watch::Receiver<bool>,
+) -> Result<Vec<Window>, sqlx::Error> {
+    let mut tick = tokio::time::interval(Duration::from_secs(10));
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    tick.tick().await;
+    let (mut windows, mut last_at, mut last_rows) = (Vec::new(), 0.0, 0);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            _ = stop.changed() => break,
+        }
+        let (rows, table_mb, indexes_mb): (i64, i64, i64) =
+            sqlx::query_as(WINDOW).fetch_one(&pool).await?;
+        let at = started.elapsed().as_secs_f64();
+        #[allow(clippy::cast_precision_loss, reason = "report only")]
+        let rate = (rows - last_rows) as f64 / (at - last_at);
+        (last_at, last_rows) = (at, rows);
+        let (postgres, redpanda) = tokio::join!(memory(postgres.clone()), memory(redpanda.clone()));
+        windows.push(Window {
+            at,
+            rate,
+            table_mb,
+            indexes_mb,
+            postgres,
+            redpanda,
+        });
+    }
+    Ok(windows)
+}
+
+async fn memory(container: String) -> String {
+    let out = tokio::task::spawn_blocking(move || {
+        Command::new("docker")
+            .args([
+                "stats",
+                "--no-stream",
+                "--format",
+                "{{.MemUsage}}",
+                &container,
+            ])
+            .output()
+    })
+    .await;
+    match out {
+        Ok(Ok(o)) if o.status.success() => String::from_utf8_lossy(&o.stdout)
+            .split(" / ")
+            .next()
+            .unwrap_or("?")
+            .trim()
+            .to_owned(),
+        _ => "?".to_owned(),
+    }
 }
 
 fn kind(k: engine::AttendanceEventKind) -> att::AttendanceEventKind {
