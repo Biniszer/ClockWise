@@ -111,7 +111,7 @@ fn now() -> Timestamp {
 fn author(actor: Actor) -> Result<Uuid, ApiError> {
     match actor {
         Actor::Person(a) => Ok(a),
-        Actor::Trusted => Err(ApiError::Forbidden),
+        Actor::Trusted => Err(ApiError::Unauthenticated),
     }
 }
 

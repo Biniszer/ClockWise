@@ -675,3 +675,29 @@ async fn t54_tombstone_of_the_author_keeps_the_corrections_of_others() {
     );
     assert_eq!(after, before);
 }
+
+#[tokio::test]
+async fn writes_without_a_person_are_unauthenticated() {
+    let (_pg, pool) = setup().await;
+    let router = adapters::http::trusted_router(pool.clone());
+    for (uri, body) in [
+        (
+            format!("/v1/persons/{}/corrections", id(ANNA)),
+            json!({ "id": new_id(), "op": cancel(ANNA_IN), "reason": "fix" }),
+        ),
+        (
+            "/v1/correction-requests".to_owned(),
+            json!({ "id": new_id(), "op": cancel(ANNA_IN), "reason": "fix" }),
+        ),
+    ] {
+        let request = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(correction_count(&pool).await, 0);
+}
