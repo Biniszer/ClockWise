@@ -7,7 +7,7 @@ name = "adapters"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "engine",
  "infra",
  "jiff",
@@ -1448,7 +1448,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "jiff",
  "jsonwebtoken",
  "opentelemetry",
@@ -4400,7 +4400,7 @@ dependencies = [
  "anyhow",
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "engine",
  "infra",
  "jiff",
