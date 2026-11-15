@@ -130,6 +130,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         start: jiff::civil::date(YEAR, 1, 1),
         end: jiff::civil::date(YEAR, 12, 31),
     };
+    common::machine::report();
     let threads =
         std::env::var("WORKTIME_REPORT_THREADS").unwrap_or_else(|_| "cores - 2".to_owned());
     println!(

@@ -75,6 +75,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let addr = listener.local_addr()?;
     tokio::spawn(axum::serve(listener, router).into_future());
     let http = reqwest::Client::new();
+    common::machine::report();
     println!(
         "live calculation — {people} people in the database, 1 person × month per request, JWT + permission check, {seconds} s per run"
     );

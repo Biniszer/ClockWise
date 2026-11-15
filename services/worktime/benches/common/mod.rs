@@ -1,3 +1,5 @@
+pub mod machine;
+
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
 
