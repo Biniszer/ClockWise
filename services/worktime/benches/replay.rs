@@ -1,5 +1,8 @@
 #![allow(clippy::print_stdout, reason = "the report goes to stdout")]
 
+#[path = "common/machine.rs"]
+mod machine;
+
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::process::Command;
@@ -228,12 +231,14 @@ fn holidays() -> Events {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    machine::report();
     let port = std::net::TcpListener::bind("127.0.0.1:0")?
         .local_addr()?
         .port();
     let shared_buffers =
         std::env::var("BENCH_PG_SHARED_BUFFERS").unwrap_or_else(|_| "1GB".to_owned());
-    let redpanda_memory = std::env::var("BENCH_REDPANDA_MEMORY").ok();
+    let redpanda_memory =
+        std::env::var("BENCH_REDPANDA_MEMORY").unwrap_or_else(|_| "4G".to_owned());
     let covering_after = std::env::var("BENCH_COVERING_AFTER").is_ok_and(|v| v == "1");
     let mut redpanda_cmd = vec![
         "redpanda".to_owned(),
@@ -243,9 +248,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         "--kafka-addr=0.0.0.0:9092".to_owned(),
         format!("--advertise-kafka-addr=127.0.0.1:{port}"),
     ];
-    if let Some(memory) = &redpanda_memory {
-        redpanda_cmd.push(format!("--memory={memory}"));
-    }
+    redpanda_cmd.push(format!("--memory={redpanda_memory}"));
     let redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(port, 9092.tcp())
@@ -395,7 +398,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!();
     println!(
         "parameters: shared_buffers {shared_buffers}, redpanda memory {}, covering index {}",
-        redpanda_memory.as_deref().unwrap_or("default"),
+        redpanda_memory,
         if covering_after {
             "after replay"
         } else {
