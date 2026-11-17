@@ -5,6 +5,8 @@ targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 [advisories]
 ignore = [
     { id = "RUSTSEC-2026-0440", reason = "astral-tokio-tar is unmaintained; reached only through the testcontainers dev-dependency" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable; reached through object_store 0.14.2 (latest), remove when object_store drops it" },
+    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained, not vulnerable; reached through object_store 0.14.2 (latest), remove when object_store drops it" },
 ]
 
 [licenses]
