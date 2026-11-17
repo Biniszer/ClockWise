@@ -23,7 +23,7 @@ use rdkafka::producer::FutureRecord;
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use testcontainers_modules::postgres::Postgres;
-use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
+use testcontainers_modules::testcontainers::core::{IntoContainerPort, Mount, WaitFor};
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use testcontainers_modules::testcontainers::{GenericImage, ImageExt};
 use tokio::sync::watch;
@@ -46,6 +46,8 @@ const INDEXES: &str = "SELECT indexrelname::text, idx_blks_read, idx_blks_hit FR
     WHERE relname = 'attendance_events_copy' ORDER BY indexrelname";
 const WAL: &str =
     "SELECT wal_records, wal_fpi, (wal_bytes / 1048576)::bigint, wal_buffers_full FROM pg_stat_wal";
+const CHECKPOINTS: &str =
+    "SELECT num_timed, num_requested, sync_time::float8 / 1000 FROM pg_stat_checkpointer";
 
 type Io = (
     String,
@@ -229,9 +231,38 @@ fn holidays() -> Events {
         .collect()
 }
 
+fn data_dir(variable: &str) -> Result<Option<String>, Box<dyn Error>> {
+    let Ok(dir) = std::env::var(variable) else {
+        return Ok(None);
+    };
+    let mut entries = std::fs::read_dir(&dir).map_err(|e| format!("{variable}={dir}: {e}"))?;
+    if entries.next().is_some() {
+        return Err(format!("{variable}={dir}: directory is not empty").into());
+    }
+    Ok(Some(dir))
+}
+
+fn dips(windows: &[Window]) -> Option<(f64, f64, f64, f64)> {
+    let mut rates: Vec<f64> = windows.iter().map(|w| w.rate).collect();
+    rates.sort_by(f64::total_cmp);
+    let lowest = *rates.first()?;
+    let median = rates[rates.len() / 2];
+    #[allow(clippy::cast_precision_loss, reason = "report only")]
+    let count = rates.len() as f64;
+    let mean = rates.iter().sum::<f64>() / count;
+    #[allow(clippy::cast_precision_loss, reason = "report only")]
+    let below = rates.iter().filter(|r| **r < median * 0.8).count() as f64 * 100.0 / count;
+    Some((median, mean, below, lowest))
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     machine::report();
+    let max_wal_size = std::env::var("BENCH_PG_MAX_WAL_SIZE").unwrap_or_else(|_| "4GB".to_owned());
+    let checkpoint_timeout = std::env::var("BENCH_PG_CHECKPOINT_TIMEOUT").ok();
+    let pg_data = data_dir("BENCH_PG_DATA_DIR")?;
+    let redpanda_data = data_dir("BENCH_REDPANDA_DATA_DIR")?;
+    let autovacuum_after = std::env::var("BENCH_AUTOVACUUM_AFTER").is_ok_and(|v| v == "1");
     let port = std::net::TcpListener::bind("127.0.0.1:0")?
         .local_addr()?
         .port();
@@ -249,23 +280,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
         format!("--advertise-kafka-addr=127.0.0.1:{port}"),
     ];
     redpanda_cmd.push(format!("--memory={redpanda_memory}"));
-    let redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+    let mut redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(port, 9092.tcp())
-        .with_cmd(redpanda_cmd)
-        .start()
-        .await?;
+        .with_cmd(redpanda_cmd);
+    if let Some(dir) = &redpanda_data {
+        redpanda = redpanda.with_mount(Mount::bind_mount(dir, "/var/lib/redpanda/data"));
+    }
+    let redpanda = redpanda.start().await?;
     let brokers = format!("127.0.0.1:{port}");
-    let pg = Postgres::default()
-        .with_tag("18.6")
-        .with_cmd([
-            "-c".to_owned(),
-            format!("shared_buffers={shared_buffers}"),
-            "-c".to_owned(),
-            "max_wal_size=4GB".to_owned(),
-        ])
-        .start()
-        .await?;
+    let mut pg_cmd = vec![
+        "-c".to_owned(),
+        format!("shared_buffers={shared_buffers}"),
+        "-c".to_owned(),
+        format!("max_wal_size={max_wal_size}"),
+    ];
+    if let Some(timeout) = &checkpoint_timeout {
+        pg_cmd.extend(["-c".to_owned(), format!("checkpoint_timeout={timeout}")]);
+    }
+    let mut pg = Postgres::default().with_tag("18.6").with_cmd(pg_cmd);
+    if let Some(dir) = &pg_data {
+        pg = pg.with_mount(Mount::bind_mount(dir, "/var/lib/postgresql"));
+    }
+    let pg = pg.start().await?;
     let pg_port = pg.get_host_port_ipv4(5432).await?;
     let url = format!("postgres://postgres:postgres@127.0.0.1:{pg_port}/postgres");
     let pool = PgPoolOptions::new()
@@ -331,9 +368,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
-    sqlx::query("SELECT pg_stat_reset(), pg_stat_reset_shared('io'), pg_stat_reset_shared('wal')")
-        .execute(&pool)
-        .await?;
+    if autovacuum_after {
+        sqlx::query("ALTER TABLE attendance_events_copy SET (autovacuum_enabled = false)")
+            .execute(&pool)
+            .await?;
+    }
+    sqlx::query(
+        "SELECT pg_stat_reset(), pg_stat_reset_shared('io'), pg_stat_reset_shared('wal'), \
+         pg_stat_reset_shared('checkpointer')",
+    )
+    .execute(&pool)
+    .await?;
 
     let (stop_tx, stop) = watch::channel(false);
     let started = Instant::now();
@@ -365,6 +410,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let io: Vec<Io> = sqlx::query_as(IO).fetch_all(&monitor).await?;
     let indexes: Vec<(String, i64, i64)> = sqlx::query_as(INDEXES).fetch_all(&monitor).await?;
     let wal: (i64, i64, i64, i64) = sqlx::query_as(WAL).fetch_one(&monitor).await?;
+    let checkpoints: (i64, i64, f64) = sqlx::query_as(CHECKPOINTS).fetch_one(&monitor).await?;
     let mut built = None;
     if let Some(definition) = covering {
         let t = Instant::now();
@@ -372,6 +418,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .execute(&monitor)
             .await?;
         built = Some(t.elapsed().as_secs_f64());
+    }
+    let mut vacuumed = None;
+    if autovacuum_after {
+        let t = Instant::now();
+        sqlx::query("VACUUM (ANALYZE) attendance_events_copy")
+            .execute(&monitor)
+            .await?;
+        vacuumed = Some(t.elapsed().as_secs_f64());
     }
     let size: String = sqlx::query_scalar(
         "SELECT pg_size_pretty(pg_total_relation_size('attendance_events_copy'))",
@@ -396,17 +450,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("full replay: {all:.1} s, attendance_events_copy: {size}");
 
     println!();
-    println!(
-        "parameters: shared_buffers {shared_buffers}, redpanda memory {}, covering index {}",
-        redpanda_memory,
-        if covering_after {
+    let when = |after| {
+        if after {
             "after replay"
         } else {
             "during replay"
         }
+    };
+    println!(
+        "parameters: shared_buffers {shared_buffers}, max_wal_size {max_wal_size}, checkpoint_timeout {}, \
+         redpanda memory {redpanda_memory}, covering index {}, autovacuum {}, postgres data {}, redpanda data {}",
+        checkpoint_timeout.as_deref().unwrap_or("default"),
+        when(covering_after),
+        when(autovacuum_after),
+        pg_data.as_deref().unwrap_or("volume"),
+        redpanda_data.as_deref().unwrap_or("volume"),
     );
     if let Some(s) = built {
         println!("covering index built after replay: {s:.1} s");
+    }
+    if let Some(s) = vacuumed {
+        println!(
+            "vacuum after replay: {s:.1} s, with replay: {:.1} s",
+            all + s
+        );
     }
 
     println!();
@@ -418,6 +485,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         println!(
             "{:>7.0} {:>10.0} {:>9} {:>11} {:>14} {:>14}",
             w.at, w.rate, w.table_mb, w.indexes_mb, w.postgres, w.redpanda
+        );
+    }
+    if let Some((median, mean, below, lowest)) = dips(&windows) {
+        println!(
+            "windows: median {median:.0} events/s, mean {mean:.0}, below 80% of median {below:.1}%, lowest {lowest:.0}"
         );
     }
 
@@ -482,6 +554,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!(
         "pg_stat_wal: {records} records, {fpi} full page images, {wal_mb} MB, buffers full {buffers_full}"
     );
+    let (timed, requested, sync) = checkpoints;
+    println!("pg_stat_checkpointer: {timed} timed, {requested} requested, sync {sync:.1} s");
     Ok(())
 }
 
