@@ -1,9 +1,10 @@
 #![allow(clippy::print_stdout, reason = "the report goes to stdout")]
 
 mod common;
+#[path = "common/role.rs"]
+mod role;
 
 use std::error::Error;
-use std::process::{Child, Command};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -12,6 +13,7 @@ use adapters::reports;
 use engine::DateRange;
 use infra::db::PoolSettings;
 use object_store::ObjectStoreExt;
+use role::{Role, ready};
 use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use testcontainers_modules::testcontainers::{GenericImage, ImageExt};
@@ -21,60 +23,6 @@ const YEAR: i16 = 2026;
 const SCENARIOS: [u64; 3] = [400, 10_000, 100_000];
 const API_ADDR: &str = "127.0.0.1:18105";
 const WORKER_ADDR: &str = "127.0.0.1:18106";
-
-struct Role(Child);
-
-impl Role {
-    fn start(role: &str, addr: &str, cpus: &str, env: &[(&str, &str)]) -> std::io::Result<Self> {
-        let exe = env!("CARGO_BIN_EXE_worktime");
-        let mut command = match std::env::var(cpus) {
-            Ok(list) => {
-                let mut c = Command::new("taskset");
-                c.args(["-c", &list, exe]);
-                c
-            }
-            Err(_) => Command::new(exe),
-        };
-        Ok(Self(
-            command
-                .arg(role)
-                .env("HTTP_ADDR", addr)
-                .envs(env.iter().copied())
-                .env_remove("OTEL_EXPORTER_OTLP_ENDPOINT")
-                .spawn()?,
-        ))
-    }
-
-    fn peak_memory_mb(&self) -> u64 {
-        std::fs::read_to_string(format!("/proc/{}/status", self.0.id()))
-            .ok()
-            .and_then(|s| {
-                s.lines()
-                    .find(|l| l.starts_with("VmHWM:"))
-                    .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
-            })
-            .map_or(0, |kb| kb / 1024)
-    }
-}
-
-impl Drop for Role {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-async fn ready(http: &reqwest::Client, addr: &str) -> Result<(), Box<dyn Error>> {
-    for _ in 0..100 {
-        if let Ok(r) = http.get(format!("http://{addr}/readyz")).send().await
-            && r.status().is_success()
-        {
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    Err(format!("{addr} not ready").into())
-}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {

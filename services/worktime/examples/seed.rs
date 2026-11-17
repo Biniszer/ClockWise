@@ -11,7 +11,8 @@ const BATCH: u64 = 1_000;
 async fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let people: u64 = args.first().map_or(Ok(400), |a| a.parse())?;
-    let year: i16 = args.get(1).map_or(Ok(2026), |a| a.parse())?;
+    let first: i16 = args.get(1).map_or(Ok(2026), |a| a.parse())?;
+    let last: i16 = args.get(2).map_or(Ok(first), |a| a.parse())?;
     let pool = PgPoolOptions::new()
         .max_connections(1)
         .connect(&std::env::var("DATABASE_URL")?)
@@ -24,7 +25,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .map(|i| {
                 (
                     synth::person_id(i),
-                    synth::generate(synth::DEFAULT_SEED, i, year),
+                    synth::generate_years(synth::DEFAULT_SEED, i, first..=last),
                 )
             })
             .collect();

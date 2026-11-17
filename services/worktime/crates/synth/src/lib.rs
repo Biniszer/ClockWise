@@ -67,9 +67,17 @@ pub fn person_id(person_index: u64) -> engine::PersonId {
 }
 
 pub fn generate(seed: u64, person_index: u64, year: i16) -> PersonInput {
+    generate_years(seed, person_index, year..=year)
+}
+
+pub fn generate_years(
+    seed: u64,
+    person_index: u64,
+    years: std::ops::RangeInclusive<i16>,
+) -> PersonInput {
     let mut rng = Rng::new(seed, person_index);
     let tz = TimeZone::get("Europe/Warsaw").unwrap_or(TimeZone::UTC);
-    let holidays = polish_holidays(year);
+    let holidays: Vec<civil::Date> = years.clone().flat_map(polish_holidays).collect();
     let mut ids = Ids {
         person: person_index,
         next: 0,
@@ -77,14 +85,19 @@ pub fn generate(seed: u64, person_index: u64, year: i16) -> PersonInput {
 
     let pattern = pattern(&mut rng);
     let mut employments = vec![employment(
-        &mut rng, &mut ids, &tz, year, &holidays, pattern,
+        &mut rng,
+        &mut ids,
+        &tz,
+        years.clone(),
+        &holidays,
+        pattern,
     )];
     if rng.chance(params::TWO_EMPLOYMENTS) && pattern.allows_second() {
         employments.push(employment(
             &mut rng,
             &mut ids,
             &tz,
-            year,
+            years,
             &holidays,
             Pattern::Evening,
         ));
@@ -199,13 +212,13 @@ fn employment(
     rng: &mut Rng,
     ids: &mut Ids,
     tz: &TimeZone,
-    year: i16,
+    years: std::ops::RangeInclusive<i16>,
     holidays: &[civil::Date],
     pattern: Pattern,
 ) -> Employment {
-    let start = civil::date(year - 1, 12, 1);
-    let first = civil::date(year, 1, 1).saturating_sub(1.day());
-    let last = civil::date(year, 12, 31).saturating_add(1.day());
+    let start = civil::date(*years.start() - 1, 12, 1);
+    let first = civil::date(*years.start(), 1, 1).saturating_sub(1.day());
+    let last = civil::date(*years.end(), 12, 31).saturating_add(1.day());
     let days: Vec<civil::Date> =
         std::iter::successors(Some(first), |d| d.checked_add(1.day()).ok())
             .take_while(|d| *d <= last)
@@ -240,7 +253,9 @@ fn employment(
         )
         .collect::<Vec<_>>();
 
-    let absences = absences(rng, ids, &plans, year);
+    let absences = years
+        .flat_map(|year| absences(rng, ids, &plans, year))
+        .collect();
     let quarterly = rng.chance(params::QUARTERLY);
     Employment {
         id: EmploymentId(ids.next()),
@@ -444,6 +459,26 @@ mod tests {
         assert_eq!(easter(2026), civil::date(2026, 4, 5));
         assert_eq!(easter(2027), civil::date(2027, 3, 28));
         assert!(polish_holidays(2026).contains(&civil::date(2026, 6, 4)));
+    }
+
+    #[test]
+    fn years_continue_one_employment_with_unique_ids() {
+        for i in 0..50 {
+            let p = generate_years(DEFAULT_SEED, i, 2024..=2026);
+            let mut ids: Vec<Uuid> = p.attendance_events.iter().map(|e| e.id.0).collect();
+            for e in &p.employments {
+                let dates: Vec<_> = e.plans.iter().map(|d| d.date).collect();
+                assert_eq!(dates.first(), Some(&civil::date(2023, 12, 31)));
+                assert_eq!(dates.last(), Some(&civil::date(2027, 1, 1)));
+                assert!(dates.windows(2).all(|w| w[1] == w[0].tomorrow().unwrap()));
+                ids.push(e.id.0);
+                ids.extend(e.absences.iter().map(|a| a.id.0));
+            }
+            let count = ids.len();
+            ids.sort();
+            ids.dedup();
+            assert_eq!(ids.len(), count, "person {i}");
+        }
     }
 
     #[test]

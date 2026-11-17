@@ -102,6 +102,10 @@ harness = false
 name = "replay"
 harness = false
 
+[[bench]]
+name = "runtime"
+harness = false
+
 [profile.dev]
 debug = "line-tables-only"
 
