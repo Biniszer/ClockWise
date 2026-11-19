@@ -9,7 +9,7 @@ use engine::{Calculation, DateRange, PersonId, PolicyVersion};
 use jiff::{ToSpan, civil};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use std::sync::LazyLock;
+use std::sync::OnceLock;
 use tokio::sync::Semaphore;
 use utoipa::openapi::content::ContentBuilder;
 use utoipa::openapi::response::ResponseBuilder;
@@ -595,6 +595,17 @@ async fn calculation(
     Query(range): Query<CalculationRange>,
 ) -> Result<Response, ApiError> {
     let range = date_range(range.from, range.to)?;
+    let _heavy = if range.start.saturating_add(LIGHT_RANGE_DAYS.days()) <= range.end {
+        let limit = (pool.options().get_max_connections() as usize / 2).max(1);
+        let permit = HEAVY
+            .get_or_init(|| Semaphore::new(limit))
+            .acquire()
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        Some(permit)
+    } else {
+        None
+    };
     let loaded = crate::load(&pool, &[PersonId(id)], range)
         .await?
         .pop()
@@ -604,13 +615,7 @@ async fn calculation(
         Actor::Person(a) if a != id => Some((a, crate::access::model(&pool, a, &[id]).await?)),
         _ => None,
     };
-    let heavy = range.start.saturating_add(LIGHT_RANGE_DAYS.days()) <= range.end;
-    let permit = (if heavy { &HEAVY } else { &LIGHT })
-        .acquire()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
     let body = tokio::task::spawn_blocking(move || {
-        let _permit = permit;
         let mut result = loaded.calculate(range);
         if let Some((a, model)) = &access
             && !crate::access::filter_calculation(model, *a, &employments, range, &mut result)
@@ -630,9 +635,4 @@ async fn calculation(
 
 const LIGHT_RANGE_DAYS: i64 = 31;
 
-static LIGHT: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(cores()));
-static HEAVY: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new((cores() / 2).max(1)));
-
-fn cores() -> usize {
-    std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
-}
+static HEAVY: OnceLock<Semaphore> = OnceLock::new();
