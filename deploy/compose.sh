@@ -11,10 +11,10 @@ fi
 mkdir -p "$HOME/.local/state/clockwise/$CLOCKWISE_INSTANCE/zitadel"
 
 case "${1:-}" in
-  up) args="up -d --wait" ;;
+  up) args="up -d --wait ${*:2}" ;;
   down) args="down" ;;
   ps) args="ps" ;;
-  *) echo "usage: $0 up|down|ps" >&2; exit 2 ;;
+  *) echo "usage: $0 up [service…]|down|ps" >&2; exit 2 ;;
 esac
 
 exec sops exec-env secrets/local.sops.env "docker compose -f compose/compose.yaml $args"

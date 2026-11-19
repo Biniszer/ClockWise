@@ -27,6 +27,12 @@
       "command": "go mod tidy -diff && ../../tools/run golangci-lint fmt --config ../organization/.golangci.yml --diff ./... && ../../tools/run golangci-lint run --config ../organization/.golangci.yml ./... && ../../tools/run govulncheck ./... && go test -race ./...",
       "options": { "cwd": "{projectRoot}" }
     },
+    "e2e": {
+      "command": "go test -tags e2e -count=1 -v -timeout 30m ./e2e",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["generate", { "projects": ["organization"], "target": "generate" }],
+      "cache": false
+    },
     "migrate": {
       "command": "../../deploy/with-env.sh attendance go run ./cmd/attendance migrate",
       "options": { "cwd": "{projectRoot}" },

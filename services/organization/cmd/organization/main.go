@@ -35,10 +35,10 @@ import (
 const service = "organization"
 
 func main() {
-	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys}
+	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E}
 	run, ok := commands[argument()]
 	if !ok {
-		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token]|badge-keys generate|activate <id>|revoke <id>")
+		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token]|badge-keys generate|activate <id>|revoke <id>|seed-e2e")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
