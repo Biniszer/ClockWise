@@ -6,9 +6,11 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use engine::policy::KpViolation;
 use engine::{Calculation, DateRange, PersonId, PolicyVersion};
-use jiff::civil;
+use jiff::{ToSpan, civil};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use std::sync::OnceLock;
+use tokio::sync::Semaphore;
 use utoipa::openapi::content::ContentBuilder;
 use utoipa::openapi::response::ResponseBuilder;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme};
@@ -591,23 +593,46 @@ async fn calculation(
     actor: Actor,
     PathId(id): PathId<Uuid>,
     Query(range): Query<CalculationRange>,
-) -> Result<Json<Calculation>, ApiError> {
+) -> Result<Response, ApiError> {
     let range = date_range(range.from, range.to)?;
+    let _heavy = if range.start.saturating_add(LIGHT_RANGE_DAYS.days()) <= range.end {
+        let limit = (pool.options().get_max_connections() as usize / 2).max(1);
+        let permit = HEAVY
+            .get_or_init(|| Semaphore::new(limit))
+            .acquire()
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        Some(permit)
+    } else {
+        None
+    };
     let loaded = crate::load(&pool, &[PersonId(id)], range)
         .await?
         .pop()
         .ok_or(ApiError::PersonNotFound)?;
     let employments: Vec<Uuid> = loaded.input.employments.iter().map(|e| e.id.0).collect();
-    let mut result = tokio::task::spawn_blocking(move || loaded.calculate(range))
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    if let Actor::Person(a) = actor
-        && a != id
-    {
-        let model = crate::access::model(&pool, a, &[id]).await?;
-        if !crate::access::filter_calculation(&model, a, &employments, range, &mut result) {
+    let access = match actor {
+        Actor::Person(a) if a != id => Some((a, crate::access::model(&pool, a, &[id]).await?)),
+        _ => None,
+    };
+    let body = tokio::task::spawn_blocking(move || {
+        let mut result = loaded.calculate(range);
+        if let Some((a, model)) = &access
+            && !crate::access::filter_calculation(model, *a, &employments, range, &mut result)
+        {
             return Err(ApiError::Forbidden);
         }
-    }
-    Ok(Json(result))
+        serde_json::to_vec(&result).map_err(|e| ApiError::Internal(e.to_string()))
+    })
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))??;
+    Ok((
+        [(axum::http::header::CONTENT_TYPE, "application/json")],
+        body,
+    )
+        .into_response())
 }
+
+const LIGHT_RANGE_DAYS: i64 = 31;
+
+static HEAVY: OnceLock<Semaphore> = OnceLock::new();

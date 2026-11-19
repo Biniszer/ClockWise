@@ -34,6 +34,11 @@
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
+    "bench-runtime": {
+      "command": "cargo bench --bench runtime --",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
     "bench": {
       "command": "cargo bench -p engine --bench throughput --",
       "options": { "cwd": "{projectRoot}" },

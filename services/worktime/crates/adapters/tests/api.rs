@@ -394,6 +394,52 @@ async fn calculation_of_a_day_matches_the_engine() {
 }
 
 #[tokio::test]
+async fn more_calculations_than_the_limits_all_succeed_with_the_same_body() {
+    let (_pg, pool, router) = setup().await;
+    let person = person_with_day(
+        &pool,
+        &[
+            (1, 6, AttendanceEventKind::In),
+            (2, 14, AttendanceEventKind::Out),
+        ],
+    )
+    .await;
+    let month = format!(
+        "/v1/persons/{}/calculation?from=2026-03-01&to=2026-03-31",
+        person.0
+    );
+    let year = format!(
+        "/v1/persons/{}/calculation?from=2026-01-01&to=2026-12-31",
+        person.0
+    );
+    let response = router
+        .clone()
+        .oneshot(Request::get(&month).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+    let single = [
+        call(&router, "GET", &month, None).await,
+        call(&router, "GET", &year, None).await,
+    ];
+    let n = 4 * std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+
+    let tasks: Vec<_> = (0..n)
+        .flat_map(|_| [(0, month.clone()), (1, year.clone())])
+        .map(|(i, uri)| {
+            let router = router.clone();
+            tokio::spawn(async move { (i, call(&router, "GET", &uri, None).await) })
+        })
+        .collect();
+
+    for t in tasks {
+        let (i, (status, body)) = t.await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, single[i].1);
+    }
+}
+
+#[tokio::test]
 async fn missing_out_is_a_blocking_issue_with_a_suggestion() {
     let (_pg, pool, router) = setup().await;
     let person = person_with_day(&pool, &[(1, 6, AttendanceEventKind::In)]).await;
