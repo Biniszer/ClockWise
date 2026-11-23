@@ -77,6 +77,11 @@ pub(crate) fn apply_corrections(
                 attendance_events.retain(|p| p.id != cancel);
                 attendance_events.push(add);
             }
+            CorrectionOp::ConfirmAttendanceEvent(id) => {
+                if let Some(p) = attendance_events.iter_mut().find(|p| p.id == id) {
+                    p.uncertain = false;
+                }
+            }
             CorrectionOp::AssignSegment { .. }
             | CorrectionOp::AcceptSuggestion(_)
             | CorrectionOp::ApproveOffPlan { .. }
@@ -139,6 +144,36 @@ impl<'a> Parser<'a> {
     }
 
     fn attendance_event(&mut self, p: AttendanceEvent) {
+        self.dispatch(p);
+        if p.uncertain {
+            self.mark_uncertain(p);
+        }
+    }
+
+    fn mark_uncertain(&mut self, p: AttendanceEvent) {
+        let kind = IssueKind::UncertainAttendanceEvent {
+            attendance_event: p.id,
+        };
+        if p.kind == AttendanceEventKind::Out {
+            if let Some((index, id)) = self.last_closed
+                && id == p.id
+                && let Some(segment) = self.segments.get_mut(index)
+            {
+                segment.certain = false;
+                let date = segment.work_date;
+                self.issue(date, kind);
+                return;
+            }
+        } else if let Some(open) = &mut self.open {
+            open.certain = false;
+            open.issues.push(kind);
+            return;
+        }
+        let date = self.ctx.work_date(p.at, p.at);
+        self.issue(date, kind);
+    }
+
+    fn dispatch(&mut self, p: AttendanceEvent) {
         match p.kind {
             AttendanceEventKind::In => self.on_in(p),
             AttendanceEventKind::Out => self.on_out(p),

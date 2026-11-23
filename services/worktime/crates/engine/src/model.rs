@@ -308,6 +308,7 @@ pub enum CorrectionOp {
         employment: EmploymentId,
         working_day_start: Timestamp,
     },
+    ConfirmAttendanceEvent(AttendanceEventId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
