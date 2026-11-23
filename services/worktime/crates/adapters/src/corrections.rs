@@ -83,6 +83,10 @@ pub enum Op {
         #[schema(value_type = String, format = DateTime)]
         working_day_start: Timestamp,
     },
+    ConfirmAttendanceEvent {
+        #[serde(rename = "attendanceEvent")]
+        attendance_event: AttendanceEventId,
+    },
 }
 
 impl Op {
@@ -125,6 +129,9 @@ impl Op {
                 attendance_event: id,
             }
             | Self::ReplaceAttendanceEvent { cancel: id, .. }
+            | Self::ConfirmAttendanceEvent {
+                attendance_event: id,
+            }
             | Self::AssignSegment { segment: id, .. }
             | Self::AcceptSuggestion { anchor: id, .. } => Some(id),
             _ => None,
@@ -235,6 +242,9 @@ impl Op {
                 employment,
                 working_day_start,
             },
+            Self::ConfirmAttendanceEvent { attendance_event } => {
+                CorrectionOp::ConfirmAttendanceEvent(attendance_event)
+            }
         })
     }
 }

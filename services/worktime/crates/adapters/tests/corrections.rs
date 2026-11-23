@@ -677,6 +677,43 @@ async fn t54_tombstone_of_the_author_keeps_the_corrections_of_others() {
 }
 
 #[tokio::test]
+async fn n05_confirming_an_uncertain_event() {
+    let (_pg, pool) = setup().await;
+    let day = date(2026, 2, 12);
+    events(&pool, ANNA, &[(1010, day, 6, AttendanceEventKind::In)]).await;
+    let out = AttendanceEvent {
+        id: AttendanceEventId(id(1011)),
+        at: at(day, 14),
+        kind: AttendanceEventKind::Out,
+        uncertain: true,
+        remote: false,
+    };
+    copies::upsert_attendance_events(&pool, &[v((PersonId(id(ANNA)), out))])
+        .await
+        .unwrap();
+    let uncertain = |c: &Value| {
+        c["issues"].as_array().unwrap().iter().any(|i| {
+            i["code"] == "uncertain_attendance_event" && i["attendanceEvent"] == json!(id(1011))
+        })
+    };
+    let before = calculation(&pool, ANNA, day).await;
+    assert!(uncertain(&before), "{before}");
+    assert_eq!(before["segments"][0]["certain"], json!(false));
+
+    let confirm = json!({ "kind": "confirm_attendance_event", "attendanceEvent": id(1011) });
+    let (status, request) = submit(&pool, ANNA, confirm.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{request}");
+    let (status, _) = correct(&pool, OLA, ANNA, confirm.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = correct(&pool, PIOTR, ANNA, confirm).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    let after = calculation(&pool, ANNA, day).await;
+    assert!(!uncertain(&after), "{after}");
+    assert_eq!(after["segments"][0]["certain"], json!(true));
+}
+
+#[tokio::test]
 async fn writes_without_a_person_are_unauthenticated() {
     let (_pg, pool) = setup().await;
     let router = adapters::http::trusted_router(pool.clone());

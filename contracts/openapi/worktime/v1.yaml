@@ -1128,6 +1128,17 @@ components:
             - exit_without_return
       - type: object
         required:
+        - attendanceEvent
+        - code
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          code:
+            type: string
+            enum:
+            - uncertain_attendance_event
+      - type: object
+        required:
         - segment
         - code
         properties:
@@ -1426,6 +1437,17 @@ components:
           workingDayStart:
             type: string
             format: date-time
+      - type: object
+        required:
+        - attendanceEvent
+        - kind
+        properties:
+          attendanceEvent:
+            $ref: '#/components/schemas/AttendanceEventId'
+          kind:
+            type: string
+            enum:
+            - confirm_attendance_event
     OvertimeDestination:
       type: string
       enum:

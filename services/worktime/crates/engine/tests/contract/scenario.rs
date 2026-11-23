@@ -118,6 +118,15 @@ impl Scenario {
         self
     }
 
+    pub fn uncertain(mut self, label: &str) -> Self {
+        for (l, p) in &mut self.attendance_events {
+            if l == label {
+                p.uncertain = true;
+            }
+        }
+        self
+    }
+
     pub fn correction(mut self, op: CorrectionOp) -> Self {
         let id = CorrectionId(Uuid::from_u128(1_000 + self.corrections.len() as u128));
         self.corrections.push(Correction { id, op });

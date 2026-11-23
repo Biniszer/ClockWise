@@ -249,6 +249,10 @@ pub enum IssueKind {
         #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
     },
+    UncertainAttendanceEvent {
+        #[serde(rename = "attendanceEvent")]
+        attendance_event: AttendanceEventId,
+    },
     MultiDayPair {
         segment: SegmentKey,
     },
