@@ -16,7 +16,7 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 )
 
-var administratorRole = uuid.MustParse("019a3a00-0000-7000-8000-000000000004")
+var AdministratorRole = uuid.MustParse("019a3a00-0000-7000-8000-000000000004")
 
 type IdentityProvider interface {
 	CreateUser(ctx context.Context, firstName, lastName, email string) (string, error)
@@ -138,17 +138,6 @@ func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvide
 				ID: job.ID, NextAttemptAt: retryAt(job.Attempts+1, s.now()), LastError: &reason,
 			})
 		}
-		if err := q.InsertIdentity(ctx, db.InsertIdentityParams{Subject: subject, PersonID: p.ID}); err != nil {
-			return fmt.Errorf("store identity: %w", err)
-		}
-		version, err := q.BumpIdentitiesVersion(ctx, p.ID)
-		if err != nil {
-			return fmt.Errorf("bump identities: %w", err)
-		}
-		subjects, err := q.SubjectsOfPerson(ctx, p.ID)
-		if err != nil {
-			return fmt.Errorf("load identities: %w", err)
-		}
 		if err := q.DeleteIdpJob(ctx, job.ID); err != nil {
 			return fmt.Errorf("drop identity job: %w", err)
 		}
@@ -158,9 +147,33 @@ func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvide
 		if err := publish(personEvent(p)); err != nil {
 			return err
 		}
-		return publish(identitiesEvent(p.ID, subjects, version))
+		return addIdentity(ctx, q, publish, p.ID, subject)
 	})
 	return processed, err
+}
+
+func addIdentity(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, person uuid.UUID, subject string) error {
+	if err := q.InsertIdentity(ctx, db.InsertIdentityParams{Subject: subject, PersonID: person}); err != nil {
+		return fmt.Errorf("store identity: %w", err)
+	}
+	version, err := q.BumpIdentitiesVersion(ctx, person)
+	if err != nil {
+		return fmt.Errorf("bump identities: %w", err)
+	}
+	subjects, err := q.SubjectsOfPerson(ctx, person)
+	if err != nil {
+		return fmt.Errorf("load identities: %w", err)
+	}
+	return publish(identitiesEvent(person, subjects, version))
+}
+
+func (s *Store) AddIdentity(ctx context.Context, person uuid.UUID, subject string) error {
+	return s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
+		if _, err := q.LockPerson(ctx, person); err != nil {
+			return notFound("person", person, err)
+		}
+		return addIdentity(ctx, q, publish, person, subject)
+	})
 }
 
 type BootstrapInput struct {
@@ -219,7 +232,7 @@ func (s *Store) Bootstrap(ctx context.Context, in BootstrapInput) (organization.
 			return err
 		}
 		a := organization.RoleAssignment{
-			ID: newID(), EmploymentID: e.ID, RoleID: administratorRole, Version: 1,
+			ID: newID(), EmploymentID: e.ID, RoleID: AdministratorRole, Version: 1,
 			Scope: organization.Scope{Kind: organization.ScopeOrganization},
 		}
 		scope, err := json.Marshal(a.Scope)

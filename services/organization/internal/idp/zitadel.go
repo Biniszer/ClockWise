@@ -86,6 +86,8 @@ func New(baseURL, userID, keyID string, pemKey []byte) (*Zitadel, error) {
 	}, nil
 }
 
+func (z *Zitadel) Subject() string { return z.userID }
+
 func (z *Zitadel) accessToken(ctx context.Context) (string, error) {
 	z.mu.Lock()
 	defer z.mu.Unlock()
