@@ -199,7 +199,7 @@ async fn t51_department_without_policy_blocks_until_assigned() {
     };
     let no_policy = || async {
         let loaded = adapters::load(&pool, &[person], r).await.unwrap();
-        engine::calculate(&loaded[0].input, r)
+        engine::calculate(&loaded[0].input, r, None)
             .issues
             .iter()
             .any(|i| i.kind == IssueKind::NoPolicy && i.blocks_closing)
@@ -389,7 +389,60 @@ async fn calculation_of_a_day_matches_the_engine() {
     let loaded = adapters::load(&pool, &[person], r).await.unwrap();
     assert_eq!(
         body,
-        serde_json::to_value(engine::calculate(&loaded[0].input, r)).unwrap()
+        serde_json::to_value(engine::calculate(&loaded[0].input, r, None)).unwrap()
+    );
+}
+
+#[tokio::test]
+async fn l11_live_calculation_shows_the_open_segment_in_progress() {
+    let (_pg, pool, router) = setup().await;
+    let person = person_with_day(&pool, &[]).await;
+    let entered = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    let event = AttendanceEvent {
+        id: AttendanceEventId(id(1)),
+        at: entered,
+        kind: AttendanceEventKind::In,
+        uncertain: false,
+        remote: false,
+    };
+    copies::upsert_attendance_events(&pool, &[v((person, event))])
+        .await
+        .unwrap();
+    let today = jiff::Timestamp::now()
+        .to_zoned(TimeZone::get("Europe/Warsaw").unwrap())
+        .date();
+    let r = engine::DateRange {
+        start: today.yesterday().unwrap(),
+        end: today,
+    };
+
+    let (status, body) = call(
+        &router,
+        "GET",
+        &format!(
+            "/v1/persons/{}/calculation?from={}&to={}",
+            person.0, r.start, r.end
+        ),
+        None,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["segments"][0]["inProgress"], json!(true), "{body}");
+    let missing_out = |issues: &[engine::Issue]| {
+        issues
+            .iter()
+            .any(|i| matches!(i.kind, IssueKind::MissingOut { .. }))
+    };
+    let loaded = adapters::load(&pool, &[person], r).await.unwrap();
+    assert!(missing_out(&loaded[0].calculate(r, None).issues));
+    assert!(
+        !body["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["code"] == "missing_out"),
+        "{body}"
     );
 }
 

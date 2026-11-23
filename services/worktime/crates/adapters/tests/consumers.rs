@@ -621,7 +621,7 @@ async fn attendance_events_build_the_attendance_copy() {
     let loaded = adapters::load(&pool, &[PersonId(ORG.person)], range)
         .await
         .unwrap();
-    let day = loaded[0].calculate(range);
+    let day = loaded[0].calculate(range, None);
     let ids: Vec<Uuid> = loaded[0]
         .input
         .attendance_events

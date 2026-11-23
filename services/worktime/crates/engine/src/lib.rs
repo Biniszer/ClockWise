@@ -12,12 +12,16 @@ pub use measures::settlement_periods;
 pub use model::*;
 pub use output::*;
 
-pub fn calculate(input: &PersonInput, range: DateRange) -> Calculation {
+pub fn calculate(
+    input: &PersonInput,
+    range: DateRange,
+    now: Option<jiff::Timestamp>,
+) -> Calculation {
     let ctx = ctx::Ctx::new(input);
-    let (mut segments, mut issues) = segments::build(&ctx, input, &[]);
+    let (mut segments, mut issues) = segments::build(&ctx, input, &[], now);
     let accepted = segments::accepted_suggestions(input, &issues);
     if !accepted.is_empty() {
-        (segments, issues) = segments::build(&ctx, input, &accepted);
+        (segments, issues) = segments::build(&ctx, input, &accepted, now);
     }
 
     let (mut segments, assignment_issues) = assignment::assign(&ctx, input, segments);

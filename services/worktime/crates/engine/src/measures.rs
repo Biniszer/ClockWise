@@ -267,7 +267,8 @@ impl Day<'_> {
         );
         add(&mut m, Measure::DayNorm, extra.day_norm);
 
-        let (late, early) = self.lateness(shifts, &presence);
+        let ongoing = self.parts.iter().find(|s| s.in_progress).map(|s| s.end);
+        let (late, early) = self.lateness(shifts, &presence, ongoing);
         add(&mut m, Measure::Lateness, late);
         add(&mut m, Measure::EarlyLeave, early);
         if p.system == WorkingTimeSystem::Interrupted {
@@ -433,7 +434,12 @@ impl Day<'_> {
         (spans::total(&covered), Some(covered))
     }
 
-    fn lateness(&self, shifts: &[Span], presence: &[Span]) -> (Minutes, Minutes) {
+    fn lateness(
+        &self,
+        shifts: &[Span],
+        presence: &[Span],
+        ongoing: Option<Timestamp>,
+    ) -> (Minutes, Minutes) {
         let away: Vec<Span> = self
             .absences
             .iter()
@@ -457,7 +463,9 @@ impl Day<'_> {
             if l > self.policy.lateness_tolerance {
                 late += l.0;
             }
-            early += Minutes::between(last, until).0.max(0);
+            if ongoing != Some(last) {
+                early += Minutes::between(last, until).0.max(0);
+            }
         }
         (Minutes(late), Minutes(early))
     }

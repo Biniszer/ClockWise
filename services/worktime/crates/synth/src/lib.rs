@@ -541,7 +541,7 @@ mod tests {
             end: civil::date(2026, 12, 31),
         };
         for i in 0..1_000 {
-            let r = engine::calculate(&generate(DEFAULT_SEED, i, 2026), range);
+            let r = engine::calculate(&generate(DEFAULT_SEED, i, 2026), range, None);
             assert!(
                 !r.issues
                     .iter()
