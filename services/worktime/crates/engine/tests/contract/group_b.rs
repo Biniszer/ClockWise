@@ -139,7 +139,7 @@ fn t08_period_cut() {
         start: civil::date(2026, 1, 1),
         end: civil::date(2026, 4, 30),
     };
-    let r = engine::calculate(&input, range);
+    let r = engine::calculate(&input, range, None);
 
     let periods: Vec<_> = r
         .periods

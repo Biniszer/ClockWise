@@ -114,7 +114,7 @@ async fn department_without_policy_gives_no_policy_issue() {
     let loaded = adapters::load(&pool, &[person], range(day, day))
         .await
         .unwrap();
-    let result = engine::calculate(&loaded[0].input, range(day, day));
+    let result = engine::calculate(&loaded[0].input, range(day, day), None);
 
     assert!(
         result
@@ -215,8 +215,8 @@ async fn thousand_people_round_trip_through_the_database() {
         assert_eq!(l.person, *person);
         assert!(l.issues.is_empty());
         assert_eq!(
-            engine::calculate(&l.input, year),
-            engine::calculate(generated, year),
+            engine::calculate(&l.input, year, None),
+            engine::calculate(generated, year, None),
             "person {person:?}"
         );
     }

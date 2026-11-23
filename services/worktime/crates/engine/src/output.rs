@@ -39,6 +39,7 @@ pub struct Segment {
     pub end: Timestamp,
     pub certain: bool,
     pub interruptions: Vec<Interruption>,
+    pub in_progress: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -50,6 +51,7 @@ pub struct Interruption {
     #[schema(value_type = String, format = DateTime)]
     pub end: Timestamp,
     pub certain: bool,
+    pub in_progress: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]

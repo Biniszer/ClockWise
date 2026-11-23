@@ -17,9 +17,10 @@ pub(crate) fn build(
     ctx: &Ctx<'_>,
     input: &PersonInput,
     accepted: &[AttendanceEvent],
+    now: Option<Timestamp>,
 ) -> (Vec<Segment>, Vec<Issue>) {
     let attendance_events = merge_duplicates(ctx, apply_corrections(input, accepted));
-    let mut parser = Parser::new(ctx);
+    let mut parser = Parser::new(ctx, now);
     for p in attendance_events {
         parser.attendance_event(p);
     }
@@ -124,6 +125,7 @@ struct OpenSegment {
 
 struct Parser<'a> {
     ctx: &'a Ctx<'a>,
+    now: Option<Timestamp>,
     open: Option<OpenSegment>,
     last_closed: Option<(usize, AttendanceEventId)>,
     segments: Vec<Segment>,
@@ -132,9 +134,10 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(ctx: &'a Ctx<'a>) -> Self {
+    fn new(ctx: &'a Ctx<'a>, now: Option<Timestamp>) -> Self {
         Self {
             ctx,
+            now,
             open: None,
             last_closed: None,
             segments: Vec::new(),
@@ -256,6 +259,7 @@ impl<'a> Parser<'a> {
                 end: p.at,
                 certain: false,
                 interruptions: Vec::new(),
+                in_progress: false,
             });
             self.last_closed = Some((self.segments.len() - 1, p.id));
         }
@@ -301,6 +305,7 @@ impl<'a> Parser<'a> {
                     start: start.at,
                     end: p.at,
                     certain: true,
+                    in_progress: false,
                 });
             }
             other => {
@@ -339,6 +344,7 @@ impl<'a> Parser<'a> {
             start: start.at,
             end: at,
             certain: false,
+            in_progress: false,
         });
         open.issues.push(IssueKind::OpenBreak {
             attendance_event: start.id,
@@ -404,6 +410,7 @@ impl<'a> Parser<'a> {
             end,
             certain: open.certain && end_is_fact,
             interruptions: open.interruptions,
+            in_progress: false,
         });
         self.segments.len() - 1
     }
@@ -417,7 +424,37 @@ impl<'a> Parser<'a> {
         });
     }
 
+    fn close_in_progress(&mut self, now: Timestamp) {
+        let Some(mut open) = self.open.take() else {
+            return;
+        };
+        if open.first.at > now || now.duration_since(open.first.at) > MAX_PAIR {
+            self.open = Some(open);
+            return;
+        }
+        if let Some((kind, start)) = open.sub.take() {
+            if kind == InterruptionKind::Break {
+                let used = self.used_breaks.entry(open.work_date).or_default();
+                used.0 += Minutes::between(start.at, now).0;
+            }
+            open.interruptions.push(Interruption {
+                kind,
+                start: start.at,
+                end: now,
+                certain: true,
+                in_progress: true,
+            });
+        }
+        let index = self.close(open, now, true);
+        if let Some(segment) = self.segments.get_mut(index) {
+            segment.in_progress = true;
+        }
+    }
+
     fn finish(mut self) -> (Vec<Segment>, Vec<Issue>) {
+        if let Some(now) = self.now {
+            self.close_in_progress(now);
+        }
         self.close_without_out(None);
         self.segments.sort_by_key(|s| s.start);
         (self.segments, self.issues)

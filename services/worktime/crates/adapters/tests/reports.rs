@@ -235,7 +235,10 @@ async fn the_result_file_streams_the_engine_results() {
     let expected: Vec<EmploymentResult> = (0..30)
         .flat_map(|i| {
             let input = synth::generate(synth::DEFAULT_SEED, i, 2026);
-            reports::to_proto(synth::person_id(i), &engine::calculate(&input, year()))
+            reports::to_proto(
+                synth::person_id(i),
+                &engine::calculate(&input, year(), None),
+            )
         })
         .collect();
     assert_eq!(read, expected);
@@ -334,11 +337,11 @@ async fn report_and_calculation_agree_for_a_person_with_a_correction() {
 
     let loaded = adapters::load(&pool, &[person], year()).await.unwrap();
     assert_eq!(loaded[0].input.corrections.len(), 1);
-    let live = loaded[0].calculate(year());
+    let live = loaded[0].calculate(year(), None);
     let read = results(&store, job).await;
     assert_eq!(read, reports::to_proto(person, &live));
     assert_ne!(
         read,
-        reports::to_proto(person, &engine::calculate(&input, year()))
+        reports::to_proto(person, &engine::calculate(&input, year(), None))
     );
 }

@@ -616,7 +616,7 @@ async fn calculation(
         _ => None,
     };
     let body = tokio::task::spawn_blocking(move || {
-        let mut result = loaded.calculate(range);
+        let mut result = loaded.calculate(range, Some(jiff::Timestamp::now()));
         if let Some((a, model)) = &access
             && !crate::access::filter_calculation(model, *a, &employments, range, &mut result)
         {

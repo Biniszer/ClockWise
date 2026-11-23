@@ -58,7 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let results: Vec<_> = pool.install(|| {
                 batch
                     .par_iter()
-                    .map(|p| engine::calculate(p, year))
+                    .map(|p| engine::calculate(p, year, None))
                     .collect()
             });
             compute += started.elapsed();
@@ -117,7 +117,7 @@ fn live_month(seed: u64) -> (f64, f64) {
         };
         let input = month_slice(&people[k % people.len()], range);
         let started = Instant::now();
-        black_box(engine::calculate(&input, range));
+        black_box(engine::calculate(&input, range, None));
         samples.push(started.elapsed().as_secs_f64() * 1_000.0);
     }
     samples.sort_by(f64::total_cmp);

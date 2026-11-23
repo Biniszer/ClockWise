@@ -1002,12 +1002,15 @@ components:
       - start
       - end
       - certain
+      - inProgress
       properties:
         certain:
           type: boolean
         end:
           type: string
           format: date-time
+        inProgress:
+          type: boolean
         kind:
           $ref: '#/components/schemas/InterruptionKind'
         start:
@@ -1632,6 +1635,7 @@ components:
       - end
       - certain
       - interruptions
+      - inProgress
       properties:
         certain:
           type: boolean
@@ -1642,6 +1646,8 @@ components:
         end:
           type: string
           format: date-time
+        inProgress:
+          type: boolean
         interruptions:
           type: array
           items:

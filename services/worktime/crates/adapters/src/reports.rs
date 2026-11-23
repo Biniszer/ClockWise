@@ -249,7 +249,7 @@ fn encode_batch(threads: &ThreadPool, loaded: &[Loaded], range: DateRange) -> Ve
             .par_iter()
             .map(|l| {
                 let mut buf = Vec::new();
-                for message in to_proto(l.person, &l.calculate(range)) {
+                for message in to_proto(l.person, &l.calculate(range, None)) {
                     message
                         .encode_length_delimited(&mut buf)
                         .unwrap_or_default();

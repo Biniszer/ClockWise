@@ -291,6 +291,7 @@ mod tests {
             end,
             certain: true,
             interruptions: Vec::new(),
+            in_progress: false,
         }
     }
 

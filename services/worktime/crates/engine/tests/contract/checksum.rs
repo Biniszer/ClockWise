@@ -4,7 +4,7 @@ use rayon::prelude::*;
 
 const PEOPLE: u64 = 1_000;
 const YEAR: i16 = 2026;
-const EXPECTED: u64 = 0x3393_0f15_dda6_9c32;
+const EXPECTED: u64 = 0x84f1_bdc1_0212_88f6;
 
 fn fnv1a(hash: u64, bytes: &[u8]) -> u64 {
     bytes.iter().fold(hash, |h, b| {
@@ -23,7 +23,7 @@ fn result_of_thousand_people_year_is_unchanged() {
         .map(|i| {
             format!(
                 "{:?}",
-                engine::calculate(&synth::generate(synth::DEFAULT_SEED, i, YEAR), year)
+                engine::calculate(&synth::generate(synth::DEFAULT_SEED, i, YEAR), year, None)
             )
         })
         .collect();

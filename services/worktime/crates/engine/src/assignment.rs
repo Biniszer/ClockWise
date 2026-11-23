@@ -69,6 +69,7 @@ pub(crate) fn assign(
                 end: part.end,
                 certain: segment.certain && part.certain,
                 interruptions: clip(&segment.interruptions, part.start, part.end),
+                in_progress: segment.in_progress,
             });
         }
     }

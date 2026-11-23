@@ -23,8 +23,8 @@ pub struct Loaded {
 }
 
 impl Loaded {
-    pub fn calculate(&self, range: DateRange) -> engine::Calculation {
-        let mut calculation = engine::calculate(&self.input, range);
+    pub fn calculate(&self, range: DateRange, now: Option<jiff::Timestamp>) -> engine::Calculation {
+        let mut calculation = engine::calculate(&self.input, range, now);
         calculation.issues.extend(self.issues.iter().cloned());
         calculation
     }

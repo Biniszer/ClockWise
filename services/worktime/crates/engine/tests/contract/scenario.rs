@@ -23,6 +23,7 @@ pub fn scenario() -> Scenario {
         fte: Fte::FULL,
         absences: Vec::new(),
         bank_opening: Minutes(0),
+        now: None,
     }
 }
 
@@ -64,6 +65,7 @@ pub struct Scenario {
     fte: Fte,
     absences: Vec<Absence>,
     bank_opening: Minutes,
+    now: Option<Timestamp>,
 }
 
 impl Scenario {
@@ -210,7 +212,13 @@ impl Scenario {
                 start: self.day_after(-1),
                 end: self.day_after(7),
             },
+            self.now,
         )
+    }
+
+    pub fn now(mut self, day: i64, time: &str) -> Self {
+        self.now = Some(self.at_on(day, time));
+        self
     }
 
     fn day_after(&self, days: i64) -> civil::Date {
