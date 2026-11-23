@@ -8,7 +8,7 @@ services in Go — communicating through REST at the edge and Kafka events betwe
 
 | Tool | Version | Notes |
 |---|---|---|
-| [Go](https://go.dev/dl/) | ≥ 1.26.10 (see `go.work`) | `gcc` for `go test -race` |
+| [Go](https://go.dev/dl/) | ≥ 1.26.11 (see `go.work`) | `gcc` for `go test -race` |
 | [rustup](https://rustup.rs) | any | installs the toolchain pinned in `rust-toolchain.toml` |
 | [Node.js](https://nodejs.org) | 24 (see `.nvmrc`) | |
 | [pnpm](https://pnpm.io/installation) | see `packageManager` in `package.json` | e.g. `corepack enable` |
