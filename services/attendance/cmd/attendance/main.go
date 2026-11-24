@@ -31,10 +31,10 @@ import (
 const service = "attendance"
 
 func main() {
-	commands := map[string]func() error{"serve": serve, "migrate": migrate}
+	commands := map[string]func() error{"serve": serve, "migrate": migrate, "republish": republish, "reset-offsets": resetOffsets}
 	run, ok := commands[argument()]
 	if !ok {
-		fmt.Fprintln(os.Stderr, "usage: attendance serve|migrate")
+		fmt.Fprintln(os.Stderr, "usage: attendance serve|migrate|republish [--topic <t>]…|reset-offsets <topic>…")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -132,7 +132,7 @@ func serve() error {
 	s := store.New(pool, time.Now, drift, multi)
 	var consumers []*events.Consumer
 	for topic, handle := range store.Handlers() {
-		consumers = append(consumers, &events.Consumer{Pool: pool, Brokers: brokers, Topic: topic, Handle: handle})
+		consumers = append(consumers, &events.Consumer{Pool: pool, Brokers: brokers, Topic: topic, Handle: handle, CopyKeys: store.CopyKeys[topic]})
 	}
 	checks := map[string]health.Check{
 		"database": func(ctx context.Context) error {
@@ -170,4 +170,44 @@ func serve() error {
 	}
 	slog.Info("stopped")
 	return nil
+}
+
+func tooling() (context.Context, context.CancelFunc, *pgxpool.Pool, []string, error) {
+	cfg, err := config.Load(service, ":8102", os.LookupEnv)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	brokers := strings.TrimSpace(os.Getenv("KAFKA_BROKERS"))
+	if brokers == "" {
+		return nil, nil, nil, nil, errors.New("invalid configuration:\nKAFKA_BROKERS: required")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		stop()
+		return nil, nil, nil, nil, fmt.Errorf("database pool: %w", err)
+	}
+	return ctx, func() { pool.Close(); stop() }, pool, strings.Split(brokers, ","), nil
+}
+
+func republish() error {
+	ctx, done, pool, brokers, err := tooling()
+	if err != nil {
+		return err
+	}
+	defer done()
+	return events.RepublishCommand(ctx, pool, brokers, os.Args[2:], store.Sources(), store.EnsureTopics)
+}
+
+func resetOffsets() error {
+	ctx, done, pool, brokers, err := tooling()
+	if err != nil {
+		return err
+	}
+	defer done()
+	var consumed []string
+	for topic := range store.Handlers() {
+		consumed = append(consumed, topic)
+	}
+	return events.ResetCommand(ctx, pool, brokers, os.Args[2:], consumed)
 }

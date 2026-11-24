@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -392,4 +393,39 @@ func TestLeadersDoNotHoldPoolConnections(t *testing.T) {
 		return true
 	})
 	eventually(t, "consumed events", func() bool { return count(t, pool, `SELECT count(*) FROM seen`) == len(names) })
+}
+
+func TestNoEventIsLostWhenLowerIDsCommitLate(t *testing.T) {
+	t.Parallel()
+	pool, name := database(t), topic(t, 3)
+	relay(t, pool)
+	consume(t, pool, name, recording)
+	const writers, each = 16, 150
+	var wg sync.WaitGroup
+	for w := range writers {
+		wg.Go(func() {
+			ctx := context.Background()
+			for i := range each {
+				tx, err := pool.Begin(ctx)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				key := fmt.Sprintf("w%d-%d", w, i)
+				if err := Enqueue(ctx, tx, Event{Topic: name, Type: "clockwise.test.v1", Source: "test", Key: []byte(key), ID: uuid.New(), Payload: []byte(key)}); err != nil {
+					t.Error(err)
+					return
+				}
+				time.Sleep(time.Duration(i%7) * time.Millisecond)
+				if err := tx.Commit(ctx); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+
+	eventually(t, "an empty outbox", func() bool { return count(t, pool, `SELECT count(*) FROM outbox`) == 0 })
+	eventually(t, "every event", func() bool { return count(t, pool, `SELECT count(DISTINCT key) FROM seen`) == writers*each })
 }

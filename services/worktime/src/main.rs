@@ -27,8 +27,11 @@ fn main() -> ExitCode {
     }
     let role = match args.as_slice() {
         [r] if matches!(r.as_str(), "api" | "migrate" | "worker-reports") => r.clone(),
+        [r, ..] if matches!(r.as_str(), "republish" | "reset-offsets") => r.clone(),
         _ => {
-            eprintln!("usage: worktime api|migrate|worker-reports|openapi");
+            eprintln!(
+                "usage: worktime api|migrate|worker-reports|openapi|republish [--topic <t>]…|reset-offsets <topic>…"
+            );
             return ExitCode::from(2);
         }
     };
@@ -45,6 +48,8 @@ fn main() -> ExitCode {
             rt.block_on(async {
                 match role.as_str() {
                     "migrate" => migrate(config).await,
+                    "republish" => republish(config, &args[1..]).await,
+                    "reset-offsets" => reset_offsets(config, &args[1..]).await,
                     "worker-reports" => worker_reports(config).await,
                     _ => api(config).await,
                 }
@@ -120,6 +125,62 @@ async fn migrate(config: Config) -> anyhow::Result<()> {
     let pool = infra::db::pool(&config.database_url, &PoolSettings::new(1, "0"))
         .context("database pool")?;
     adapters::MIGRATOR.run(&pool).await.context("migrate")?;
+    Ok(())
+}
+
+const STATE_TOPICS: &[infra::events::Source] = &[];
+
+async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
+    let mut topics = Vec::new();
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        match (flag.as_str(), rest.next()) {
+            ("--topic", Some(topic)) => topics.push(topic.as_str()),
+            _ => anyhow::bail!("usage: worktime republish [--topic <t>]…"),
+        }
+    }
+    let mut chosen = Vec::new();
+    for topic in &topics {
+        let source = STATE_TOPICS
+            .iter()
+            .find(|s| s.topic == *topic)
+            .with_context(|| format!("unknown topic: {topic}"))?;
+        chosen.push(*source);
+    }
+    if topics.is_empty() {
+        chosen = STATE_TOPICS.to_vec();
+    }
+    if chosen.is_empty() {
+        eprintln!("no state topics");
+        return Ok(());
+    }
+    let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
+    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(4, "0"))
+        .context("database pool")?;
+    infra::events::republish(&pool, &brokers, &chosen)
+        .await
+        .map_err(|e| anyhow::anyhow!(e))
+}
+
+async fn reset_offsets(config: Config, topics: &[String]) -> anyhow::Result<()> {
+    if topics.is_empty() {
+        anyhow::bail!("usage: worktime reset-offsets <topic>…");
+    }
+    if let Some(unknown) = topics
+        .iter()
+        .find(|t| !adapters::consumers::CONSUMED.contains(&t.as_str()))
+    {
+        anyhow::bail!("unknown topic: {unknown} is not consumed here");
+    }
+    let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
+    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(2, "0"))
+        .context("database pool")?;
+    for topic in topics {
+        infra::events::reset_offsets(&pool, &brokers, topic)
+            .await
+            .map_err(|e| anyhow::anyhow!(e))?;
+        eprintln!("{topic}: offsets reset, rebuild starts with the consumer");
+    }
     Ok(())
 }
 

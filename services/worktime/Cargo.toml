@@ -106,6 +106,10 @@ harness = false
 name = "runtime"
 harness = false
 
+[[bench]]
+name = "rebuild"
+harness = false
+
 [profile.dev]
 debug = "line-tables-only"
 

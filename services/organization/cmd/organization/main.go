@@ -35,10 +35,10 @@ import (
 const service = "organization"
 
 func main() {
-	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E}
+	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish}
 	run, ok := commands[argument()]
 	if !ok {
-		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token]|badge-keys generate|activate <id>|revoke <id>|seed-e2e")
+		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token]|badge-keys generate|activate <id>|revoke <id>|seed-e2e|republish [--topic <t>]…")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -309,4 +309,23 @@ func badgeKeys() error {
 	}
 	fmt.Printf("badge key %s revoked (version %d)\n", k.ID, k.Version)
 	return nil
+}
+
+func republish() error {
+	cfg, err := config.Load(service, ":8101", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	values, err := env("KAFKA_BROKERS")
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database pool: %w", err)
+	}
+	defer pool.Close()
+	return events.RepublishCommand(ctx, pool, strings.Split(values["KAFKA_BROKERS"], ","), os.Args[2:], store.Sources(), store.EnsureTopics)
 }

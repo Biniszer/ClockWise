@@ -28,10 +28,13 @@ type Consumer struct {
 	Handle      Handler
 	RetryDelays []time.Duration
 
-	ready  atomic.Bool
-	mu     sync.Mutex
-	next   map[int32]int64
-	target map[int32]int64
+	CopyKeys string
+
+	ready   atomic.Bool
+	mu      sync.Mutex
+	next    map[int32]int64
+	target  map[int32]int64
+	rebuild map[int32]int64
 }
 
 func (c *Consumer) Check(context.Context) error {
@@ -78,6 +81,15 @@ func (c *Consumer) lead(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if c.rebuild, err = c.rebuildTargets(ctx); err != nil {
+		return err
+	}
+	if c.rebuild != nil {
+		if next, err = c.restartLostRebuild(ctx, next); err != nil {
+			return err
+		}
+		c.ready.Store(true)
+	}
 	client, err := kgo.NewClient(kgo.SeedBrokers(c.Brokers...))
 	if err != nil {
 		return fmt.Errorf("kafka client: %w", err)
@@ -114,6 +126,9 @@ func (c *Consumer) lead(ctx context.Context) error {
 	}
 	defer consumer.Close()
 	for {
+		if err := c.finishRebuild(ctx); err != nil {
+			return err
+		}
 		fetches := consumer.PollFetches(ctx)
 		if ctx.Err() != nil {
 			return nil
@@ -199,6 +214,9 @@ func (c *Consumer) single(ctx context.Context, client *kgo.Client, partition int
 	if err := client.ProduceSync(ctx, dead).FirstErr(); err != nil {
 		return fmt.Errorf("dead letter: %w", err)
 	}
+	if err := c.markSeen(ctx, c.Pool, []Received{r}); err != nil {
+		return err
+	}
 	return c.saveOffset(ctx, partition, r.Offset+1)
 }
 
@@ -209,6 +227,9 @@ func (c *Consumer) commit(ctx context.Context, partition int32, batch []Received
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if err := c.Handle(ctx, tx, batch); err != nil {
+		return err
+	}
+	if err := c.markSeen(ctx, tx, batch); err != nil {
 		return err
 	}
 	next := batch[len(batch)-1].Offset + 1

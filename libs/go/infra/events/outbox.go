@@ -27,6 +27,20 @@ CREATE TABLE IF NOT EXISTS consumer_offsets (
     next_offset bigint NOT NULL,
     PRIMARY KEY (topic, partition)
 );
+` + RebuildSchema
+
+const RebuildSchema = `
+CREATE TABLE IF NOT EXISTS consumer_rebuilds (
+    topic text NOT NULL,
+    partition integer NOT NULL,
+    target bigint NOT NULL,
+    PRIMARY KEY (topic, partition)
+);
+CREATE UNLOGGED TABLE IF NOT EXISTS rebuild_keys (
+    topic text NOT NULL,
+    key bytea NOT NULL,
+    PRIMARY KEY (topic, key)
+);
 `
 
 const notifyChannel = "outbox"

@@ -77,3 +77,9 @@ DELETE FROM identities_copy WHERE person_id = $1;
 
 -- name: PersonBySubject :one
 SELECT person_id FROM identities_copy WHERE subjects @> ARRAY[sqlc.arg(subject)::text] LIMIT 1;
+
+-- name: EventsAfter :many
+SELECT * FROM attendance_events
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
