@@ -26,13 +26,17 @@ const WORKER_ADDR: &str = "127.0.0.1:18106";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let args: Vec<u64> = std::env::args()
+    let year = DateRange {
+        start: jiff::civil::date(YEAR, 1, 1),
+        end: jiff::civil::date(YEAR, 12, 31),
+    };
+    let args: Vec<(u64, DateRange)> = std::env::args()
         .skip(1)
         .filter(|a| a != "--bench")
-        .map(|a| a.parse())
+        .map(|a| scenario(&a, year))
         .collect::<Result<_, _>>()?;
     let scenarios = if args.is_empty() {
-        SCENARIOS.to_vec()
+        SCENARIOS.iter().map(|&n| (n, year)).collect()
     } else {
         args
     };
@@ -74,24 +78,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let worker = Role::start("worker-reports", WORKER_ADDR, "BENCH_WORKER_CPUS", &[])?;
     ready(&http, API_ADDR).await?;
     ready(&http, WORKER_ADDR).await?;
-    let year = DateRange {
-        start: jiff::civil::date(YEAR, 1, 1),
-        end: jiff::civil::date(YEAR, 12, 31),
-    };
     common::machine::report();
     let threads =
         std::env::var("WORKTIME_REPORT_THREADS").unwrap_or_else(|_| "cores - 2".to_owned());
     println!(
-        "reports — year {YEAR}, api and worker-reports as separate processes, report threads: {threads}, cpus: api {}, worker {}, live API probed by 1 client",
+        "reports — default range year {YEAR}, api and worker-reports as separate processes, report threads: {threads}, cpus: api {}, worker {}, live API probed by 1 client",
         std::env::var("BENCH_API_CPUS").unwrap_or_else(|_| "all".to_owned()),
         std::env::var("BENCH_WORKER_CPUS").unwrap_or_else(|_| "all".to_owned()),
     );
 
     let mut runs = Vec::new();
-    for people in scenarios {
+    for (people, range) in scenarios {
         let persons: Vec<_> = (0..people).map(synth::person_id).collect();
         let job = Uuid::now_v7();
-        reports::enqueue(&pool, job, &persons, year).await?;
+        let requested = Instant::now();
+        reports::enqueue(&pool, job, &persons, range).await?;
 
         let running = Arc::new(AtomicBool::new(true));
         let probe = {
@@ -136,6 +137,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         };
+        let total = requested.elapsed().as_secs_f64();
         running.store(false, Ordering::Relaxed);
         let (mut latencies, failed) = probe.await?;
         if failed > 0 {
@@ -153,12 +155,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .await
             .map_or(0.0, |m| m.size as f64 / 1_048_576.0);
         println!(
-            "{people:>7} people × year: {seconds:>7.2} s  {:>7.0} people/s  file {size_mb:>7.1} MB  API p95 during {p95:.1} ms ({} probes)  {status}",
+            "{people:>7} people × {}..{}: {seconds:>7.2} s (requested → done {total:.2} s)  {:>7.0} people/s  file {size_mb:>7.1} MB  API p95 during {p95:.1} ms ({} probes)  {status}",
+            range.start,
+            range.end,
             people as f64 / seconds.max(f64::EPSILON),
             latencies.len(),
         );
         runs.push(format!(
-            r#"{{"people":{people},"seconds":{seconds:.2},"file_mb":{size_mb:.1},"api_p95_ms":{p95:.1},"status":"{status}"}}"#
+            r#"{{"people":{people},"from":"{}","to":"{}","requested_to_done":{total:.2},"seconds":{seconds:.2},"file_mb":{size_mb:.1},"api_p95_ms":{p95:.1},"status":"{status}"}}"#,
+            range.start,
+            range.end
         ));
     }
     let (api_mb, worker_mb) = (api.peak_memory_mb(), worker.peak_memory_mb());
@@ -168,4 +174,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
         runs.join(",")
     );
     Ok(())
+}
+
+fn scenario(arg: &str, year: DateRange) -> Result<(u64, DateRange), Box<dyn Error>> {
+    let Some((people, range)) = arg.split_once('@') else {
+        return Ok((arg.parse()?, year));
+    };
+    let (start, end) = range
+        .split_once("..")
+        .ok_or_else(|| format!("scenario {arg}: expected people@from..to"))?;
+    Ok((
+        people.parse()?,
+        DateRange {
+            start: start.parse()?,
+            end: end.parse()?,
+        },
+    ))
 }

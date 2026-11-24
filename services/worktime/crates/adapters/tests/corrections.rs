@@ -39,7 +39,7 @@ const ANNA_IN: u128 = 1000;
 
 fn at(day: Date, hour: i8) -> Timestamp {
     day.at(hour, 0, 0, 0)
-        .to_zoned(TimeZone::get("Europe/Warsaw").unwrap())
+        .to_zoned_datetime(TimeZone::get("Europe/Warsaw").unwrap())
         .unwrap()
         .timestamp()
 }

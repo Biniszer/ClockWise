@@ -104,12 +104,12 @@ pub async fn load(
     let hi = windows.values().map(|w| w.end).max().unwrap_or(range.end);
     let from = lo
         .saturating_sub(1.day())
-        .to_zoned(TimeZone::UTC)
+        .to_zoned_datetime(TimeZone::UTC)
         .map_err(data_error)?
         .timestamp();
     let until = hi
         .saturating_add(2.days())
-        .to_zoned(TimeZone::UTC)
+        .to_zoned_datetime(TimeZone::UTC)
         .map_err(data_error)?
         .timestamp();
 

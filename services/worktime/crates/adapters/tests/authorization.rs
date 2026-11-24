@@ -140,7 +140,7 @@ async fn setup() -> (impl Drop, PgPool) {
         .map(|(day, hour, n)| {
             let at = date(2026, 2, day)
                 .at(hour, 0, 0, 0)
-                .to_zoned(tz.clone())
+                .to_zoned_datetime(tz.clone())
                 .unwrap()
                 .timestamp();
             let kind = if hour == 6 {

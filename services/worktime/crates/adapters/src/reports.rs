@@ -54,6 +54,14 @@ pub fn store(bucket: &str) -> Result<AmazonS3, object_store::Error> {
     AmazonS3Builder::from_env().with_bucket_name(bucket).build()
 }
 
+pub const JOBS_CHANNEL: &str = "report_jobs";
+
+pub async fn listen(pool: &PgPool) -> sqlx::Result<sqlx::postgres::PgListener> {
+    let mut jobs = sqlx::postgres::PgListener::connect_with(pool).await?;
+    jobs.listen(JOBS_CHANNEL).await?;
+    Ok(jobs)
+}
+
 pub async fn enqueue(
     pool: &PgPool,
     id: Uuid,
@@ -72,6 +80,12 @@ pub async fn enqueue(
     .execute(pool)
     .await?
     .rows_affected();
+    if inserted == 1 {
+        sqlx::query("SELECT pg_notify($1, '')")
+            .bind(JOBS_CHANNEL)
+            .execute(pool)
+            .await?;
+    }
     Ok(inserted == 1)
 }
 

@@ -404,7 +404,7 @@ fn policy(system: WorkingTimeSystem, months: u8) -> PolicyVersion {
 
 fn at(tz: &TimeZone, date: civil::Date, hour: i8, minute: i8) -> Option<Timestamp> {
     date.at(hour, minute, 0, 0)
-        .to_zoned(tz.clone())
+        .to_zoned_datetime(tz.clone())
         .ok()
         .map(|z| z.timestamp())
 }

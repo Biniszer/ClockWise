@@ -160,7 +160,7 @@ impl Scenario {
         let t: civil::Time = time.parse().unwrap();
         self.day_after(day)
             .to_datetime(t)
-            .to_zoned(self.tz.clone())
+            .to_zoned_datetime(self.tz.clone())
             .unwrap()
             .timestamp()
     }

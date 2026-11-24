@@ -218,6 +218,9 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
         },
         config.shutdown_timeout,
     ));
+    let mut jobs = adapters::reports::listen(&pool)
+        .await
+        .context("listen for report jobs")?;
     tracing::info!(addr = %config.http_addr, instance = %config.instance, "worker-reports started");
     while !*stop.borrow() {
         let processed = async {
@@ -230,6 +233,12 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
             Ok(None) => {
                 tokio::select! {
                     () = tokio::time::sleep(IDLE_POLL) => {}
+                    notified = jobs.recv() => {
+                        if let Err(e) = notified {
+                            tracing::warn!(error = %e, "report job notifications");
+                            tokio::time::sleep(IDLE_POLL).await;
+                        }
+                    }
                     _ = stop.changed() => {}
                 }
             }

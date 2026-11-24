@@ -305,7 +305,7 @@ pub async fn check(
     }
     let utc: Vec<Date> = instants
         .iter()
-        .map(|t| t.to_zoned(TimeZone::UTC).date())
+        .map(|t| t.to_zoned_datetime(TimeZone::UTC).date())
         .chain(dates.iter().copied())
         .collect();
     let (Some(lo), Some(hi)) = (utc.iter().min(), utc.iter().max()) else {

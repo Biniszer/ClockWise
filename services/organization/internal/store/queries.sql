@@ -28,8 +28,7 @@ WHERE (sqlc.arg(visible_all)::bool
   AND (sqlc.narg(prefix)::text IS NULL
        OR lower(last_name) LIKE sqlc.narg(prefix)::text
        OR employee_number = sqlc.narg(exact)::text)
-  AND (sqlc.narg(after_name)::text IS NULL
-       OR (lower(last_name), id) > (sqlc.narg(after_name)::text, sqlc.narg(after_id)::uuid))
+  AND (lower(last_name), id) > (sqlc.arg(after_name)::text, sqlc.arg(after_id)::uuid)
 ORDER BY lower(last_name), id
 LIMIT sqlc.arg(max_rows);
 
@@ -51,7 +50,7 @@ SELECT * FROM employments WHERE person_id = $1 ORDER BY id;
 
 -- name: ListEmploymentsOfPerson :many
 SELECT * FROM employments
-WHERE person_id = $1 AND (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid)
+WHERE person_id = $1 AND id > sqlc.arg(after_id)::uuid
 ORDER BY id
 LIMIT sqlc.arg(max_rows);
 
@@ -62,13 +61,13 @@ WHERE e.start_date <= sqlc.arg(on_date)::date
   AND (SELECT d->>'value' FROM jsonb_array_elements(e.axes->'department') d
        WHERE (d->>'from')::date <= sqlc.arg(on_date)::date
        ORDER BY (d->>'from')::date DESC LIMIT 1) = sqlc.arg(department_id)::text
-  AND (sqlc.narg(after_id)::uuid IS NULL OR e.id > sqlc.narg(after_id)::uuid)
+  AND e.id > sqlc.arg(after_id)::uuid
 ORDER BY e.id
 LIMIT sqlc.arg(max_rows);
 
 -- name: ListAllEmployments :many
 SELECT * FROM employments
-WHERE sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid
+WHERE id > sqlc.arg(after_id)::uuid
 ORDER BY id
 LIMIT sqlc.arg(max_rows);
 
@@ -107,7 +106,7 @@ SELECT EXISTS (SELECT 1 FROM role_assignments WHERE role_id = $1);
 
 -- name: ListRoles :many
 SELECT * FROM roles
-WHERE sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid
+WHERE id > sqlc.arg(after_id)::uuid
 ORDER BY id
 LIMIT sqlc.arg(max_rows);
 
@@ -133,7 +132,7 @@ SELECT id FROM role_assignments WHERE employment_id = $1 ORDER BY id;
 SELECT * FROM role_assignments
 WHERE (sqlc.narg(employment_id)::uuid IS NULL OR employment_id = sqlc.narg(employment_id)::uuid)
   AND (sqlc.narg(role_id)::uuid IS NULL OR role_id = sqlc.narg(role_id)::uuid)
-  AND (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid)
+  AND id > sqlc.arg(after_id)::uuid
 ORDER BY id
 LIMIT sqlc.arg(max_rows);
 
@@ -198,7 +197,7 @@ WHERE NOT EXISTS (
         SELECT 1 FROM employments e
         WHERE e.person_id = p.id AND (e.end_date IS NULL OR e.end_date >= sqlc.arg(cutoff)::date))
   AND (EXISTS (SELECT 1 FROM employments e WHERE e.person_id = p.id) OR p.created_at < sqlc.arg(cutoff)::date)
-  AND (sqlc.narg(after_id)::uuid IS NULL OR p.id > sqlc.narg(after_id)::uuid)
+  AND p.id > sqlc.arg(after_id)::uuid
 ORDER BY p.id
 LIMIT sqlc.arg(max_rows);
 
@@ -288,7 +287,7 @@ UPDATE devices SET name = $2, status = $3, retiring_from = $4, retiring_until = 
 
 -- name: ListDevices :many
 SELECT * FROM devices
-WHERE sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid
+WHERE id > sqlc.arg(after_id)::uuid
 ORDER BY id
 LIMIT sqlc.arg(max_rows);
 

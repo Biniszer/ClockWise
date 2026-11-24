@@ -19,7 +19,7 @@ async fn older_version_never_overwrites_newer() {
     let at = |h| {
         date(2026, 3, 2)
             .at(h, 0, 0, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap()
             .timestamp()
     };
@@ -94,7 +94,12 @@ async fn department_without_policy_gives_no_policy_issue() {
     employment(&pool, person, id(11), bare).await;
     let day = date(2026, 3, 2);
     let tz = TimeZone::get("Europe/Warsaw").unwrap();
-    let at = |h| day.at(h, 0, 0, 0).to_zoned(tz.clone()).unwrap().timestamp();
+    let at = |h| {
+        day.at(h, 0, 0, 0)
+            .to_zoned_datetime(tz.clone())
+            .unwrap()
+            .timestamp()
+    };
     let plan = PlanMonth {
         employment: EmploymentId(id(11)),
         person,
@@ -155,7 +160,11 @@ async fn night_shift_from_the_day_before_the_range_is_loaded() {
             person,
             AttendanceEvent {
                 id: AttendanceEventId(id(n)),
-                at: d.at(h, 0, 0, 0).to_zoned(tz.clone()).unwrap().timestamp(),
+                at: d
+                    .at(h, 0, 0, 0)
+                    .to_zoned_datetime(tz.clone())
+                    .unwrap()
+                    .timestamp(),
                 kind,
                 uncertain: false,
                 remote: false,
