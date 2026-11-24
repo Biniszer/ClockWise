@@ -310,3 +310,65 @@ UPDATE devices SET status = $2, subject = $3, idp_key_id = $4, version = $5 WHER
 
 -- name: InsertDeactivateDeviceJob :exec
 INSERT INTO idp_jobs (id, kind, subject) VALUES ($1, 'deactivate_device', $2);
+
+-- name: PersonsAfter :many
+SELECT * FROM persons
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: EmploymentsAfter :many
+SELECT * FROM employments
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: DepartmentsAfter :many
+SELECT * FROM departments
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: RolesAfter :many
+SELECT * FROM roles
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: RoleAssignmentsAfter :many
+SELECT * FROM role_assignments
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: BadgesAfter :many
+SELECT * FROM badges
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: BadgeKeysAfter :many
+SELECT * FROM badge_keys
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: DevicesAfter :many
+SELECT * FROM devices
+WHERE id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: HolidaysAfter :many
+SELECT * FROM holidays
+WHERE year > sqlc.arg(after_year)::int
+ORDER BY year
+LIMIT sqlc.arg(max_rows);
+
+-- name: IdentitiesAfter :many
+SELECT p.id, p.identities_version, array_agg(i.subject ORDER BY i.subject)::text[] AS subjects
+FROM persons p JOIN identities i ON i.person_id = p.id
+WHERE p.id > sqlc.arg(after_id)::uuid
+GROUP BY p.id
+ORDER BY p.id
+LIMIT sqlc.arg(max_rows);

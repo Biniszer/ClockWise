@@ -13,7 +13,7 @@ import (
 
 const (
 	relayLock  = 0x0C10_C000_0001
-	relayBatch = 500
+	relayBatch = 5000
 	relayPoll  = time.Second
 )
 
@@ -85,19 +85,21 @@ func (r *Relay) drain(ctx context.Context) (int, error) {
 	}
 	var (
 		records []*kgo.Record
-		last    int64
+		sent    []int64
 	)
 	for rows.Next() {
 		var (
+			id     int64
 			e      Event
 			parent *string
 			at     time.Time
 		)
-		if err := rows.Scan(&last, &e.Topic, &e.Key, &e.ID, &e.Type, &e.Source, &e.Payload, &parent, &at); err != nil {
+		if err := rows.Scan(&id, &e.Topic, &e.Key, &e.ID, &e.Type, &e.Source, &e.Payload, &parent, &at); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scan outbox: %w", err)
 		}
 		records = append(records, record(e, parent, at))
+		sent = append(sent, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -109,7 +111,7 @@ func (r *Relay) drain(ctx context.Context) (int, error) {
 	if err := r.Client.ProduceSync(ctx, records...).FirstErr(); err != nil {
 		return 0, fmt.Errorf("produce: %w", err)
 	}
-	if _, err := r.Pool.Exec(ctx, `DELETE FROM outbox WHERE id <= $1`, last); err != nil {
+	if _, err := r.Pool.Exec(ctx, `DELETE FROM outbox WHERE id = ANY($1)`, sent); err != nil {
 		return 0, fmt.Errorf("delete outbox: %w", err)
 	}
 	return len(records), nil

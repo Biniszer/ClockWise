@@ -39,6 +39,11 @@
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
+    "bench-rebuild": {
+      "command": "go build -C ../attendance -o \"$PWD/target/attendance-bench\" ./cmd/attendance && ATTENDANCE_BIN=target/attendance-bench cargo bench --bench rebuild --",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
     "bench": {
       "command": "cargo bench -p engine --bench throughput --",
       "options": { "cwd": "{projectRoot}" },

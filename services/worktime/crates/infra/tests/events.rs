@@ -406,3 +406,343 @@ async fn ready_only_after_catching_up_since_start() {
     gate.notify_one();
     eventually("readiness", async || consumer.is_ready()).await;
 }
+
+struct Copying(Arc<tokio::sync::Notify>, Arc<AtomicUsize>, usize);
+
+impl Handler for Copying {
+    async fn handle(
+        &self,
+        conn: &mut PgConnection,
+        batch: &[Received],
+    ) -> Result<(), events::Error> {
+        let calls = self.1.fetch_add(1, Ordering::SeqCst);
+        if calls == 0 && self.2 == 0 {
+            self.0.notified().await;
+        }
+        if self.2 > 0 && calls >= self.2 {
+            std::future::pending::<()>().await;
+        }
+        for r in batch {
+            let key = String::from_utf8_lossy(&r.key).into_owned();
+            match &r.payload {
+                None => {
+                    sqlx::query("DELETE FROM copy WHERE key = $1")
+                        .bind(key)
+                        .execute(&mut *conn)
+                        .await?;
+                }
+                Some(p) => {
+                    sqlx::query(
+                        "INSERT INTO copy (key, value) VALUES ($1, $2)
+                         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                    )
+                    .bind(key)
+                    .bind(String::from_utf8_lossy(p).into_owned())
+                    .execute(&mut *conn)
+                    .await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT key FROM copy")
+    }
+}
+
+async fn rebuild_fixture(env: &Env, name: &str, keys: usize) {
+    sqlx::raw_sql("CREATE TABLE IF NOT EXISTS copy (key text PRIMARY KEY, value text NOT NULL)")
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    topic(&env.brokers, name, 2).await;
+    for i in 0..keys {
+        enqueue(&env.pool, name, &format!("k{i}"), "v", true).await;
+    }
+    let relay = relay(env);
+    eventually("published events", async || {
+        count(&env.pool, "SELECT count(*) FROM outbox").await == 0
+    })
+    .await;
+    let _ = relay.send(());
+    sqlx::raw_sql("INSERT INTO copy VALUES ('orphan', 'v'), ('k0', 'v')")
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO consumer_offsets VALUES ($1, 0, 999999), ($1, 1, 999999)")
+        .bind(name)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+}
+
+async fn rebuilt(env: &Env, keys: i64) -> bool {
+    count(&env.pool, "SELECT count(*) FROM consumer_rebuilds").await == 0
+        && count(&env.pool, "SELECT count(*) FROM copy").await == keys
+}
+
+#[tokio::test]
+async fn reset_rebuilds_the_copy_and_removes_orphans() {
+    let env = env().await;
+    rebuild_fixture(&env, "r1", 300).await;
+
+    events::reset_offsets(&env.pool, &env.brokers, "r1")
+        .await
+        .unwrap();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let (consumer, _stop) = consume(
+        &env,
+        "r1",
+        Copying(gate.clone(), Arc::new(AtomicUsize::new(0)), 0),
+    );
+
+    eventually("readiness during the rebuild", async || consumer.is_ready()).await;
+    assert_eq!(
+        count(&env.pool, "SELECT count(*) FROM consumer_rebuilds").await,
+        2
+    );
+    gate.notify_one();
+    eventually("the rebuilt copy", async || rebuilt(&env, 300).await).await;
+    assert_eq!(
+        count(&env.pool, "SELECT count(*) FROM copy WHERE key = 'orphan'").await,
+        0
+    );
+    assert_eq!(
+        count(&env.pool, "SELECT count(*) FROM rebuild_keys").await,
+        0
+    );
+    assert_eq!(
+        count(
+            &env.pool,
+            "SELECT sum(next_offset)::bigint FROM consumer_offsets"
+        )
+        .await,
+        300
+    );
+}
+
+#[tokio::test]
+async fn reset_is_refused_while_the_consumer_runs() {
+    let env = env().await;
+    rebuild_fixture(&env, "r2", 10).await;
+    let gate = Arc::new(tokio::sync::Notify::new());
+    gate.notify_one();
+    let (consumer, _stop) = consume(&env, "r2", Copying(gate, Arc::new(AtomicUsize::new(0)), 0));
+    eventually("readiness", async || consumer.is_ready()).await;
+
+    let refused = events::reset_offsets(&env.pool, &env.brokers, "r2").await;
+
+    assert!(refused.unwrap_err().to_string().contains("running"));
+    assert_eq!(
+        count(&env.pool, "SELECT count(*) FROM consumer_rebuilds").await,
+        0
+    );
+    assert!(
+        events::reset_offsets(&env.pool, &env.brokers, "missing")
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn rebuild_restarts_from_the_start_when_its_keys_are_lost() {
+    let env = env().await;
+    rebuild_fixture(&env, "r3", 2000).await;
+    events::reset_offsets(&env.pool, &env.brokers, "r3")
+        .await
+        .unwrap();
+    let (_, stop) = consume(
+        &env,
+        "r3",
+        Copying(
+            Arc::new(tokio::sync::Notify::new()),
+            Arc::new(AtomicUsize::new(0)),
+            1,
+        ),
+    );
+    eventually("a partial rebuild", async || {
+        count(&env.pool, "SELECT count(*) FROM rebuild_keys").await > 0
+    })
+    .await;
+    let _ = stop.send(());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    sqlx::raw_sql("TRUNCATE rebuild_keys")
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    gate.notify_one();
+
+    let _consumer = consume(&env, "r3", Copying(gate, Arc::new(AtomicUsize::new(0)), 0));
+
+    eventually("the rebuilt copy", async || rebuilt(&env, 2000).await).await;
+    assert_eq!(
+        count(&env.pool, "SELECT count(*) FROM copy WHERE key = 'orphan'").await,
+        0
+    );
+}
+
+type Paged = Result<(Vec<Event>, Option<String>), events::Error>;
+
+fn items_page<'c>(
+    conn: &'c mut PgConnection,
+    after: Option<String>,
+    limit: i64,
+) -> std::pin::Pin<Box<dyn Future<Output = Paged> + Send + 'c>> {
+    Box::pin(async move {
+        let rows: Vec<(String, i64)> =
+            sqlx::query_as("SELECT id, version FROM items WHERE id > $1 ORDER BY id LIMIT $2")
+                .bind(after.unwrap_or_default())
+                .bind(limit)
+                .fetch_all(&mut *conn)
+                .await?;
+        let last = rows.last().map(|(id, _)| id.clone());
+        let page = rows
+            .into_iter()
+            .map(|(id, version)| item_event(&id, version))
+            .collect();
+        Ok((page, last))
+    })
+}
+
+fn item_event(id: &str, version: i64) -> Event {
+    Event {
+        topic: "r4".to_owned(),
+        event_type: "clockwise.test.v1".to_owned(),
+        source: "test".to_owned(),
+        key: id.as_bytes().to_vec(),
+        id: Uuid::now_v7(),
+        payload: Some(version.to_string().into_bytes()),
+    }
+}
+
+#[tokio::test]
+async fn republish_keeps_the_newest_version_last_under_concurrent_writes() {
+    let env = env().await;
+    topic(&env.brokers, "r4", 3).await;
+    sqlx::raw_sql(
+        "CREATE TABLE items (id text PRIMARY KEY, version bigint NOT NULL);
+         INSERT INTO items SELECT lpad(i::text, 6, '0'), 1 FROM generate_series(1, 5000) i;",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let (stop_writes, mut stopped) = tokio::sync::oneshot::channel::<()>();
+    let pool = env.pool.clone();
+    let writer = tokio::spawn(async move {
+        let mut written = 0_i64;
+        for i in 0_i64.. {
+            if stopped.try_recv().is_ok() {
+                break;
+            }
+            let id = format!("{:06}", 1 + i * 37 % 5000);
+            let mut tx = pool.begin().await.unwrap();
+            let version: i64 = sqlx::query_scalar(
+                "UPDATE items SET version = version + 1 WHERE id = $1 RETURNING version",
+            )
+            .bind(&id)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            events::enqueue(&mut tx, &item_event(&id, version))
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            written += 1;
+        }
+        written
+    });
+
+    let sources = [events::Source {
+        topic: "r4",
+        tables: &["items"],
+        page: items_page,
+    }];
+    events::republish(&env.pool, &env.brokers, &sources)
+        .await
+        .unwrap();
+
+    let _ = stop_writes.send(());
+    let written = writer.await.unwrap();
+    assert!(written > 0);
+    let _relay = relay(&env);
+    eventually("an empty outbox", async || {
+        count(&env.pool, "SELECT count(*) FROM outbox").await == 0
+    })
+    .await;
+    let reader: StreamConsumer = ClientConfig::new()
+        .set("bootstrap.servers", &env.brokers)
+        .set("group.id", "r4-reader")
+        .set("auto.offset.reset", "earliest")
+        .create()
+        .unwrap();
+    reader.subscribe(&["r4"]).unwrap();
+    let mut last = std::collections::HashMap::new();
+    let watermarks: rdkafka::consumer::BaseConsumer = ClientConfig::new()
+        .set("bootstrap.servers", &env.brokers)
+        .create()
+        .unwrap();
+    let mut total = 0;
+    for partition in 0..3 {
+        total += watermarks
+            .fetch_watermarks("r4", partition, Duration::from_secs(10))
+            .unwrap()
+            .1;
+    }
+    for _ in 0..total {
+        let m = tokio::time::timeout(Duration::from_secs(30), reader.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        last.insert(
+            String::from_utf8_lossy(m.key().unwrap()).into_owned(),
+            String::from_utf8_lossy(m.payload().unwrap()).into_owned(),
+        );
+    }
+    let rows: Vec<(String, i64)> = sqlx::query_as("SELECT id, version FROM items")
+        .fetch_all(&env.pool)
+        .await
+        .unwrap();
+    for (id, version) in rows {
+        assert_eq!(last.get(&id), Some(&version.to_string()), "key {id}");
+    }
+}
+
+#[tokio::test]
+async fn no_event_is_lost_when_lower_ids_commit_late() {
+    let env = env().await;
+    topic(&env.brokers, "late", 3).await;
+    let _relay = relay(&env);
+    let _consumer = consume(&env, "late", Recording);
+    let writers: Vec<_> = (0..16)
+        .map(|w| {
+            let pool = env.pool.clone();
+            tokio::spawn(async move {
+                for i in 0..150_u64 {
+                    let mut tx = pool.begin().await.unwrap();
+                    let key = format!("w{w}-{i}");
+                    let e = Event {
+                        topic: "late".to_owned(),
+                        event_type: "clockwise.test.v1".to_owned(),
+                        source: "test".to_owned(),
+                        key: key.clone().into_bytes(),
+                        id: Uuid::now_v7(),
+                        payload: Some(key.into_bytes()),
+                    };
+                    events::enqueue(&mut tx, &e).await.unwrap();
+                    tokio::time::sleep(Duration::from_millis(i % 7)).await;
+                    tx.commit().await.unwrap();
+                }
+            })
+        })
+        .collect();
+    for w in writers {
+        w.await.unwrap();
+    }
+
+    eventually("every event", async || {
+        count(&env.pool, "SELECT count(DISTINCT key) FROM seen").await == 16 * 150
+    })
+    .await;
+}

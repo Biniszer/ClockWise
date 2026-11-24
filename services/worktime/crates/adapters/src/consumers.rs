@@ -192,6 +192,10 @@ fn department(d: org::Department) -> Result<(Uuid, Versioned<Department>), Error
 }
 
 impl Handler for Persons {
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT id::text FROM persons_copy")
+    }
+
     async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
         let rows = decoded::<org::Person>(batch)?
             .into_iter()
@@ -213,6 +217,10 @@ impl Handler for Persons {
 }
 
 impl Handler for Employments {
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT id::text FROM employments_copy")
+    }
+
     async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
         let rows = decoded::<org::Employment>(batch)?
             .into_iter()
@@ -373,6 +381,10 @@ pub fn start(
 }
 
 impl Handler for Identities {
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT person_id::text FROM identities_copy")
+    }
+
     async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
         let rows = decoded::<org::Identities>(batch)?
             .into_iter()
@@ -404,6 +416,10 @@ pub struct Roles;
 pub struct RoleAssignments;
 
 impl Handler for Roles {
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT id::text FROM roles_copy")
+    }
+
     async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
         let rows = decoded::<org::Role>(batch)?
             .into_iter()
@@ -449,6 +465,10 @@ fn scope(s: Option<org::Scope>) -> Result<infra::scope::Scope, Error> {
 }
 
 impl Handler for RoleAssignments {
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT id::text FROM role_assignments_copy")
+    }
+
     async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
         let rows = decoded::<org::RoleAssignment>(batch)?
             .into_iter()
@@ -476,6 +496,17 @@ impl Handler for RoleAssignments {
 }
 
 pub const ATTENDANCE_EVENTS: &str = "attendance.events";
+
+pub const CONSUMED: [&str; 8] = [
+    PERSONS,
+    EMPLOYMENTS,
+    DEPARTMENTS,
+    HOLIDAYS,
+    IDENTITIES,
+    ROLES,
+    ROLE_ASSIGNMENTS,
+    ATTENDANCE_EVENTS,
+];
 
 pub struct AttendanceEvents;
 
@@ -518,6 +549,10 @@ fn attendance_event(e: &att::AttendanceEvent) -> Result<EventRow, Error> {
 }
 
 impl Handler for AttendanceEvents {
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT id::text FROM attendance_events_copy")
+    }
+
     async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
         let rows = decoded::<att::AttendanceEvent>(batch)?
             .iter()

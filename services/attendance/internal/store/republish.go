@@ -1,0 +1,52 @@
+package store
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/services/attendance/gen/db"
+)
+
+func Sources() []events.Source {
+	return []events.Source{{Topic: TopicEvents, Tables: []string{"attendance_events"}, Page: eventsPage}}
+}
+
+func eventsPage(ctx context.Context, tx pgx.Tx, after string, limit int) ([]events.Event, string, error) {
+	from := uuid.Nil
+	if after != "" {
+		id, err := uuid.Parse(after)
+		if err != nil {
+			return nil, "", fmt.Errorf("cursor %q: %w", after, err)
+		}
+		from = id
+	}
+	rows, err := db.New(tx).EventsAfter(ctx, db.EventsAfterParams{AfterID: from, MaxRows: int32(limit)}) //nolint:gosec
+	if err != nil {
+		return nil, "", err
+	}
+	page := make([]events.Event, 0, len(rows))
+	last := ""
+	for _, r := range rows {
+		e, err := eventOf(event(r))
+		if err != nil {
+			return nil, "", err
+		}
+		page = append(page, e)
+		last = r.ID.String()
+	}
+	return page, last, nil
+}
+
+var CopyKeys = map[string]string{
+	TopicPersons: `SELECT person_id::text FROM identities_copy
+UNION SELECT person_id::text FROM badges_copy
+UNION SELECT DISTINCT person_id::text FROM attendance_events`,
+	TopicIdentities: `SELECT person_id::text FROM identities_copy`,
+	TopicBadges:     `SELECT id::text FROM badges_copy`,
+	TopicBadgeKeys:  `SELECT id::text FROM badge_keys_copy`,
+	TopicDevices:    `SELECT id::text FROM devices_copy`,
+}

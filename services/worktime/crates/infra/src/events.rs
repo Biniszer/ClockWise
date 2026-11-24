@@ -33,11 +33,22 @@ CREATE TABLE IF NOT EXISTS consumer_offsets (
     next_offset bigint NOT NULL,
     PRIMARY KEY (topic, partition)
 );
+CREATE TABLE IF NOT EXISTS consumer_rebuilds (
+    topic text NOT NULL,
+    partition integer NOT NULL,
+    target bigint NOT NULL,
+    PRIMARY KEY (topic, partition)
+);
+CREATE UNLOGGED TABLE IF NOT EXISTS rebuild_keys (
+    topic text NOT NULL,
+    key bytea NOT NULL,
+    PRIMARY KEY (topic, key)
+);
 ";
 
 const CHANNEL: &str = "outbox";
 const RELAY_LOCK: i64 = 0x0C10_C000_0001;
-const RELAY_BATCH: i64 = 500;
+const RELAY_BATCH: i64 = 5_000;
 const POLL: Duration = Duration::from_secs(1);
 const METADATA_TIMEOUT: Duration = Duration::from_secs(10);
 const BATCH_WINDOW: Duration = Duration::from_millis(20);
@@ -151,9 +162,10 @@ impl Relay {
         .bind(RELAY_BATCH)
         .fetch_all(&self.pool)
         .await?;
-        let Some(last) = rows.last().map(|r| r.get::<i64, _>("id")) else {
+        if rows.is_empty() {
             return Ok(0);
-        };
+        }
+        let sent: Vec<i64> = rows.iter().map(|r| r.get::<i64, _>("id")).collect();
         let mut pending = Vec::with_capacity(rows.len());
         for row in &rows {
             let topic: &str = row.get("topic");
@@ -183,8 +195,8 @@ impl Relay {
         for delivery in pending {
             delivery.await?.map_err(|(e, _)| e)?;
         }
-        sqlx::query("DELETE FROM outbox WHERE id <= $1")
-            .bind(last)
+        sqlx::query("DELETE FROM outbox WHERE id = ANY($1)")
+            .bind(&sent)
             .execute(&self.pool)
             .await?;
         Ok(i64::try_from(rows.len()).unwrap_or(RELAY_BATCH))
@@ -213,6 +225,10 @@ pub trait Handler: Send + Sync {
         conn: &'a mut PgConnection,
         batch: &'a [Received],
     ) -> impl Future<Output = Result<(), Error>> + Send + 'a;
+
+    fn copy_keys(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 pub struct Consumer<H> {
@@ -290,13 +306,33 @@ impl<H: Handler> Consumer<H> {
             self.ready.store(true, Ordering::Relaxed);
             return Ok(());
         }
-        let stored: HashMap<i32, i64> =
+        let mut stored: HashMap<i32, i64> =
             sqlx::query_as("SELECT partition, next_offset FROM consumer_offsets WHERE topic = $1")
                 .bind(&self.topic)
                 .fetch_all(&self.pool)
                 .await?
                 .into_iter()
                 .collect();
+        let mut rebuild: Option<BTreeMap<i32, i64>> = Some(
+            sqlx::query_as("SELECT partition, target FROM consumer_rebuilds WHERE topic = $1")
+                .bind(&self.topic)
+                .fetch_all(&self.pool)
+                .await?
+                .into_iter()
+                .collect(),
+        )
+        .filter(|targets: &BTreeMap<i32, i64>| !targets.is_empty());
+        if rebuild.is_some() {
+            if stored.values().any(|&n| n > 0) && !self.keys_seen().await? {
+                tracing::warn!(topic = %self.topic, "rebuild keys lost, rebuilding from the start");
+                sqlx::query("DELETE FROM consumer_offsets WHERE topic = $1")
+                    .bind(&self.topic)
+                    .execute(&self.pool)
+                    .await?;
+                stored.clear();
+            }
+            self.ready.store(true, Ordering::Relaxed);
+        }
         let (brokers, topic) = (self.brokers.clone(), self.topic.clone());
         let ends = tokio::task::spawn_blocking(move || end_offsets(&brokers, &topic)).await??;
         let mut next: BTreeMap<i32, i64> = BTreeMap::new();
@@ -321,6 +357,14 @@ impl<H: Handler> Consumer<H> {
         consumer.assign(&assignment)?;
         let dead_letters = producer(&self.brokers)?;
         loop {
+            if let Some(targets) = &rebuild
+                && targets
+                    .iter()
+                    .all(|(p, target)| next.get(p).copied().unwrap_or(0) >= *target)
+            {
+                self.finish_rebuild().await?;
+                rebuild = None;
+            }
             let first = consumer.recv().await?;
             let mut batch = vec![received(&first)];
             while batch.len() < MAX_BATCH {
@@ -334,7 +378,8 @@ impl<H: Handler> Consumer<H> {
                 by_partition.entry(r.partition).or_default().push(r);
             }
             for (partition, records) in by_partition {
-                self.process(&dead_letters, &records).await?;
+                self.process(&dead_letters, &records, rebuild.is_some())
+                    .await?;
                 if let Some(last) = records.last() {
                     next.insert(partition, last.offset + 1);
                 }
@@ -347,18 +392,19 @@ impl<H: Handler> Consumer<H> {
         &self,
         dead_letters: &FutureProducer,
         batch: &[Received],
+        rebuilding: bool,
     ) -> Result<(), Error> {
-        if self.commit(batch).await.is_ok() {
+        if self.commit(batch, rebuilding).await.is_ok() {
             return Ok(());
         }
         for one in batch {
-            let mut result = self.commit(std::slice::from_ref(one)).await;
+            let mut result = self.commit(std::slice::from_ref(one), rebuilding).await;
             for delay in &self.retry_delays {
                 if result.is_ok() {
                     break;
                 }
                 tokio::time::sleep(*delay).await;
-                result = self.commit(std::slice::from_ref(one)).await;
+                result = self.commit(std::slice::from_ref(one), rebuilding).await;
             }
             if let Err(e) = result {
                 tracing::warn!(topic = %self.topic, offset = one.offset, ce_id = ?one.id, error = %e, "event to dead letter topic");
@@ -382,18 +428,24 @@ impl<H: Handler> Consumer<H> {
                     .send(record, Duration::from_secs(30))
                     .await
                     .map_err(|(e, _)| e)?;
+                if rebuilding {
+                    mark_seen(&self.pool, &self.topic, std::slice::from_ref(one)).await?;
+                }
                 save_offset(&self.pool, &self.topic, one.partition, one.offset + 1).await?;
             }
         }
         Ok(())
     }
 
-    async fn commit(&self, batch: &[Received]) -> Result<(), Error> {
+    async fn commit(&self, batch: &[Received], rebuilding: bool) -> Result<(), Error> {
         let Some(last) = batch.last() else {
             return Ok(());
         };
         let mut tx = self.pool.begin().await?;
         self.handler.handle(&mut tx, batch).await?;
+        if rebuilding {
+            mark_seen(&mut *tx, &self.topic, batch).await?;
+        }
         save_offset(&mut *tx, &self.topic, last.partition, last.offset + 1).await?;
         tx.commit().await?;
         Ok(())
@@ -407,6 +459,231 @@ impl<H: Handler> Consumer<H> {
             self.ready.store(true, Ordering::Relaxed);
         }
     }
+
+    async fn keys_seen(&self) -> sqlx::Result<bool> {
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM rebuild_keys WHERE topic = $1)")
+            .bind(&self.topic)
+            .fetch_one(&self.pool)
+            .await
+    }
+
+    async fn finish_rebuild(&self) -> Result<(), Error> {
+        let orphans: Vec<String> = match self.handler.copy_keys() {
+            Some(keys) => {
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                    "SELECT c.k FROM ({keys}) c(k) WHERE NOT EXISTS (
+                         SELECT 1 FROM rebuild_keys r WHERE r.topic = $1 AND r.key = convert_to(c.k, 'UTF8'))"
+                )))
+                .bind(&self.topic)
+                .fetch_all(&self.pool)
+                .await?
+            }
+            None => Vec::new(),
+        };
+        for chunk in orphans.chunks(MAX_BATCH) {
+            let batch: Vec<Received> = chunk
+                .iter()
+                .map(|k| Received {
+                    topic: self.topic.clone(),
+                    partition: -1,
+                    offset: -1,
+                    key: k.as_bytes().to_vec(),
+                    payload: None,
+                    id: None,
+                    event_type: String::new(),
+                    source: String::new(),
+                    headers: Vec::new(),
+                })
+                .collect();
+            let mut tx = self.pool.begin().await?;
+            self.handler.handle(&mut tx, &batch).await?;
+            mark_seen(&mut *tx, &self.topic, &batch).await?;
+            tx.commit().await?;
+        }
+        let mut tx = self.pool.begin().await?;
+        for query in [
+            "DELETE FROM rebuild_keys WHERE topic = $1",
+            "DELETE FROM consumer_rebuilds WHERE topic = $1",
+        ] {
+            sqlx::query(query)
+                .bind(&self.topic)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        tracing::info!(topic = %self.topic, orphans = orphans.len(), "rebuild finished");
+        Ok(())
+    }
+}
+
+async fn mark_seen<'e>(
+    ex: impl sqlx::PgExecutor<'e>,
+    topic: &str,
+    batch: &[Received],
+) -> sqlx::Result<()> {
+    let keys: Vec<&[u8]> = batch.iter().map(|r| r.key.as_slice()).collect();
+    sqlx::query(
+        "INSERT INTO rebuild_keys (topic, key) SELECT $1, k FROM unnest($2::bytea[]) k
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(topic)
+    .bind(keys)
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+pub async fn reset_offsets(pool: &PgPool, brokers: &str, topic: &str) -> Result<(), Error> {
+    let mut conn = pool.acquire().await?;
+    let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
+        .bind(topic)
+        .fetch_one(&mut *conn)
+        .await?;
+    if !locked {
+        return Err(format!("consumer of the topic is running: {topic}").into());
+    }
+    let result = async {
+        let (b, t) = (brokers.to_owned(), topic.to_owned());
+        let ends = tokio::task::spawn_blocking(move || end_offsets(&b, &t)).await??;
+        if ends.is_empty() {
+            return Err::<(), Error>(format!("unknown topic: {topic}").into());
+        }
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        for query in [
+            "DELETE FROM consumer_offsets WHERE topic = $1",
+            "DELETE FROM rebuild_keys WHERE topic = $1",
+            "DELETE FROM consumer_rebuilds WHERE topic = $1",
+        ] {
+            sqlx::query(query).bind(topic).execute(&mut *tx).await?;
+        }
+        for (partition, target) in ends {
+            sqlx::query(
+                "INSERT INTO consumer_rebuilds (topic, partition, target) VALUES ($1, $2, $3)",
+            )
+            .bind(topic)
+            .bind(partition)
+            .bind(target)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+    .await;
+    sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
+        .bind(topic)
+        .execute(&mut *conn)
+        .await?;
+    result
+}
+
+pub const REPUBLISH_BATCH: i64 = 1_000;
+pub const REPUBLISH_BACKLOG: i64 = 100_000;
+
+pub type Page = for<'c> fn(
+    &'c mut PgConnection,
+    Option<String>,
+    i64,
+) -> std::pin::Pin<
+    Box<dyn Future<Output = Result<(Vec<Event>, Option<String>), Error>> + Send + 'c>,
+>;
+
+#[derive(Clone, Copy)]
+pub struct Source {
+    pub topic: &'static str,
+    pub tables: &'static [&'static str],
+    pub page: Page,
+}
+
+pub async fn republish(pool: &PgPool, brokers: &str, sources: &[Source]) -> Result<(), Error> {
+    let relay = Relay {
+        pool: pool.clone(),
+        producer: producer(brokers)?,
+    };
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let relay = tokio::spawn(async move {
+        relay
+            .run(async {
+                let _ = stopped.await;
+            })
+            .await;
+    });
+    let result = async {
+        for source in sources {
+            let started = std::time::Instant::now();
+            let keys = republish_source(pool, source).await?;
+            tracing::info!(
+                topic = source.topic,
+                keys,
+                seconds = started.elapsed().as_secs_f64(),
+                "republished"
+            );
+        }
+        let last: i64 = sqlx::query_scalar("SELECT coalesce(max(id), 0) FROM outbox")
+            .fetch_one(pool)
+            .await?;
+        while sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM outbox WHERE id <= $1)")
+            .bind(last)
+            .fetch_one(pool)
+            .await?
+        {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        Ok::<(), Error>(())
+    }
+    .await;
+    let _ = stop.send(());
+    relay.await?;
+    result
+}
+
+async fn republish_source(pool: &PgPool, source: &Source) -> Result<usize, Error> {
+    let lock = format!("LOCK TABLE {} IN SHARE MODE", source.tables.join(", "));
+    let (mut total, mut after) = (0, None);
+    loop {
+        while sqlx::query_scalar::<_, i64>("SELECT coalesce(max(id) - min(id), 0) FROM outbox")
+            .fetch_one(pool)
+            .await?
+            >= REPUBLISH_BACKLOG
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let mut tx = pool.begin().await?;
+        sqlx::query(sqlx::AssertSqlSafe(lock.clone()))
+            .execute(&mut *tx)
+            .await?;
+        let (page, last) = (source.page)(&mut tx, after, REPUBLISH_BATCH).await?;
+        enqueue_all(&mut tx, &page).await?;
+        tx.commit().await?;
+        total += page.len();
+        if i64::try_from(page.len()).unwrap_or(0) < REPUBLISH_BATCH {
+            return Ok(total);
+        }
+        after = last;
+    }
+}
+
+pub async fn enqueue_all(conn: &mut PgConnection, page: &[Event]) -> sqlx::Result<()> {
+    if page.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload)
+         SELECT * FROM unnest($1::text[], $2::bytea[], $3::uuid[], $4::text[], $5::text[], $6::bytea[])",
+    )
+    .bind(page.iter().map(|e| e.topic.as_str()).collect::<Vec<_>>())
+    .bind(page.iter().map(|e| e.key.as_slice()).collect::<Vec<_>>())
+    .bind(page.iter().map(|e| e.id).collect::<Vec<_>>())
+    .bind(page.iter().map(|e| e.event_type.as_str()).collect::<Vec<_>>())
+    .bind(page.iter().map(|e| e.source.as_str()).collect::<Vec<_>>())
+    .bind(page.iter().map(|e| e.payload.as_deref()).collect::<Vec<_>>())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("SELECT pg_notify($1, '')")
+        .bind(CHANNEL)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 async fn save_offset<'e>(

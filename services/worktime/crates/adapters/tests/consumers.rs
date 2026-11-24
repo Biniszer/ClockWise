@@ -638,3 +638,104 @@ async fn attendance_events_build_the_attendance_copy() {
     caught_up(&replayed, &env.brokers).await;
     assert_eq!(attendance_copy(&replayed).await, copy);
 }
+
+async fn publish_punches(pool: &PgPool) -> [Uuid; 2] {
+    use att::AttendanceEventKind as K;
+    let ts = |s: &str| s.parse::<jiff::Timestamp>().unwrap();
+    let [arrival, departure] = std::array::from_fn(|i| Uuid::from_u128(200 + i as u128));
+    for (id, at, kind) in [
+        (arrival, "2026-01-12T07:00:00Z", K::In),
+        (departure, "2026-01-12T15:00:00Z", K::Out),
+    ] {
+        publish(
+            pool,
+            ATTENDANCE_EVENTS,
+            &id.to_string(),
+            Some(punch(id, ts(at), kind, &[], 1)),
+        )
+        .await;
+    }
+    [arrival, departure]
+}
+
+async fn rebuilding(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM consumer_rebuilds")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn reset_after_broker_replacement_rebuilds_copies_and_removes_orphans() {
+    let old = env().await;
+    let pool = old.database("rebuild").await;
+    publish_organization(&pool).await;
+    publish_punches(&pool).await;
+    relay_all(&pool, &old.brokers).await;
+    let organization = caught_up(&pool, &old.brokers).await;
+    let punches = attendance_copy(&pool).await;
+    let range = DateRange {
+        start: date(2026, 1, 12),
+        end: date(2026, 1, 12),
+    };
+    let measured = async |pool: &PgPool| {
+        let loaded = adapters::load(pool, &[PersonId(ORG.person)], range)
+            .await
+            .unwrap();
+        format!("{:?}", loaded[0].calculate(range, None))
+    };
+    let before = measured(&pool).await;
+    let orphan = Uuid::from_u128(299);
+    sqlx::query(
+        "INSERT INTO attendance_events_copy (id, person_id, at, kind, uncertain, remote, version)
+         VALUES ($1, $2, '2026-01-12T10:00:00Z', 'out', false, false, 1)",
+    )
+    .bind(orphan)
+    .bind(ORG.person)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let new = env().await;
+    let owner = new.database("owner").await;
+    publish_organization(&owner).await;
+    publish_punches(&owner).await;
+    relay_all(&owner, &new.brokers).await;
+    let replayed = [
+        PERSONS,
+        DEPARTMENTS,
+        EMPLOYMENTS,
+        HOLIDAYS,
+        IDENTITIES,
+        ATTENDANCE_EVENTS,
+    ];
+    for topic in replayed {
+        events::reset_offsets(&pool, &new.brokers, topic)
+            .await
+            .unwrap();
+    }
+    let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (checks, tasks) = consumers::start(&pool, &new.brokers, &stop);
+    let router = api(&pool, checks);
+    eventually("readiness during the rebuild", async || {
+        status(&router, "/readyz").await == StatusCode::OK
+    })
+    .await;
+    eventually("finished rebuilds", async || rebuilding(&pool).await == 0).await;
+    let _ = stop_tx.send(true);
+    for t in tasks {
+        t.await.unwrap();
+    }
+
+    assert_eq!(copies(&pool).await, organization);
+    assert_eq!(attendance_copy(&pool).await, punches);
+    assert_eq!(measured(&pool).await, before);
+    let stale: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM consumer_offsets WHERE topic = ANY($1) AND next_offset > 100",
+    )
+    .bind(replayed)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stale, 0);
+}
