@@ -29,7 +29,7 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 aws-lc-rs = "1.19.0"
-base64 = "0.22.1"
+base64 = "0.23.1"
 rdkafka.workspace = true
 uuid.workspace = true
 testcontainers-modules.workspace = true

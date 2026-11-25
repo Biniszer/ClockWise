@@ -240,7 +240,7 @@ mod tests {
 
     fn at(date: civil::Date, time: &str) -> Timestamp {
         date.to_datetime(time.parse().unwrap())
-            .to_zoned(tz())
+            .to_zoned_datetime(tz())
             .unwrap()
             .timestamp()
     }

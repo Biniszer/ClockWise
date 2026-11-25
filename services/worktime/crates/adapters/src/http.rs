@@ -467,7 +467,7 @@ async fn archive_policy(
 ) -> Result<Json<Policy>, ApiError> {
     policy_admin(&pool, actor).await?;
     let today = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
     policies::archive(&pool, id, today).await??;
     Ok(Json(policy_view(&pool, id).await?))

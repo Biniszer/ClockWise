@@ -102,16 +102,16 @@ func decodeCursor(cursor string, n int) ([]string, error) {
 	return parts, nil
 }
 
-func afterID(cursor string) (*uuid.UUID, error) {
+func afterID(cursor string) (uuid.UUID, error) {
 	parts, err := decodeCursor(cursor, 1)
 	if err != nil || parts == nil {
-		return nil, err
+		return uuid.Nil, err
 	}
 	id, err := uuid.Parse(parts[0])
 	if err != nil {
-		return nil, &organization.InvalidError{Reason: "invalid cursor"}
+		return uuid.Nil, &organization.InvalidError{Reason: "invalid cursor"}
 	}
-	return &id, nil
+	return id, nil
 }
 
 func next[T any](items []T, limit int, cursor func(T) string) ([]T, string) {
@@ -233,7 +233,7 @@ func (s *Store) ListPersons(ctx context.Context, v Visibility, query string, pag
 		if err != nil {
 			return nil, "", &organization.InvalidError{Reason: "invalid cursor"}
 		}
-		params.AfterName, params.AfterID = &parts[0], &id
+		params.AfterName, params.AfterID = parts[0], id
 	}
 	rows, err := db.New(s.pool).ListPersons(ctx, params)
 	if err != nil {

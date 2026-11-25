@@ -177,7 +177,12 @@ async fn t51_department_without_policy_blocks_until_assigned() {
     employment(&pool, person, id(11), store).await;
     let day = date(2026, 3, 2);
     let tz = TimeZone::get("Europe/Warsaw").unwrap();
-    let at = |h| day.at(h, 0, 0, 0).to_zoned(tz.clone()).unwrap().timestamp();
+    let at = |h| {
+        day.at(h, 0, 0, 0)
+            .to_zoned_datetime(tz.clone())
+            .unwrap()
+            .timestamp()
+    };
     let plan = PlanMonth {
         employment: EmploymentId(id(11)),
         person,
@@ -321,7 +326,12 @@ async fn person_with_day(pool: &PgPool, events: &[(u128, i8, AttendanceEventKind
     employment(pool, person, id(11), dept).await;
     let day = date(2026, 3, 2);
     let tz = TimeZone::get("Europe/Warsaw").unwrap();
-    let at = |h| day.at(h, 0, 0, 0).to_zoned(tz.clone()).unwrap().timestamp();
+    let at = |h| {
+        day.at(h, 0, 0, 0)
+            .to_zoned_datetime(tz.clone())
+            .unwrap()
+            .timestamp()
+    };
     let plan = PlanMonth {
         employment: EmploymentId(id(11)),
         person,
@@ -409,7 +419,7 @@ async fn l11_live_calculation_shows_the_open_segment_in_progress() {
         .await
         .unwrap();
     let today = jiff::Timestamp::now()
-        .to_zoned(TimeZone::get("Europe/Warsaw").unwrap())
+        .to_zoned_datetime(TimeZone::get("Europe/Warsaw").unwrap())
         .date();
     let r = engine::DateRange {
         start: today.yesterday().unwrap(),

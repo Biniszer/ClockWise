@@ -48,7 +48,9 @@ fn entries<T: Clone>(axis: &Temporal<T>) -> Vec<Entry<T>> {
 }
 
 pub fn today() -> Date {
-    jiff::Timestamp::now().to_zoned(TimeZone::UTC).date()
+    jiff::Timestamp::now()
+        .to_zoned_datetime(TimeZone::UTC)
+        .date()
 }
 
 pub async fn model(pool: &PgPool, actor: Uuid, others: &[Uuid]) -> sqlx::Result<Model> {

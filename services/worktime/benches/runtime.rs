@@ -647,7 +647,7 @@ async fn reorganize(ctx: Ctx) -> Result<(usize, f64), String> {
         .fetch_one(&ctx.pool)
         .await
         .map_err(text)?;
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let mut messages = Vec::with_capacity(rows.len());
     for (i, (id, person, data)) in rows.into_iter().enumerate() {
         let data: EmploymentData = serde_json::from_value(data).map_err(text)?;

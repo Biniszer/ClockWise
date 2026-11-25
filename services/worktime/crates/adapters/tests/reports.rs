@@ -195,6 +195,30 @@ async fn the_same_job_id_is_enqueued_once() {
     assert_eq!(count, 1);
 }
 
+#[tokio::test]
+async fn a_new_job_wakes_the_workers_and_a_repeated_one_does_not() {
+    let (_pg, pool) = db().await;
+    let mut jobs = reports::listen(&pool).await.unwrap();
+    let job = Uuid::now_v7();
+
+    reports::enqueue(&pool, job, &[PersonId(id(1))], year())
+        .await
+        .unwrap();
+
+    tokio::time::timeout(Duration::from_secs(5), jobs.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    reports::enqueue(&pool, job, &[PersonId(id(1))], year())
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), jobs.recv())
+            .await
+            .is_err()
+    );
+}
+
 async fn results(store: &AmazonS3, job: Uuid) -> Vec<EmploymentResult> {
     let compressed = store
         .get(&reports::object_path(job))
