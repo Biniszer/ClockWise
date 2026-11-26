@@ -56,16 +56,20 @@ impl Window {
 
 pub async fn ensure(pool: &PgPool, window: Window, tables: &[&str]) -> sqlx::Result<()> {
     for table in tables {
-        sqlx::query(
+        let (created, last_month): (i32, String) = sqlx::query_as(
             "SELECT ensure_monthly_partitions($1::regclass,
                  make_date(extract(year FROM now())::int - $2, 1, 1),
-                 (date_trunc('month', now()) + make_interval(months => $3 + 1))::date)",
+                 (date_trunc('month', now()) + make_interval(months => $3 + 1))::date),
+                 to_char(date_trunc('month', now()) + make_interval(months => $3), 'YYYY-MM')",
         )
         .bind(table)
         .bind(window.years)
         .bind(window.ahead_months)
-        .execute(pool)
+        .fetch_one(pool)
         .await?;
+        if created > 0 {
+            tracing::info!(table, created, last_month, "monthly partitions created");
+        }
     }
     Ok(())
 }

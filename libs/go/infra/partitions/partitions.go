@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5"
 )
 
 type Window struct {
@@ -55,21 +55,25 @@ func (w Window) Contains(now, at time.Time) bool {
 	return !at.Before(from) && at.Before(to)
 }
 
-type Execer interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func Ensure(ctx context.Context, db Execer, w Window, now time.Time, tables ...string) error {
+func Ensure(ctx context.Context, db Querier, w Window, now time.Time, tables ...string) error {
 	from, to := w.Range(now)
 	for _, t := range tables {
-		if _, err := db.Exec(ctx, "SELECT ensure_monthly_partitions($1::regclass, $2::date, $3::date)", t, from, to); err != nil {
+		var created int
+		if err := db.QueryRow(ctx, "SELECT ensure_monthly_partitions($1::regclass, $2::date, $3::date)", t, from, to).Scan(&created); err != nil {
 			return fmt.Errorf("ensure partitions of %s: %w", t, err)
+		}
+		if created > 0 {
+			slog.Info("monthly partitions created", "table", t, "created", created, "last_month", to.AddDate(0, -1, 0).Format("2006-01"))
 		}
 	}
 	return nil
 }
 
-func Maintain(ctx context.Context, db Execer, w Window, now func() time.Time, tables ...string) error {
+func Maintain(ctx context.Context, db Querier, w Window, now func() time.Time, tables ...string) error {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {
