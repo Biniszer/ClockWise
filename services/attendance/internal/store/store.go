@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/libs/go/infra/partitions"
 	"github.com/Biniszer/clockwise/services/attendance/gen/db"
 	"github.com/Biniszer/clockwise/services/attendance/internal/attendance"
 )
@@ -22,7 +24,10 @@ type Store struct {
 	now         func() time.Time
 	drift       time.Duration
 	multiDevice time.Duration
+	Window      partitions.Window
 }
+
+var PartitionedTables = []string{"attendance_events"}
 
 const (
 	DefaultDrift       = 2 * time.Minute
@@ -30,7 +35,7 @@ const (
 )
 
 func New(pool *pgxpool.Pool, now func() time.Time, drift, multiDevice time.Duration) *Store {
-	return &Store{pool: pool, now: now, drift: drift, multiDevice: multiDevice}
+	return &Store{pool: pool, now: now, drift: drift, multiDevice: multiDevice, Window: partitions.Default}
 }
 
 var (
@@ -129,6 +134,10 @@ func (s *Store) SubmitKiosk(ctx context.Context, device Device, batch []KioskEve
 		results[i] = Result{ID: e.ID}
 		if device.RetiringFrom != nil && !e.At.Before(*device.RetiringFrom) {
 			results[i].Status, results[i].Reason = Rejected, "device_retired"
+			continue
+		}
+		if !s.Window.Contains(s.now(), e.At) {
+			results[i].Status, results[i].Reason = Rejected, "event_outside_hot_data_window"
 			continue
 		}
 		badge, err := attendance.ParseQR(e.QR)
@@ -233,6 +242,16 @@ func (s *Store) insertKiosk(ctx context.Context, tx pgx.Tx, q *db.Queries, ev at
 }
 
 func insert(ctx context.Context, q *db.Queries, ev attendance.Event) (bool, error) {
+	existing, err := q.GetEvent(ctx, ev.ID)
+	if err == nil {
+		if !existing.At.Equal(ev.At) {
+			slog.Warn("attendance event id resent with another time, first one kept", "id", ev.ID, "at", existing.At, "resent_at", ev.At)
+		}
+		return false, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("load attendance event %s: %w", ev.ID, err)
+	}
 	n, err := q.InsertEvent(ctx, db.InsertEventParams{
 		ID: ev.ID, PersonID: ev.PersonID, Kind: string(ev.Kind), At: ev.At, DeviceTime: ev.DeviceTime,
 		ReceivedAt: ev.ReceivedAt, Source: string(ev.Source), Remote: ev.Remote, DeviceID: ev.DeviceID,

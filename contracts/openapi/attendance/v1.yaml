@@ -147,7 +147,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         status: { type: string, enum: [accepted, duplicate, rejected] }
-        reason: { type: string, enum: [device_retired, invalid_badge] }
+        reason: { type: string, enum: [device_retired, invalid_badge, event_outside_hot_data_window] }
     OwnEvent:
       type: object
       required: [kind, source, remote]

@@ -173,8 +173,8 @@ pub async fn upsert_attendance_events(
         "INSERT INTO attendance_events_copy (id, person_id, at, kind, uncertain, remote, version)
          SELECT * FROM UNNEST($1::uuid[], $2::uuid[], $3::timestamptz[], $4::text[], $5::bool[],
                               $6::bool[], $7::int8[])
-         ON CONFLICT (id) DO UPDATE
-         SET person_id = EXCLUDED.person_id, at = EXCLUDED.at, kind = EXCLUDED.kind,
+         ON CONFLICT (id, at) DO UPDATE
+         SET person_id = EXCLUDED.person_id, kind = EXCLUDED.kind,
              uncertain = EXCLUDED.uncertain, remote = EXCLUDED.remote, version = EXCLUDED.version
          WHERE attendance_events_copy.version < EXCLUDED.version",
         &ids,

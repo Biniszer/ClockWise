@@ -1,6 +1,6 @@
 -- +goose Up
 CREATE TABLE attendance_events (
-    id uuid PRIMARY KEY,
+    id uuid NOT NULL,
     person_id uuid NOT NULL,
     kind text NOT NULL CHECK (kind IN ('in', 'out', 'private_out', 'private_return', 'business_out',
                                        'business_return', 'break_start', 'break_end')),
@@ -13,8 +13,9 @@ CREATE TABLE attendance_events (
     badge_id uuid,
     key_id uuid,
     flags text[] NOT NULL DEFAULT '{}',
-    version bigint NOT NULL
-);
+    version bigint NOT NULL,
+    PRIMARY KEY (id, at)
+) PARTITION BY RANGE (at);
 CREATE INDEX attendance_events_person_at ON attendance_events (person_id, at);
 CREATE INDEX attendance_events_badge_at ON attendance_events (badge_id, at) WHERE badge_id IS NOT NULL;
 

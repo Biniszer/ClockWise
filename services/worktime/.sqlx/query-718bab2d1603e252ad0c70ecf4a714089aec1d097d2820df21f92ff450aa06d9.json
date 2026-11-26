@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO attendance_events_copy (id, person_id, at, kind, uncertain, remote, version)\n         SELECT * FROM UNNEST($1::uuid[], $2::uuid[], $3::timestamptz[], $4::text[], $5::bool[],\n                              $6::bool[], $7::int8[])\n         ON CONFLICT (id, at) DO UPDATE\n         SET person_id = EXCLUDED.person_id, kind = EXCLUDED.kind,\n             uncertain = EXCLUDED.uncertain, remote = EXCLUDED.remote, version = EXCLUDED.version\n         WHERE attendance_events_copy.version < EXCLUDED.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "TimestamptzArray",
+        "TextArray",
+        "BoolArray",
+        "BoolArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "718bab2d1603e252ad0c70ecf4a714089aec1d097d2820df21f92ff450aa06d9"
+}

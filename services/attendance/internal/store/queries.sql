@@ -1,7 +1,7 @@
 -- name: InsertEvent :execrows
 INSERT INTO attendance_events (id, person_id, kind, at, device_time, received_at, source, remote, device_id, badge_id, key_id, flags, version)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 1)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id, at) DO NOTHING;
 
 -- name: GetEvent :one
 SELECT * FROM attendance_events WHERE id = $1;

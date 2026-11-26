@@ -166,7 +166,18 @@ async fn policy_admin(pool: &PgPool, actor: Actor) -> Result<(), ApiError> {
 
 impl From<sqlx::Error> for ApiError {
     fn from(e: sqlx::Error) -> Self {
-        Self::Db(e)
+        match e.as_database_error() {
+            Some(d)
+                if d.code().as_deref() == Some("23514")
+                    && d.message().starts_with("no partition of relation") =>
+            {
+                Self::Rule(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "correction_outside_hot_data_window",
+                )
+            }
+            _ => Self::Db(e),
+        }
     }
 }
 

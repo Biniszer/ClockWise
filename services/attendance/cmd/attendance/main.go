@@ -21,6 +21,7 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/config"
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/health"
+	"github.com/Biniszer/clockwise/libs/go/infra/partitions"
 	"github.com/Biniszer/clockwise/libs/go/infra/server"
 	"github.com/Biniszer/clockwise/libs/go/infra/telemetry"
 	atthttp "github.com/Biniszer/clockwise/services/attendance/internal/http"
@@ -62,7 +63,14 @@ func migrate() error {
 		return fmt.Errorf("database pool: %w", err)
 	}
 	defer pool.Close()
-	return migrations.Up(ctx, pool)
+	window, err := partitions.FromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	if err := migrations.Up(ctx, pool); err != nil {
+		return err
+	}
+	return partitions.Ensure(ctx, pool, window, time.Now(), store.PartitionedTables...)
 }
 
 func settings() (map[string]string, time.Duration, time.Duration, error) {
@@ -101,6 +109,10 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	window, err := partitions.FromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
@@ -129,7 +141,11 @@ func serve() error {
 		slog.Warn("topics not ensured, relay keeps retrying", "error", err)
 	}
 
+	if err := partitions.Ensure(ctx, pool, window, time.Now(), store.PartitionedTables...); err != nil {
+		return err
+	}
 	s := store.New(pool, time.Now, drift, multi)
+	s.Window = window
 	var consumers []*events.Consumer
 	for topic, handle := range store.Handlers() {
 		consumers = append(consumers, &events.Consumer{Pool: pool, Brokers: brokers, Topic: topic, Handle: handle, CopyKeys: store.CopyKeys[topic]})
@@ -161,6 +177,7 @@ func serve() error {
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })
 	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })
+	g.Go(func() error { return partitions.Maintain(ctx, pool, window, time.Now, store.PartitionedTables...) })
 	for _, c := range consumers {
 		g.Go(func() error { return c.Run(ctx) })
 	}
