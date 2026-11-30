@@ -20,11 +20,14 @@ import (
 )
 
 const (
-	instance        = "e2e"
+	instance = "e2e"
+	redpanda = "clockwise-e2e-redpanda-1"
+)
+
+var (
 	organizationURL = "http://localhost:8101"
 	attendanceURL   = "http://localhost:8102"
 	worktimeURL     = "http://localhost:8105"
-	redpanda        = "clockwise-e2e-redpanda-1"
 )
 
 type service struct {
@@ -37,10 +40,11 @@ type service struct {
 }
 
 type stack struct {
-	root     string
-	dir      string
-	admin    string
-	services map[string]*service
+	root       string
+	dir        string
+	admin      string
+	remoteSeed string
+	services   map[string]*service
 }
 
 var st *stack
@@ -55,6 +59,9 @@ func TestMain(m *testing.M) {
 }
 
 func run(m *testing.M) (int, error) {
+	if os.Getenv("E2E_REMOTE") != "" {
+		return remote(m)
+	}
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		return 0, err
@@ -282,4 +289,43 @@ func healthy(container string) error {
 		time.Sleep(time.Second)
 	}
 	return fmt.Errorf("%s not healthy in 2 min", container)
+}
+
+func remote(m *testing.M) (int, error) {
+	names := []string{"E2E_ORGANIZATION_URL", "E2E_ATTENDANCE_URL", "E2E_WORKTIME_URL", "E2E_ADMIN_TOKEN_CMD", "E2E_SEED_CMD"}
+	values := map[string]string{}
+	var missing []string
+	for _, name := range names {
+		if values[name] = os.Getenv(name); values[name] == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return 0, fmt.Errorf("E2E_REMOTE needs %s", strings.Join(missing, ", "))
+	}
+	organizationURL, attendanceURL, worktimeURL = values["E2E_ORGANIZATION_URL"], values["E2E_ATTENDANCE_URL"], values["E2E_WORKTIME_URL"]
+	token, err := shell(values["E2E_ADMIN_TOKEN_CMD"])
+	if err != nil {
+		return 0, fmt.Errorf("admin token: %w", err)
+	}
+	st = &stack{admin: strings.TrimSpace(token), remoteSeed: values["E2E_SEED_CMD"], services: map[string]*service{}}
+	return m.Run(), nil
+}
+
+func shell(command string) (string, error) {
+	var stderr bytes.Buffer
+	cmd := exec.Command("sh", "-c", command) //nolint:gosec
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("%s: %w: %s", command, err, strings.TrimSpace(stderr.String()))
+	}
+	return string(out), nil
+}
+
+func requireLocalStack(t *testing.T) {
+	t.Helper()
+	if st.remoteSeed != "" {
+		t.Skip("needs control of the local stack (broker stop, process kill); not run against a remote instance")
+	}
 }

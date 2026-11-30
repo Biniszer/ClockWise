@@ -1,0 +1,12 @@
+apiVersion: v2
+name: clockwise
+version: 0.1.0
+appVersion: main
+dependencies:
+  - name: redpanda
+    version: 26.2.6
+    repository: https://charts.redpanda.com
+    condition: instance.redpanda
+  - name: zitadel
+    version: 10.5.0
+    repository: https://charts.zitadel.com

@@ -1,0 +1,31 @@
+{{- if .Values.observability.lgtm.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-lgtm
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: otel-lgtm }
+  template:
+    metadata:
+      labels: { app: otel-lgtm }
+    spec:
+      {{- with .Values.observability.lgtm.placement }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: otel-lgtm
+          image: {{ .Values.observability.lgtm.image }}
+          ports: [{ containerPort: 3000 }, { containerPort: 4318 }]
+          resources:
+            limits: { memory: {{ .Values.observability.lgtm.memory }} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-lgtm
+spec:
+  selector: { app: otel-lgtm }
+  ports: [{ name: grafana, port: 3000 }, { name: otlp, port: 4318 }]
+{{- end }}

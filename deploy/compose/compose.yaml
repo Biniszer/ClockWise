@@ -22,7 +22,7 @@ services:
       WORKTIME_DB_PASSWORD: ${WORKTIME_DB_PASSWORD:?}
       REPORTS_DB_PASSWORD: ${REPORTS_DB_PASSWORD:?}
       ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?}
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes:
       - postgres:/var/lib/postgresql
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
@@ -42,7 +42,7 @@ services:
       - --memory=2G
       - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
-    ports: ["19092:19092"]
+    ports: ["127.0.0.1:19092:19092"]
     volumes:
       - redpanda:/var/lib/redpanda/data
     healthcheck:
@@ -75,7 +75,7 @@ services:
       ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINEKEY_TYPE: 1
     volumes:
       - ${HOME}/.local/state/clockwise/${CLOCKWISE_INSTANCE}/zitadel:/machinekey
-    ports: ["8081:8080"]
+    ports: ["127.0.0.1:8081:8080"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -88,7 +88,7 @@ services:
     image: envoyproxy/envoy:v1.40.2
     mem_limit: 256m
     command: ["envoy", "-c", "/etc/envoy/envoy.yaml"]
-    ports: ["8088:8080"]
+    ports: ["127.0.0.1:8088:8080"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
@@ -100,7 +100,7 @@ services:
   otel-lgtm:
     image: grafana/otel-lgtm:0.38.1
     mem_limit: 2g
-    ports: ["3000:3000", "4317:4317", "4318:4318"]
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
     volumes:
       - otel-lgtm:/data
     healthcheck:
@@ -114,7 +114,7 @@ services:
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
-    ports: ["9000:9000"]
+    ports: ["127.0.0.1:9000:9000"]
     volumes:
       - rustfs:/data
     healthcheck:

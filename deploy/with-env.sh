@@ -2,7 +2,11 @@
 set -euo pipefail
 service=$1
 shift
-secrets="$(dirname "$0")/secrets/local.sops.env"
+secrets=${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/local.sops.env
+if [[ ! -f $secrets ]]; then
+  echo "no secrets at $secrets; generate them: nx run deploy:secrets -- local" >&2
+  exit 1
+fi
 var="$(echo "${service}" | tr a-z A-Z)_DB_PASSWORD"
 
 export CLOCKWISE_INSTANCE="${CLOCKWISE_INSTANCE:-dev}"

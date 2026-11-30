@@ -24,3 +24,6 @@ keys.txt
 
 .idea/
 *.swp
+
+*.sops.*
+deploy/secrets/

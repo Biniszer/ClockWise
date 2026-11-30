@@ -13,11 +13,13 @@ services in Go — communicating through REST at the edge and Kafka events betwe
 | [Node.js](https://nodejs.org) | 24 (see `.nvmrc`) | |
 | [pnpm](https://pnpm.io/installation) | see `packageManager` in `package.json` | e.g. `corepack enable` |
 | Docker with Compose | | local infrastructure and Testcontainers |
-| [SOPS](https://getsops.io) + [age](https://age-encryption.org) | | local secrets only |
+| [SOPS](https://getsops.io) + [age](https://age-encryption.org) | | secrets generated per person (`deploy:secrets`) |
+| [kubectl](https://kubernetes.io/docs/tasks/tools/) | within one minor of the cluster | `deploy:install` applies the Envoy Gateway CRDs (too large for a Helm release) |
 
 Every other tool is pinned in the repository and needs no separate install:
 
-- Go tools (`buf`, `oasdiff`, `oapi-codegen`, `govulncheck`, `golangci-lint`) in `tools/go.mod`,
+- Go tools (`buf`, `oasdiff`, `oapi-codegen`, `govulncheck`, `golangci-lint`, `helm`) in `tools/go.mod`, `gitleaks` in
+  `tools/gitleaks/go.mod`,
   run through `tools/run <tool>`; Go builds each one on first use.
 - Cargo subcommands (`cargo-nextest`, `cargo-deny`) in `tools/rust-tools.txt`, installed by
   `tools/install-rust-tools.sh`.
@@ -32,15 +34,21 @@ pnpm nx show projects
 
 ## Local environment
 
-Secrets live in `deploy/secrets/local.sops.env`, encrypted with SOPS and age. Decrypting them needs
-the age key at `~/.config/sops/age/keys.txt`.
+Secrets never live in the repository. Everyone generates their own set, encrypted with SOPS to their own age key,
+in `~/.config/clockwise/secrets/` (override with `CLOCKWISE_SECRETS`):
+
+```sh
+age-keygen -o ~/.config/sops/age/keys.txt        # once per person; keep an offline copy
+pnpm nx run deploy:secrets -- local              # local.sops.env for compose; never overwrites
+pnpm nx run deploy:secrets -- vm                 # vm.sops.yaml for the chart; fill pending values with sops
+```
 
 ```sh
 pnpm nx run deploy:up     # Postgres, Redpanda, Zitadel, Envoy, Grafana LGTM, RustFS
 pnpm nx run deploy:ps
 pnpm nx run deploy:down
 CLOCKWISE_INSTANCE=test pnpm nx run deploy:up   # separate instance (default: dev)
-sops deploy/secrets/local.sops.env              # edit secrets
+sops ~/.config/clockwise/secrets/local.sops.env  # edit secrets
 ```
 
 | Service | Address |
@@ -110,7 +118,7 @@ later flags the punches made with it since then.
 | `KAFKA_BROKERS` | yes (`serve`, `api`) | `with-env.sh`: `localhost:19092` |
 | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | yes (`serve`, `api`) | `with-env.sh`: local Zitadel, audience from `zitadel-setup` |
 | `ZITADEL_URL`, `ZITADEL_KEY_FILE` | yes (organization `serve`) | `with-env.sh`: local Zitadel and its machine key |
-| `ORGANIZATION_BADGE_KEYS` | no (needed to issue badges) | `<key id>:<base64 Ed25519 seed>`, comma-separated; add to `local.sops.env` when you need badges locally |
+| `ORGANIZATION_BADGE_KEYS` | no (needed to issue badges) | `<key id>:<base64 Ed25519 seed>`, comma-separated; generated into `local.sops.env`, activate with `badge-keys activate <id>` |
 | `ATTENDANCE_DRIFT`, `ATTENDANCE_MULTI_DEVICE` | no | `2m`, `10m` (kiosk clock drift, two kiosks for one person) |
 
 `GET /livez` and `GET /readyz` are served on the API port and are not exposed by the gateway.
@@ -235,6 +243,6 @@ contracts/   OpenAPI and Protobuf contracts
 services/    backend services (Go; worktime in Rust)
 libs/        shared technical code per language
 apps/        web, mobile and kiosk clients
-deploy/      local compose and encrypted secrets
+deploy/      local compose, Helm chart, secrets generator
 tools/       pinned developer tools
 ```

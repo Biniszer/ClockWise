@@ -1,0 +1,167 @@
+instance:
+  name: prod
+  redpanda: true
+  kafkaBrokers: ""
+  testData: false
+domain: clockwise.example
+images:
+  registry: ghcr.io/biniszer
+  tag: main
+  pullSecret: ghcr
+postgres:
+  cluster: clockwise-pg
+  placement: {}
+  version: "18"
+  instances: 1
+  volume: 50Gi
+  memory: 6Gi
+  cpu: "2"
+  parameters:
+    shared_buffers: 2GB
+    effective_cache_size: 4GB
+    max_wal_size: 4GB
+    wal_level: logical
+    max_slot_wal_keep_size: 10GB
+    archive_timeout: 60s
+  clone: {}
+backup:
+  bucket: clockwise-backups
+  endpoint: ""
+  region: us-east-1
+  schedule: "0 2 * * *"
+  deltaMaxSteps: 6
+  retainFull: 4
+redpanda:
+  fullnameOverride: redpanda
+  statefulset:
+    replicas: 1
+    podTemplate:
+      spec:
+        nodeSelector: {}
+        initContainers:
+          - { name: tuning, resources: { limits: { memory: 64Mi } } }
+          - { name: redpanda-configurator, resources: { limits: { memory: 128Mi } } }
+        containers:
+          - { name: sidecar, resources: { limits: { memory: 256Mi } } }
+  post_install_job:
+    podTemplate:
+      spec:
+        containers:
+          - { name: post-install, resources: { limits: { memory: 128Mi } } }
+  console:
+    enabled: false
+  tls:
+    enabled: false
+  external:
+    enabled: false
+  resources:
+    cpu:
+      cores: 1
+    memory:
+      container:
+        max: 3Gi
+  storage:
+    persistentVolume:
+      size: 20Gi
+zitadel:
+  zitadel:
+    masterkeySecretName: clockwise-zitadel-masterkey
+    configmapConfig:
+      ExternalSecure: false
+      ExternalPort: 8081
+      TLS:
+        Enabled: false
+      Database:
+        Postgres:
+          Host: clockwise-pg
+          Port: 5432
+          Database: prod_zitadel
+          User:
+            Username: zitadel
+            SSL:
+              Mode: require
+          Admin:
+            Username: postgres
+            SSL:
+              Mode: require
+      FirstInstance:
+        Org:
+          Machine:
+            Machine:
+              Username: organization-adapter
+              Name: organization-adapter
+            MachineKey:
+              Type: 1
+  env:
+    - name: ZITADEL_DATABASE_POSTGRES_USER_PASSWORD
+      valueFrom: { secretKeyRef: { name: zitadel.clockwise-pg.credentials.postgresql.acid.zalan.do, key: password } }
+    - name: ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD
+      valueFrom: { secretKeyRef: { name: postgres.clockwise-pg.credentials.postgresql.acid.zalan.do, key: password } }
+  image:
+    tag: v4.20.0
+  resources:
+    limits:
+      memory: 1Gi
+  login:
+    resources: { limits: { memory: 512Mi } }
+    nodeSelector: {}
+  initJob:
+    resources: { limits: { memory: 512Mi } }
+    activeDeadlineSeconds: 900
+    annotations:
+      helm.sh/hook: post-install,post-upgrade
+      helm.sh/hook-delete-policy: before-hook-creation
+      helm.sh/hook-weight: "1"
+  setupJob:
+    resources: { limits: { memory: 512Mi } }
+    activeDeadlineSeconds: 900
+    annotations:
+      helm.sh/hook: post-install,post-upgrade
+      helm.sh/hook-delete-policy: before-hook-creation
+      helm.sh/hook-weight: "2"
+  cleanupJob:
+    resources: { limits: { memory: 64Mi } }
+  nodeSelector: {}
+  tools:
+    wait4x:
+      resources: { limits: { memory: 32Mi } }
+rustfs:
+  image: rustfs/rustfs:1.0.4
+  placement: {}
+  volume: 10Gi
+  memory: 1Gi
+gateway:
+  apiPort: 80
+  placement: {}
+  authPort: 8081
+  proxyMemory: 512Mi
+observability:
+  lgtm:
+    enabled: false
+    placement: {}
+    image: grafana/otel-lgtm:0.38.1
+    memory: 2Gi
+services:
+  organization:
+    placement: {}
+    command: [serve]
+    port: 8101
+    memory: 256Mi
+  attendance:
+    placement: {}
+    command: [serve]
+    port: 8102
+    memory: 256Mi
+  worktime:
+    placement: {}
+    command: [api]
+    port: 8105
+    memory: 1Gi
+  worktime-reports:
+    placement: {}
+    image: worktime
+    command: [worker-reports]
+    port: 8105
+    memory: 2Gi
+secrets: {}
+hostAliases: []

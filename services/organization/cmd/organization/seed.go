@@ -35,8 +35,8 @@ func seedE2E() error {
 	if err != nil {
 		return err
 	}
-	if cfg.Instance != e2eInstance {
-		return fmt.Errorf("seed-e2e runs only on instance %q, not %q", e2eInstance, cfg.Instance)
+	if cfg.Instance != e2eInstance && os.Getenv("CLOCKWISE_TEST_DATA") != "true" {
+		return fmt.Errorf("seed-e2e runs only on instance %q or with CLOCKWISE_TEST_DATA=true, not on %q", e2eInstance, cfg.Instance)
 	}
 	values, err := env("ZITADEL_URL", "ZITADEL_KEY_FILE")
 	if err != nil {

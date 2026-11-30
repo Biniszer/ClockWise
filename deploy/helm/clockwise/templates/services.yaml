@@ -1,0 +1,97 @@
+{{- $root := . }}
+{{- $auth := printf "http://%s:%v" .Values.domain .Values.gateway.authPort }}
+{{- range $name, $svc := .Values.services }}
+{{- $image := default $name $svc.image }}
+{{- $db := regexReplaceAll "-.*" $name "" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: {{ $name }} }
+  template:
+    metadata:
+      labels: { app: {{ $name }} }
+    spec:
+      imagePullSecrets: [{ name: {{ $root.Values.images.pullSecret }} }]
+      {{- with $svc.placement }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $root.Values.hostAliases }}
+      hostAliases: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if eq $name $db }}
+      initContainers:
+        - name: migrate
+          image: {{ include "clockwise.image" (dict "root" $root "name" $image) }}
+          args: [migrate]
+          env:
+            - { name: CLOCKWISE_INSTANCE, value: {{ $root.Values.instance.name }} }
+            {{- include "clockwise.dbEnv" (dict "root" $root "service" $db) | nindent 12 }}
+          resources:
+            requests: { memory: {{ $svc.memoryRequest | default $svc.memory }} }
+            limits: { memory: {{ $svc.memory }} }
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "clockwise.image" (dict "root" $root "name" $image) }}
+          args: {{ toJson $svc.command }}
+          ports: [{ containerPort: {{ $svc.port }} }]
+          env:
+            - { name: CLOCKWISE_INSTANCE, value: {{ $root.Values.instance.name }} }
+            {{- if and $root.Values.instance.testData (eq $name "organization") }}
+            - { name: CLOCKWISE_TEST_DATA, value: "true" }
+            {{- end }}
+            - { name: HTTP_ADDR, value: ":{{ $svc.port }}" }
+            {{- include "clockwise.dbEnv" (dict "root" $root "service" $db) | nindent 12 }}
+            - { name: KAFKA_BROKERS, value: {{ include "clockwise.brokers" $root }} }
+            - { name: OIDC_ISSUER, value: {{ $auth }} }
+            - { name: OIDC_JWKS_URL, value: {{ $auth }}/oauth/v2/keys }
+            - name: OIDC_AUDIENCE
+              valueFrom: { configMapKeyRef: { name: clockwise-oidc, key: project-id } }
+            {{- if eq $db "organization" }}
+            - { name: ZITADEL_URL, value: {{ $auth }} }
+            - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-adapter.json }
+            - name: ORGANIZATION_BADGE_KEYS
+              valueFrom: { secretKeyRef: { name: clockwise-badge-keys, key: keys } }
+            {{- end }}
+            {{- if eq $db "worktime" }}
+            - { name: AWS_ENDPOINT, value: "http://rustfs:9000" }
+            - { name: AWS_ALLOW_HTTP, value: "true" }
+            - { name: AWS_REGION, value: us-east-1 }
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: { secretKeyRef: { name: clockwise-rustfs, key: accessKey } }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: clockwise-rustfs, key: secretKey } }
+            {{- end }}
+            {{- if $root.Values.observability.lgtm.enabled }}
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-lgtm:4318" }
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /readyz, port: {{ $svc.port }} }
+          livenessProbe:
+            httpGet: { path: /livez, port: {{ $svc.port }} }
+            periodSeconds: 20
+          resources:
+            requests: { memory: {{ $svc.memoryRequest | default $svc.memory }} }
+            limits: { memory: {{ $svc.memory }} }
+          {{- if eq $db "organization" }}
+          volumeMounts: [{ name: machinekey, mountPath: /machinekey, readOnly: true }]
+          {{- end }}
+      {{- if eq $db "organization" }}
+      volumes:
+        - name: machinekey
+          secret: { secretName: organization-adapter }
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: { app: {{ $name }} }
+  ports: [{ port: {{ $svc.port }} }]
+{{- end }}

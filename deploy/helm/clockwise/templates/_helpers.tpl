@@ -1,0 +1,26 @@
+{{- define "clockwise.image" -}}
+{{ .root.Values.images.registry }}/clockwise-{{ .name }}:{{ .root.Values.images.tag }}
+{{- end -}}
+
+{{- define "clockwise.brokers" -}}
+{{- if .Values.instance.redpanda -}}
+redpanda:9093
+{{- else -}}
+{{ required "instance.kafkaBrokers is required when instance.redpanda is false" .Values.instance.kafkaBrokers }}
+{{- end -}}
+{{- end -}}
+
+{{- define "clockwise.dbEnv" -}}
+- name: DB_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ .service }}.{{ .root.Values.postgres.cluster }}.credentials.postgresql.acid.zalan.do
+      key: password
+- name: DATABASE_URL
+  value: postgres://{{ .service }}:$(DB_PASSWORD)@{{ .root.Values.postgres.cluster }}:5432/{{ .root.Values.instance.name }}_{{ .service }}?sslmode=require
+{{- end -}}
+
+{{- define "clockwise.badgeKeyId" -}}
+{{- $h := sha256sum (printf "clockwise-badge-key:%s" .Values.instance.name) -}}
+{{- printf "%s-%s-4%s-8%s-%s" (substr 0 8 $h) (substr 8 12 $h) (substr 13 16 $h) (substr 17 20 $h) (substr 20 32 $h) -}}
+{{- end -}}
