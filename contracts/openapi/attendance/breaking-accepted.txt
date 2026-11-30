@@ -1,0 +1,1 @@
+POST /v1/kiosk/attendance-events added the new `event_outside_hot_data_window` enum value to the `results/items/reason` response property for the response status `200`
