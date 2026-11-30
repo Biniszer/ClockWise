@@ -45,6 +45,7 @@ spec:
     - { name: AWS_ENDPOINT, value: {{ required "backup.endpoint is required" .Values.backup.endpoint | quote }} }
     - { name: AWS_REGION, value: {{ .Values.backup.region | quote }} }
     - { name: AWS_S3_FORCE_PATH_STYLE, value: "true" }
+    - { name: WALG_DISABLE_S3_SSE, value: "true" }
     - { name: BACKUP_SCHEDULE, value: {{ .Values.backup.schedule | quote }} }
     - { name: BACKUP_NUM_TO_RETAIN, value: {{ .Values.backup.retainFull | quote }} }
     - { name: WALG_DELTA_MAX_STEPS, value: {{ .Values.backup.deltaMaxSteps | quote }} }
