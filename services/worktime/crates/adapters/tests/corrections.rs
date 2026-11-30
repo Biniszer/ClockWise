@@ -738,3 +738,27 @@ async fn writes_without_a_person_are_unauthenticated() {
     }
     assert_eq!(correction_count(&pool).await, 0);
 }
+
+#[tokio::test]
+async fn pt06_correction_outside_partitions_is_refused_and_retry_is_idempotent() {
+    let (_pg, pool) = setup().await;
+    let (status, body) = correct(&pool, HR, ANNA, add_out(date(2031, 3, 10), 14)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(code(&body), "correction_outside_hot_data_window");
+    assert_eq!(correction_count(&pool).await, 0);
+
+    let request = json!({ "id": new_id(), "op": add_out(date(2026, 2, 10), 14), "reason": "fix" });
+    for _ in 0..2 {
+        let (status, body, _) = call(
+            &pool,
+            PIOTR,
+            "POST",
+            &format!("/v1/persons/{}/corrections", id(ANNA)),
+            Some(request.clone()),
+            None,
+        )
+        .await;
+        assert!(status.is_success(), "{status} {body}");
+    }
+    assert_eq!(correction_count(&pool).await, 1);
+}

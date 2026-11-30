@@ -21,14 +21,15 @@ CREATE TABLE employments_copy (
 CREATE INDEX employments_copy_person ON employments_copy (person_id);
 
 CREATE TABLE attendance_events_copy (
-    id uuid PRIMARY KEY,
+    id uuid NOT NULL,
     person_id uuid NOT NULL,
     at timestamptz NOT NULL,
     kind text NOT NULL,
     uncertain boolean NOT NULL,
     remote boolean NOT NULL,
-    version bigint NOT NULL
-);
+    version bigint NOT NULL,
+    PRIMARY KEY (id, at)
+) PARTITION BY RANGE (at);
 CREATE INDEX attendance_events_copy_person_at ON attendance_events_copy (person_id, at);
 
 CREATE TABLE plans_copy (

@@ -1,5 +1,5 @@
 CREATE TABLE corrections (
-    id uuid PRIMARY KEY,
+    id uuid NOT NULL,
     person_id uuid NOT NULL,
     op jsonb NOT NULL,
     reason text NOT NULL CHECK (reason <> ''),
@@ -7,8 +7,9 @@ CREATE TABLE corrections (
     request_id uuid,
     first_day date NOT NULL,
     last_day date NOT NULL,
-    created_at timestamptz NOT NULL
-);
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (id, first_day)
+) PARTITION BY RANGE (first_day);
 CREATE INDEX corrections_person_day ON corrections (person_id, first_day);
 
 CREATE TABLE correction_requests (

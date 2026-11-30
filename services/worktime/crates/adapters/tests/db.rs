@@ -23,16 +23,16 @@ async fn older_version_never_overwrites_newer() {
             .unwrap()
             .timestamp()
     };
-    let event = |h| AttendanceEvent {
+    let event = |uncertain| AttendanceEvent {
         id: AttendanceEventId(id(10)),
-        at: at(h),
+        at: at(6),
         kind: AttendanceEventKind::In,
-        uncertain: false,
+        uncertain,
         remote: false,
     };
-    let row = |version, h| Versioned {
+    let row = |version, uncertain| Versioned {
         version,
-        value: (person, event(h)),
+        value: (person, event(uncertain)),
     };
     let stored = || async {
         sqlx::query_scalar::<_, i64>("SELECT version FROM attendance_events_copy")
@@ -41,14 +41,14 @@ async fn older_version_never_overwrites_newer() {
             .unwrap()
     };
 
-    copies::upsert_attendance_events(&pool, &[row(3, 6)])
+    copies::upsert_attendance_events(&pool, &[row(3, true)])
         .await
         .unwrap();
-    copies::upsert_attendance_events(&pool, &[row(2, 7)])
+    copies::upsert_attendance_events(&pool, &[row(2, false)])
         .await
         .unwrap();
     assert_eq!(stored().await, 3);
-    copies::upsert_attendance_events(&pool, &[row(4, 8)])
+    copies::upsert_attendance_events(&pool, &[row(4, false)])
         .await
         .unwrap();
     assert_eq!(stored().await, 4);
@@ -229,4 +229,86 @@ async fn thousand_people_round_trip_through_the_database() {
             "person {person:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn pt01_partitions_cover_the_window_and_ensure_is_idempotent() {
+    let (_pg, pool) = db().await;
+    let count = |table: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM pg_inherits WHERE inhparent = $1::regclass",
+            )
+            .bind(table)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let before = count("attendance_events_copy").await;
+    assert!(before >= 4 * 12, "{before} partitions");
+    assert_eq!(count("corrections").await, before);
+
+    let window = infra::partitions::Window::default();
+    let (a, b) = tokio::join!(
+        infra::partitions::ensure(&pool, window, adapters::PARTITIONED_TABLES),
+        infra::partitions::ensure(&pool, window, adapters::PARTITIONED_TABLES),
+    );
+    a.unwrap();
+    b.unwrap();
+    assert_eq!(count("attendance_events_copy").await, before);
+
+    let outside = sqlx::query(
+        "INSERT INTO attendance_events_copy (id, person_id, at, kind, uncertain, remote, version)
+         VALUES (gen_random_uuid(), gen_random_uuid(), '2019-03-01T08:00:00Z', 'in', false, false, 1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        outside
+            .as_database_error()
+            .and_then(|e| e.code())
+            .as_deref(),
+        Some("23514")
+    );
+}
+
+#[tokio::test]
+async fn pt08_load_of_one_month_touches_only_its_partition() {
+    let (_pg, pool) = db().await;
+    let mut conn = pool.acquire().await.unwrap();
+    for sql in [
+        "SET plan_cache_mode = force_generic_plan",
+        "PREPARE load_events(uuid[], timestamptz, timestamptz) AS
+         SELECT e.id, e.person_id, e.at, e.kind, e.uncertain, e.remote
+         FROM unnest($1::uuid[]) AS p(id) JOIN attendance_events_copy e ON e.person_id = p.id
+         WHERE e.at >= $2 AND e.at < $3",
+    ] {
+        sqlx::raw_sql(sql).execute(&mut *conn).await.unwrap();
+    }
+    let plan: Vec<String> = sqlx::query_scalar(
+        "EXPLAIN (COSTS OFF) EXECUTE load_events(
+             ARRAY[gen_random_uuid()], '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z')",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    let plan = plan.join("\n");
+    let partitions: Vec<&str> = plan
+        .split_whitespace()
+        .filter(|w| {
+            w.starts_with("attendance_events_copy_")
+                && w.len() == "attendance_events_copy_2026_01".len()
+        })
+        .collect();
+    assert!(!partitions.is_empty(), "{plan}");
+    assert!(
+        partitions
+            .iter()
+            .all(|p| *p == "attendance_events_copy_2026_01"),
+        "{plan}"
+    );
+    assert!(plan.contains("Subplans Removed"), "{plan}");
 }

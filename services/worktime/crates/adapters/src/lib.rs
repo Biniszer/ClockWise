@@ -37,3 +37,5 @@ pub mod proto {
 pub use load::{LoadError, Loaded, load};
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
+
+pub const PARTITIONED_TABLES: &[&str] = &["attendance_events_copy", "corrections"];

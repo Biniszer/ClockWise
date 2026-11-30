@@ -75,8 +75,18 @@ async fn api(config: Config) -> anyhow::Result<()> {
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
     let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(16, "2s"))?;
+    let window = infra::partitions::Window::from_env()?;
     let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
     let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    infra::partitions::ensure(&pool, window, adapters::PARTITIONED_TABLES)
+        .await
+        .context("partitions")?;
+    tokio::spawn(infra::partitions::maintain(
+        pool.clone(),
+        window,
+        adapters::PARTITIONED_TABLES,
+        stop.clone(),
+    ));
     let (copies, consumers) = adapters::consumers::start(&pool, &brokers, &stop);
     let mut checks = vec![infra::health::database(pool.clone())];
     checks.extend(copies);
@@ -125,6 +135,13 @@ async fn migrate(config: Config) -> anyhow::Result<()> {
     let pool = infra::db::pool(&config.database_url, &PoolSettings::new(1, "0"))
         .context("database pool")?;
     adapters::MIGRATOR.run(&pool).await.context("migrate")?;
+    infra::partitions::ensure(
+        &pool,
+        infra::partitions::Window::from_env()?,
+        adapters::PARTITIONED_TABLES,
+    )
+    .await
+    .context("partitions")?;
     Ok(())
 }
 

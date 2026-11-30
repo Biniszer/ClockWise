@@ -497,7 +497,7 @@ pub async fn correction(ex: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Optio
 pub async fn insert_correction(conn: &mut PgConnection, c: &Correction) -> sqlx::Result<bool> {
     let inserted = sqlx::query!(
         "INSERT INTO corrections (id, person_id, op, reason, author_person_id, request_id, first_day, last_day, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id, first_day) DO NOTHING",
         c.id.0,
         c.person_id.0,
         Json(c.op) as _,

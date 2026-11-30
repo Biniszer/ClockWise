@@ -739,3 +739,40 @@ async fn reset_after_broker_replacement_rebuilds_copies_and_removes_orphans() {
     .unwrap();
     assert_eq!(stale, 0);
 }
+
+#[tokio::test]
+async fn pt05_punch_outside_partitions_goes_to_dlq_and_newer_version_stays_in_place() {
+    use att::AttendanceEventKind as K;
+    let env = env().await;
+    let pool = env.database("punches_window").await;
+    publish_organization(&pool).await;
+    let ts = |s: &str| s.parse::<jiff::Timestamp>().unwrap();
+    let [outside, updated, after] = std::array::from_fn(|i| Uuid::from_u128(200 + i as u128));
+    let at = ts("2026-01-12T07:00:00Z");
+    let events = [
+        (
+            outside,
+            punch(outside, ts("2031-03-01T07:00:00Z"), K::In, &[], 1),
+        ),
+        (updated, punch(updated, at, K::In, &[], 1)),
+        (updated, punch(updated, at, K::Out, &[], 2)),
+        (
+            after,
+            punch(after, ts("2026-01-12T15:00:00Z"), K::Out, &[], 1),
+        ),
+    ];
+    for (id, payload) in events {
+        publish(&pool, ATTENDANCE_EVENTS, &id.to_string(), Some(payload)).await;
+    }
+    relay_all(&pool, &env.brokers).await;
+    caught_up(&pool, &env.brokers).await;
+
+    let copy = attendance_copy(&pool).await;
+    assert_eq!(
+        copy,
+        [
+            format!("{updated} 2026-01-12 07:00:00+00 out false false 2"),
+            format!("{after} 2026-01-12 15:00:00+00 out false false 1"),
+        ],
+    );
+}

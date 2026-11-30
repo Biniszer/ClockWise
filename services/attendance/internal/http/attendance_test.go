@@ -30,6 +30,7 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/health"
+	"github.com/Biniszer/clockwise/libs/go/infra/partitions"
 	"github.com/Biniszer/clockwise/services/attendance/gen/api"
 	attv1 "github.com/Biniszer/clockwise/services/attendance/gen/proto/clockwise/attendance/v1"
 	orgv1 "github.com/Biniszer/clockwise/services/attendance/gen/proto/clockwise/organization/v1"
@@ -567,5 +568,71 @@ func TestAT08KioskConfigListsUsableKeysAndRevokedBadges(t *testing.T) {
 	}
 	if len(cfg.RevokedBadges) != 1 || cfg.RevokedBadges[0].Id != gone || !cfg.RevokedBadges[0].RevokedFrom.Equal(from) {
 		t.Fatalf("revoked = %+v", cfg.RevokedBadges)
+	}
+}
+
+func TestPT03And04HotDataWindowAndReusedID(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	kiosk := e.device(orgv1.DeviceStatus_DEVICE_STATUS_ACTIVE, nil)
+	person := uuid.Must(uuid.NewV7())
+	badge := e.badge(person, 1, nil)
+	first := e.scan(person, badge, at(8, 0))
+	resent := first
+	resent.at = at(9, 0)
+	old := e.scan(person, badge, time.Date(2019, time.March, 1, 8, 0, 0, 0, time.UTC))
+	future := e.scan(person, badge, time.Date(2031, time.March, 1, 8, 0, 0, 0, time.UTC))
+	if got := statuses(e.submit(kiosk, first)); !slices.Equal(got, []string{"accepted"}) {
+		t.Fatalf("first submit = %v", got)
+	}
+	got := statuses(e.submit(kiosk, resent, old, future))
+	want := []string{"duplicate", "rejected:event_outside_hot_data_window", "rejected:event_outside_hot_data_window"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("results = %v, want %v", got, want)
+	}
+	if n := len(e.published(first.id)); n != 1 {
+		t.Fatalf("%d events for %s", n, first.id)
+	}
+	for _, s := range []scan{old, future} {
+		if n := len(e.published(s.id)); n != 0 {
+			t.Fatalf("%d events for rejected %s", n, s.id)
+		}
+	}
+}
+
+func TestPT01And02PartitionsFollowTheWindow(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	count := func() int {
+		var n int
+		if err := e.pool.QueryRow(ctx, "SELECT count(*) FROM pg_inherits WHERE inhparent = 'attendance_events'::regclass").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	now := time.Now()
+	from, to := partitions.Default.Range(now)
+	months := (to.Year()-from.Year())*12 + int(to.Month()-from.Month())
+	if n := count(); n != months {
+		t.Fatalf("%d partitions after migrate, want %d", n, months)
+	}
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- partitions.Ensure(ctx, e.pool, partitions.Default, now, store.PartitionedTables...) }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(); n != months {
+		t.Fatalf("%d partitions after a repeated ensure, want %d", n, months)
+	}
+	if err := partitions.Ensure(ctx, e.pool, partitions.Default, time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC), store.PartitionedTables...); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != months+1 {
+		t.Fatalf("%d partitions a month later, want %d", n, months+1)
 	}
 }
