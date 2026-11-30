@@ -712,6 +712,9 @@ fn end_offsets(brokers: &str, topic: &str) -> Result<BTreeMap<i32, i64>, Error> 
     let metadata = client.fetch_metadata(Some(topic), METADATA_TIMEOUT)?;
     let mut out = BTreeMap::new();
     for t in metadata.topics() {
+        if let Some(e) = t.error() {
+            return Err(format!("topic {topic}: {e:?}").into());
+        }
         for p in t.partitions() {
             let (_, high) = client.fetch_watermarks(topic, p.id(), METADATA_TIMEOUT)?;
             out.insert(p.id(), high);
