@@ -31,10 +31,10 @@ import (
 
 const service = "attendance"
 
-const usage = "usage: attendance serve|migrate|republish [--topic <t>]…|reset-offsets <topic>…"
+const usage = "usage: attendance serve|migrate|republish [--topic <t>]… [--since <time>|auto]|reset-offsets [--window] <topic>…|offsets"
 
 func main() {
-	commands := map[string]func() error{"serve": serve, "migrate": migrate, "republish": republish, "reset-offsets": resetOffsets}
+	commands := map[string]func() error{"serve": serve, "migrate": migrate, "republish": republish, "reset-offsets": resetOffsets, "offsets": offsets}
 	if a := argument(); a == "-h" || a == "--help" {
 		fmt.Println(usage)
 		return
@@ -233,4 +233,17 @@ func resetOffsets() error {
 		consumed = append(consumed, topic)
 	}
 	return events.ResetCommand(ctx, pool, brokers, os.Args[2:], consumed)
+}
+
+func offsets() error {
+	ctx, done, pool, _, err := tooling()
+	if err != nil {
+		return err
+	}
+	defer done()
+	var consumed []string
+	for topic := range store.Handlers() {
+		consumed = append(consumed, topic)
+	}
+	return events.OffsetsCommand(ctx, pool, consumed)
 }

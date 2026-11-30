@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS consumer_offsets (
     topic text NOT NULL,
     partition integer NOT NULL,
     next_offset bigint NOT NULL,
+    saved_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (topic, partition)
 );
 CREATE TABLE IF NOT EXISTS consumer_rebuilds (
@@ -538,7 +539,12 @@ async fn mark_seen<'e>(
     Ok(())
 }
 
-pub async fn reset_offsets(pool: &PgPool, brokers: &str, topic: &str) -> Result<(), Error> {
+pub async fn reset_offsets(
+    pool: &PgPool,
+    brokers: &str,
+    topic: &str,
+    window: bool,
+) -> Result<(), Error> {
     let mut conn = pool.acquire().await?;
     let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
         .bind(topic)
@@ -561,7 +567,8 @@ pub async fn reset_offsets(pool: &PgPool, brokers: &str, topic: &str) -> Result<
         ] {
             sqlx::query(query).bind(topic).execute(&mut *tx).await?;
         }
-        for (partition, target) in ends {
+        let targets = if window { BTreeMap::new() } else { ends };
+        for (partition, target) in targets {
             sqlx::query(
                 "INSERT INTO consumer_rebuilds (topic, partition, target) VALUES ($1, $2, $3)",
             )
@@ -587,6 +594,7 @@ pub const REPUBLISH_BACKLOG: i64 = 100_000;
 
 pub type Page = for<'c> fn(
     &'c mut PgConnection,
+    Option<jiff::Timestamp>,
     Option<String>,
     i64,
 ) -> std::pin::Pin<
@@ -600,7 +608,12 @@ pub struct Source {
     pub page: Page,
 }
 
-pub async fn republish(pool: &PgPool, brokers: &str, sources: &[Source]) -> Result<(), Error> {
+pub async fn republish(
+    pool: &PgPool,
+    brokers: &str,
+    sources: &[Source],
+    since: Option<jiff::Timestamp>,
+) -> Result<(), Error> {
     let relay = Relay {
         pool: pool.clone(),
         producer: producer(brokers)?,
@@ -616,9 +629,10 @@ pub async fn republish(pool: &PgPool, brokers: &str, sources: &[Source]) -> Resu
     let result = async {
         for source in sources {
             let started = std::time::Instant::now();
-            let keys = republish_source(pool, source).await?;
+            let keys = republish_source(pool, source, since).await?;
             tracing::info!(
                 topic = source.topic,
+                since = ?since,
                 keys,
                 seconds = started.elapsed().as_secs_f64(),
                 "republished"
@@ -642,7 +656,11 @@ pub async fn republish(pool: &PgPool, brokers: &str, sources: &[Source]) -> Resu
     result
 }
 
-async fn republish_source(pool: &PgPool, source: &Source) -> Result<usize, Error> {
+async fn republish_source(
+    pool: &PgPool,
+    source: &Source,
+    since: Option<jiff::Timestamp>,
+) -> Result<usize, Error> {
     let lock = format!("LOCK TABLE {} IN SHARE MODE", source.tables.join(", "));
     let (mut total, mut after) = (0, None);
     loop {
@@ -657,7 +675,7 @@ async fn republish_source(pool: &PgPool, source: &Source) -> Result<usize, Error
         sqlx::query(sqlx::AssertSqlSafe(lock.clone()))
             .execute(&mut *tx)
             .await?;
-        let (page, last) = (source.page)(&mut tx, after, REPUBLISH_BATCH).await?;
+        let (page, last) = (source.page)(&mut tx, since, after, REPUBLISH_BATCH).await?;
         enqueue_all(&mut tx, &page).await?;
         tx.commit().await?;
         total += page.len();
@@ -666,6 +684,46 @@ async fn republish_source(pool: &PgPool, source: &Source) -> Result<usize, Error
         }
         after = last;
     }
+}
+
+pub const RESTORE_WINDOW: jiff::SignedDuration = jiff::SignedDuration::from_hours(7 * 24);
+
+pub async fn auto_since(
+    pool: &PgPool,
+    sources: &[Source],
+) -> Result<Option<jiff::Timestamp>, Error> {
+    let mut latest: Option<i64> = None;
+    for table in sources.iter().flat_map(|s| s.tables) {
+        let has: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_attribute
+             WHERE attrelid = $1::regclass AND attname = 'changed_at' AND NOT attisdropped)",
+        )
+        .bind(table)
+        .fetch_one(pool)
+        .await?;
+        if !has {
+            continue;
+        }
+        let at: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT (extract(epoch FROM max(changed_at)) * 1000000)::bigint FROM {table}"
+        )))
+        .fetch_one(pool)
+        .await?;
+        latest = latest.max(at);
+    }
+    latest
+        .map(|us| Ok(jiff::Timestamp::from_microsecond(us)?.checked_sub(RESTORE_WINDOW)?))
+        .transpose()
+}
+
+pub async fn oldest_saved(pool: &PgPool, topic: &str) -> Result<Option<jiff::Timestamp>, Error> {
+    let at: Option<i64> = sqlx::query_scalar(
+        "SELECT (extract(epoch FROM min(saved_at)) * 1000000)::bigint FROM consumer_offsets WHERE topic = $1",
+    )
+    .bind(topic)
+    .fetch_one(pool)
+    .await?;
+    Ok(at.map(jiff::Timestamp::from_microsecond).transpose()?)
 }
 
 pub async fn enqueue_all(conn: &mut PgConnection, page: &[Event]) -> sqlx::Result<()> {
@@ -699,7 +757,7 @@ async fn save_offset<'e>(
 ) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO consumer_offsets (topic, partition, next_offset) VALUES ($1, $2, $3)
-         ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset",
+         ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset, saved_at = now()",
     )
     .bind(topic)
     .bind(partition)

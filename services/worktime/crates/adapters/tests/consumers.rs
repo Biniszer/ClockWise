@@ -710,7 +710,7 @@ async fn reset_after_broker_replacement_rebuilds_copies_and_removes_orphans() {
         ATTENDANCE_EVENTS,
     ];
     for topic in replayed {
-        events::reset_offsets(&pool, &new.brokers, topic)
+        events::reset_offsets(&pool, &new.brokers, topic, false)
             .await
             .unwrap();
     }

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::io::Write as _;
 use std::process::ExitCode;
 
 use anyhow::Context as _;
@@ -7,7 +8,7 @@ use infra::config::Config;
 use infra::db::PoolSettings;
 
 const SERVICE: &str = "worktime";
-const USAGE: &str = "usage: worktime api|migrate|worker-reports|openapi|republish [--topic <t>]…|reset-offsets <topic>…";
+const USAGE: &str = "usage: worktime api|migrate|worker-reports|openapi|republish [--topic <t>]… [--since <time>|auto]|reset-offsets [--window] <topic>…|offsets";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -36,7 +37,7 @@ fn main() -> ExitCode {
         };
     }
     let role = match args.as_slice() {
-        [r] if matches!(r.as_str(), "api" | "migrate" | "worker-reports") => r.clone(),
+        [r] if matches!(r.as_str(), "api" | "migrate" | "worker-reports" | "offsets") => r.clone(),
         [r, ..] if matches!(r.as_str(), "republish" | "reset-offsets") => r.clone(),
         _ => {
             eprintln!("{USAGE}");
@@ -58,6 +59,7 @@ fn main() -> ExitCode {
                     "migrate" => migrate(config).await,
                     "republish" => republish(config, &args[1..]).await,
                     "reset-offsets" => reset_offsets(config, &args[1..]).await,
+                    "offsets" => offsets(config).await,
                     "worker-reports" => worker_reports(config).await,
                     _ => api(config).await,
                 }
@@ -157,11 +159,13 @@ const STATE_TOPICS: &[infra::events::Source] = &[];
 
 async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
     let mut topics = Vec::new();
+    let mut since_arg = None;
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
         match (flag.as_str(), rest.next()) {
             ("--topic", Some(topic)) => topics.push(topic.as_str()),
-            _ => anyhow::bail!("usage: worktime republish [--topic <t>]…"),
+            ("--since", Some(since)) => since_arg = Some(since.as_str()),
+            _ => anyhow::bail!("usage: worktime republish [--topic <t>]… [--since <time>|auto]"),
         }
     }
     let mut chosen = Vec::new();
@@ -182,14 +186,23 @@ async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
     let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
     let pool = infra::db::pool(&config.database_url, &PoolSettings::new(4, "0"))
         .context("database pool")?;
-    infra::events::republish(&pool, &brokers, &chosen)
+    let since = match since_arg {
+        None => None,
+        Some("auto") => infra::events::auto_since(&pool, STATE_TOPICS)
+            .await
+            .map_err(|e| anyhow::anyhow!(e))?,
+        Some(t) => Some(t.parse::<jiff::Timestamp>().context("--since")?),
+    };
+    infra::events::republish(&pool, &brokers, &chosen, since)
         .await
         .map_err(|e| anyhow::anyhow!(e))
 }
 
-async fn reset_offsets(config: Config, topics: &[String]) -> anyhow::Result<()> {
+async fn reset_offsets(config: Config, args: &[String]) -> anyhow::Result<()> {
+    let window = args.first().is_some_and(|a| a == "--window");
+    let topics = &args[usize::from(window)..];
     if topics.is_empty() {
-        anyhow::bail!("usage: worktime reset-offsets <topic>…");
+        anyhow::bail!("usage: worktime reset-offsets [--window] <topic>…");
     }
     if let Some(unknown) = topics
         .iter()
@@ -201,10 +214,38 @@ async fn reset_offsets(config: Config, topics: &[String]) -> anyhow::Result<()> 
     let pool = infra::db::pool(&config.database_url, &PoolSettings::new(2, "0"))
         .context("database pool")?;
     for topic in topics {
-        infra::events::reset_offsets(&pool, &brokers, topic)
+        infra::events::reset_offsets(&pool, &brokers, topic, window)
             .await
             .map_err(|e| anyhow::anyhow!(e))?;
-        eprintln!("{topic}: offsets reset, rebuild starts with the consumer");
+        if window {
+            eprintln!("{topic}: offsets reset, the consumer reads the topic over its copy");
+        } else {
+            eprintln!("{topic}: offsets reset, rebuild starts with the consumer");
+        }
+    }
+    Ok(())
+}
+
+const LAG_MARGIN: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
+
+async fn offsets(config: Config) -> anyhow::Result<()> {
+    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(1, "0"))
+        .context("database pool")?;
+    let mut topics = adapters::consumers::CONSUMED.to_vec();
+    topics.sort_unstable();
+    let mut out = std::io::stdout().lock();
+    for topic in topics {
+        match infra::events::oldest_saved(&pool, topic)
+            .await
+            .map_err(|e| anyhow::anyhow!(e))?
+        {
+            None => writeln!(out, "{topic}\tnever saved")?,
+            Some(saved) => writeln!(
+                out,
+                "{topic}\tsaved {saved:.0}\tsince at most {:.0}",
+                saved.checked_sub(LAG_MARGIN)?
+            )?,
+        }
     }
     Ok(())
 }

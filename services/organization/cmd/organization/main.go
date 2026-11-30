@@ -34,7 +34,7 @@ import (
 
 const service = "organization"
 
-const usage = "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token] [--out <file>]|badge-keys generate|activate <id>|revoke <id>|seed-e2e|republish [--topic <t>]…"
+const usage = "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token] [--out <file>]|badge-keys generate|activate <id>|revoke <id>|seed-e2e|republish [--topic <t>]… [--since <time>|auto]"
 
 func main() {
 	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish}

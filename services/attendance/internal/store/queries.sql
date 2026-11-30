@@ -80,6 +80,6 @@ SELECT person_id FROM identities_copy WHERE subjects @> ARRAY[sqlc.arg(subject):
 
 -- name: EventsAfter :many
 SELECT * FROM attendance_events
-WHERE id > sqlc.arg(after_id)::uuid
-ORDER BY id
+WHERE (changed_at, id) > (sqlc.arg(after_changed_at)::timestamptz, sqlc.arg(after_id)::uuid)
+ORDER BY changed_at, id
 LIMIT sqlc.arg(max_rows);

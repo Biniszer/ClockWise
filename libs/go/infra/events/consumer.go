@@ -252,7 +252,7 @@ func (c *Consumer) saveOffset(ctx context.Context, partition int32, next int64) 
 }
 
 const upsertOffsetSQL = `INSERT INTO consumer_offsets (topic, partition, next_offset) VALUES ($1, $2, $3)
-ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset`
+ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset, saved_at = now()`
 
 func upsertOffset(ctx context.Context, tx pgx.Tx, topic string, partition int32, next int64) error {
 	if _, err := tx.Exec(ctx, upsertOffsetSQL, topic, partition, next); err != nil {

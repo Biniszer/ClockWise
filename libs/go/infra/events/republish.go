@@ -26,7 +26,7 @@ var ErrUnknownTopic = errors.New("unknown topic")
 type Source struct {
 	Topic  string
 	Tables []string
-	Page   func(ctx context.Context, tx pgx.Tx, after string, limit int) (page []Event, last string, err error)
+	Page   func(ctx context.Context, tx pgx.Tx, since time.Time, after string, limit int) (page []Event, last string, err error)
 }
 
 func Select(sources []Source, topics []string) ([]Source, error) {
@@ -44,7 +44,7 @@ func Select(sources []Source, topics []string) ([]Source, error) {
 	return chosen, nil
 }
 
-func Republish(ctx context.Context, pool *pgxpool.Pool, client *kgo.Client, sources []Source) error {
+func Republish(ctx context.Context, pool *pgxpool.Pool, client *kgo.Client, sources []Source, since time.Time) error {
 	relayCtx, stopRelay := context.WithCancel(ctx)
 	relayDone := make(chan struct{})
 	go func() {
@@ -55,11 +55,11 @@ func Republish(ctx context.Context, pool *pgxpool.Pool, client *kgo.Client, sour
 
 	for _, s := range sources {
 		started := time.Now()
-		n, err := republishSource(ctx, pool, s)
+		n, err := republishSource(ctx, pool, s, since)
 		if err != nil {
 			return fmt.Errorf("republish %s: %w", s.Topic, err)
 		}
-		slog.InfoContext(ctx, "republished", "topic", s.Topic, "keys", n, "seconds", time.Since(started).Seconds())
+		slog.InfoContext(ctx, "republished", "topic", s.Topic, "since", since, "keys", n, "seconds", time.Since(started).Seconds())
 	}
 	var last int64
 	if err := pool.QueryRow(ctx, `SELECT coalesce(max(id), 0) FROM outbox`).Scan(&last); err != nil {
@@ -81,7 +81,7 @@ func Republish(ctx context.Context, pool *pgxpool.Pool, client *kgo.Client, sour
 	}
 }
 
-func republishSource(ctx context.Context, pool *pgxpool.Pool, s Source) (int, error) {
+func republishSource(ctx context.Context, pool *pgxpool.Pool, s Source, since time.Time) (int, error) {
 	total, after := 0, ""
 	lock := `LOCK TABLE ` + strings.Join(s.Tables, ", ") + ` IN SHARE MODE`
 	for {
@@ -93,7 +93,7 @@ func republishSource(ctx context.Context, pool *pgxpool.Pool, s Source) (int, er
 			if _, err := tx.Exec(ctx, lock); err != nil {
 				return fmt.Errorf("lock: %w", err)
 			}
-			page, last, err := s.Page(ctx, tx, after, RepublishBatch)
+			page, last, err := s.Page(ctx, tx, since, after, RepublishBatch)
 			if err != nil {
 				return err
 			}
@@ -143,4 +143,52 @@ func EnqueueAll(ctx context.Context, tx pgx.Tx, page []Event) error {
 		return fmt.Errorf("outbox notify: %w", err)
 	}
 	return nil
+}
+
+const RestoreWindow = 7 * 24 * time.Hour
+
+func Cursor(changedAt time.Time, key string) string {
+	return changedAt.UTC().Format(time.RFC3339Nano) + " " + key
+}
+
+func ParseCursor(since time.Time, cursor string) (time.Time, string, error) {
+	if cursor == "" {
+		return since, "", nil
+	}
+	at, key, ok := strings.Cut(cursor, " ")
+	if !ok {
+		return time.Time{}, "", fmt.Errorf("cursor %q: no key", cursor)
+	}
+	t, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return time.Time{}, "", fmt.Errorf("cursor %q: %w", cursor, err)
+	}
+	return t, key, nil
+}
+
+func AutoSince(ctx context.Context, pool *pgxpool.Pool, sources []Source) (time.Time, error) {
+	var latest time.Time
+	for _, s := range sources {
+		for _, t := range s.Tables {
+			var has bool
+			if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_attribute
+				WHERE attrelid = $1::regclass AND attname = 'changed_at' AND NOT attisdropped)`, t).Scan(&has); err != nil {
+				return time.Time{}, fmt.Errorf("changed_at in %s: %w", t, err)
+			}
+			if !has {
+				continue
+			}
+			var at *time.Time
+			if err := pool.QueryRow(ctx, `SELECT max(changed_at) FROM `+pgx.Identifier{t}.Sanitize()).Scan(&at); err != nil {
+				return time.Time{}, fmt.Errorf("latest change in %s: %w", t, err)
+			}
+			if at != nil && at.After(latest) {
+				latest = *at
+			}
+		}
+	}
+	if latest.IsZero() {
+		return time.Time{}, nil
+	}
+	return latest.Add(-RestoreWindow), nil
 }

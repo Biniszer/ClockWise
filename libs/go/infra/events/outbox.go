@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS consumer_offsets (
     topic text NOT NULL,
     partition integer NOT NULL,
     next_offset bigint NOT NULL,
+    saved_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (topic, partition)
 );
 ` + RebuildSchema
