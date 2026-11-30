@@ -385,8 +385,7 @@ async fn poison_event_goes_to_the_dead_letter_topic() {
 async fn consumer_started_before_its_topic_reads_it_once_created() {
     let env = env().await;
     let (consumer, _stop) = consume(&env, "t10", Recording);
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(!consumer.is_ready());
+    eventually("readiness without the topic", async || consumer.is_ready()).await;
 
     topic(&env.brokers, "t10", 1).await;
     enqueue(&env.pool, "t10", "k", "x", true).await;
