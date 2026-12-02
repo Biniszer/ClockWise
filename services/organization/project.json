@@ -19,10 +19,11 @@
       "outputs": ["{projectRoot}/gen"]
     },
     "build": {
-      "command": "go build -o dist/organization ./cmd/organization",
+      "command": "CGO_ENABLED=0 go build -trimpath -o dist/organization ./cmd/organization",
       "options": { "cwd": "{projectRoot}" },
       "outputs": ["{projectRoot}/dist"]
     },
+    "image": { "command": "docker build -f services/organization/Dockerfile -t clockwise-organization .", "dependsOn": ["build"] },
     "lint": { "command": "../../tools/run golangci-lint run ./...", "options": { "cwd": "{projectRoot}" } },
     "test": { "command": "go test -race ./...", "options": { "cwd": "{projectRoot}" } },
     "check": {

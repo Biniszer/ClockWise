@@ -1,0 +1,28 @@
+postgres:
+  placement: { clockwise/role: postgres }
+rustfs:
+  placement: { clockwise/role: rustfs }
+gateway:
+  placement: { clockwise/role: gateway }
+observability:
+  lgtm:
+    enabled: true
+    placement: { clockwise/role: lgtm }
+services:
+  organization:
+    placement: { clockwise/role: organization }
+  attendance:
+    placement: { clockwise/role: attendance }
+  worktime:
+    placement: { clockwise/role: worktime }
+  worktime-reports:
+    placement: { clockwise/role: worktime-reports }
+redpanda:
+  statefulset:
+    podTemplate:
+      spec:
+        nodeSelector: { clockwise/role: redpanda }
+zitadel:
+  nodeSelector: { clockwise/role: zitadel }
+  login:
+    nodeSelector: { clockwise/role: zitadel }

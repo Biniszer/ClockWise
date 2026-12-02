@@ -1,0 +1,64 @@
+instance:
+  name: vm
+  testData: true
+domain: clockwise.test
+postgres:
+  volume: 15Gi
+  memory: 2Gi
+  cpu: "2"
+  parameters:
+    shared_buffers: 512MB
+    effective_cache_size: 1GB
+    max_wal_size: 1GB
+    max_slot_wal_keep_size: 2GB
+redpanda:
+  resources:
+    memory:
+      container:
+        max: 1536Mi
+  storage:
+    persistentVolume:
+      size: 4Gi
+zitadel:
+  zitadel:
+    configmapConfig:
+      ExternalDomain: clockwise.test
+      Database:
+        Postgres:
+          Database: vm_zitadel
+  resources:
+    requests:
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  login:
+    resources: { requests: { memory: 256Mi } }
+  initJob:
+    resources: { requests: { memory: 256Mi } }
+  setupJob:
+    resources: { requests: { memory: 256Mi } }
+rustfs:
+  volume: 1Gi
+  memory: 256Mi
+observability:
+  lgtm:
+    enabled: false
+    memory: 1Gi
+gateway:
+  proxyMemory: 256Mi
+services:
+  organization:
+    memory: 192Mi
+    memoryRequest: 96Mi
+  attendance:
+    memory: 192Mi
+    memoryRequest: 96Mi
+  worktime:
+    memory: 512Mi
+    memoryRequest: 256Mi
+  worktime-reports:
+    memory: 768Mi
+    memoryRequest: 384Mi
+hostAliases:
+  - ip: 192.168.122.50
+    hostnames: [clockwise.test]

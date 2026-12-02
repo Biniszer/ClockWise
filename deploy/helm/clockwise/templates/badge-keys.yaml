@@ -1,0 +1,40 @@
+{{- $existing := lookup "v1" "Secret" .Release.Namespace "clockwise-badge-keys" }}
+{{- $id := include "clockwise.badgeKeyId" . }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: clockwise-badge-keys
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  {{- if $existing }}
+  keys: {{ index $existing.data "keys" }}
+  {{- else }}
+  keys: {{ printf "%s:%s" $id (randBytes 32) | b64enc }}
+  {{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: badge-key-activate
+  annotations:
+    helm.sh/hook: post-install
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-weight: "4"
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      imagePullSecrets: [{ name: {{ .Values.images.pullSecret }} }]
+      containers:
+        - name: activate
+          image: {{ include "clockwise.image" (dict "root" . "name" "organization") }}
+          args: [badge-keys, activate, {{ $id | quote }}]
+          env:
+            - { name: CLOCKWISE_INSTANCE, value: {{ .Values.instance.name }} }
+            {{- include "clockwise.dbEnv" (dict "root" . "service" "organization") | nindent 12 }}
+            - name: ORGANIZATION_BADGE_KEYS
+              valueFrom: { secretKeyRef: { name: clockwise-badge-keys, key: keys } }
+          resources: { limits: { memory: 128Mi } }

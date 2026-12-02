@@ -1,0 +1,62 @@
+apiVersion: acid.zalan.do/v1
+kind: postgresql
+metadata:
+  name: {{ .Values.postgres.cluster }}
+spec:
+  teamId: {{ (split "-" .Values.postgres.cluster)._0 }}
+  numberOfInstances: {{ .Values.postgres.instances }}
+  {{- with .Values.postgres.placement }}
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            {{- range $k, $v := . }}
+            - { key: {{ $k | quote }}, operator: In, values: [{{ $v | quote }}] }
+            {{- end }}
+  {{- end }}
+  postgresql:
+    version: {{ .Values.postgres.version | quote }}
+    parameters:
+      {{- range $k, $v := .Values.postgres.parameters }}
+      {{ $k }}: {{ $v | quote }}
+      {{- end }}
+  volume:
+    size: {{ .Values.postgres.volume }}
+  resources:
+    requests:
+      cpu: 250m
+      memory: {{ .Values.postgres.memory }}
+    limits:
+      cpu: {{ .Values.postgres.cpu | quote }}
+      memory: {{ .Values.postgres.memory }}
+  users:
+    organization: []
+    attendance: []
+    worktime: []
+    zitadel: [createdb]
+  databases:
+    {{ .Values.instance.name }}_organization: organization
+    {{ .Values.instance.name }}_attendance: attendance
+    {{ .Values.instance.name }}_worktime: worktime
+  env:
+    - { name: USE_WALG_BACKUP, value: "true" }
+    - { name: USE_WALG_RESTORE, value: "true" }
+    - { name: WAL_S3_BUCKET, value: {{ .Values.backup.bucket | quote }} }
+    - { name: AWS_ENDPOINT, value: {{ required "backup.endpoint is required" .Values.backup.endpoint | quote }} }
+    - { name: AWS_REGION, value: {{ .Values.backup.region | quote }} }
+    - { name: AWS_S3_FORCE_PATH_STYLE, value: "true" }
+    - { name: WALG_DISABLE_S3_SSE, value: "true" }
+    - { name: BACKUP_SCHEDULE, value: {{ .Values.backup.schedule | quote }} }
+    - { name: BACKUP_NUM_TO_RETAIN, value: {{ .Values.backup.retainFull | quote }} }
+    - { name: WALG_DELTA_MAX_STEPS, value: {{ .Values.backup.deltaMaxSteps | quote }} }
+    - name: AWS_ACCESS_KEY_ID
+      valueFrom: { secretKeyRef: { name: clockwise-backup, key: accessKey } }
+    - name: AWS_SECRET_ACCESS_KEY
+      valueFrom: { secretKeyRef: { name: clockwise-backup, key: secretKey } }
+    - name: WALG_LIBSODIUM_KEY
+      valueFrom: { secretKeyRef: { name: clockwise-backup, key: libsodiumKey } }
+    - { name: WALG_LIBSODIUM_KEY_TRANSFORM, value: hex }
+  {{- with .Values.postgres.clone }}
+  clone:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}

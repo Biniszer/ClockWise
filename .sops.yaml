@@ -1,3 +1,0 @@
-creation_rules:
-  - path_regex: deploy/secrets/.*\.sops\..*
-    age: age1c8yx6zug8hqdrunmnvvjmwlh6plejjyc2rjveedluf77hurfgc6qd5rzv6

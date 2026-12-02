@@ -34,11 +34,17 @@ import (
 
 const service = "organization"
 
+const usage = "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token] [--out <file>]|badge-keys generate|activate <id>|revoke <id>|seed-e2e|republish [--topic <t>]…"
+
 func main() {
 	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish}
+	if a := argument(); a == "-h" || a == "--help" {
+		fmt.Println(usage)
+		return
+	}
 	run, ok := commands[argument()]
 	if !ok {
-		fmt.Fprintln(os.Stderr, "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token]|badge-keys generate|activate <id>|revoke <id>|seed-e2e|republish [--topic <t>]…")
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -213,6 +219,7 @@ func serve() error {
 func zitadelSetup() error {
 	flags := flag.NewFlagSet("zitadel-setup", flag.ContinueOnError)
 	token := flags.Bool("token", false, "print an access token of the adapter account for the project instead")
+	out := flags.String("out", "", "write the project id to this file instead of stdout")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
 	}
@@ -240,6 +247,9 @@ func zitadelSetup() error {
 		}
 		fmt.Println(t)
 		return nil
+	}
+	if *out != "" {
+		return os.WriteFile(*out, []byte(project), 0o600)
 	}
 	fmt.Println(project)
 	return nil

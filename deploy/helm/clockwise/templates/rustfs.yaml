@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rustfs
+spec:
+  serviceName: rustfs
+  replicas: 1
+  selector:
+    matchLabels: { app: rustfs }
+  template:
+    metadata:
+      labels: { app: rustfs }
+    spec:
+      {{- with .Values.rustfs.placement }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: rustfs
+          image: {{ .Values.rustfs.image }}
+          ports: [{ containerPort: 9000 }]
+          env:
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: clockwise-rustfs, key: accessKey } }
+            - name: RUSTFS_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: clockwise-rustfs, key: secretKey } }
+          readinessProbe:
+            httpGet: { path: /health, port: 9000 }
+          resources:
+            limits: { memory: {{ .Values.rustfs.memory }} }
+          volumeMounts: [{ name: data, mountPath: /data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: {{ .Values.rustfs.volume }} } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rustfs
+spec:
+  selector: { app: rustfs }
+  ports: [{ port: 9000 }]
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rustfs-buckets
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: buckets
+          image: {{ .Values.rustfs.image }}
+          command: [sh, -c]
+          args:
+            - >-
+              code=$(curl -s -o /dev/null -w "%{http_code}" --aws-sigv4 aws:amz:us-east-1:s3
+              --user "$RUSTFS_ACCESS_KEY:$RUSTFS_SECRET_KEY" -X PUT "http://rustfs:9000/{{ .Values.instance.name }}-worktime");
+              [ "$code" = 200 ] || [ "$code" = 409 ]
+          resources: { limits: { memory: 64Mi } }
+          env:
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: clockwise-rustfs, key: accessKey } }
+            - name: RUSTFS_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: clockwise-rustfs, key: secretKey } }

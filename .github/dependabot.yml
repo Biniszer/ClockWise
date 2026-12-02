@@ -5,6 +5,7 @@ updates:
       - /libs/go/infra
       - /services/organization
       - /tools
+      - /tools/gitleaks
     schedule:
       interval: weekly
     groups:

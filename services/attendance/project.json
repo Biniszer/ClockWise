@@ -17,10 +17,11 @@
       "outputs": ["{projectRoot}/gen"]
     },
     "build": {
-      "command": "go build -o dist/attendance ./cmd/attendance",
+      "command": "CGO_ENABLED=0 go build -trimpath -o dist/attendance ./cmd/attendance",
       "options": { "cwd": "{projectRoot}" },
       "outputs": ["{projectRoot}/dist"]
     },
+    "image": { "command": "docker build -f services/attendance/Dockerfile -t clockwise-attendance .", "dependsOn": ["build"] },
     "lint": { "command": "../../tools/run golangci-lint run --config ../organization/.golangci.yml ./...", "options": { "cwd": "{projectRoot}" } },
     "test": { "command": "go test -race ./...", "options": { "cwd": "{projectRoot}" } },
     "check": {
@@ -30,6 +31,11 @@
     "e2e": {
       "command": "go test -tags e2e -count=1 -v -timeout 30m ./e2e",
       "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["generate", { "projects": ["organization"], "target": "generate" }],
+      "cache": false
+    },
+    "e2e-k8s": {
+      "command": "deploy/e2e-k8s.sh",
       "dependsOn": ["generate", { "projects": ["organization"], "target": "generate" }],
       "cache": false
     },

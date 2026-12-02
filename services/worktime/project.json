@@ -8,6 +8,7 @@
       "options": { "cwd": "{projectRoot}" },
       "outputs": ["{projectRoot}/target/release/worktime"]
     },
+    "image": { "command": "docker build -f services/worktime/Dockerfile -t clockwise-worktime ." },
     "lint": { "command": "cargo clippy --workspace --all-targets -- -D warnings", "options": { "cwd": "{projectRoot}" } },
     "test": { "command": "cargo nextest run --workspace", "options": { "cwd": "{projectRoot}" } },
     "check": {

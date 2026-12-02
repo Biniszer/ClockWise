@@ -1,0 +1,72 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: clockwise
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: clockwise
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              template:
+                spec:
+                  {{- with .Values.gateway.placement }}
+                  nodeSelector: {{- toYaml . | nindent 20 }}
+                  {{- end }}
+                  containers:
+                    - name: envoy
+                      resources:
+                        requests: { memory: {{ .Values.gateway.proxyMemory }} }
+                        limits: { memory: {{ .Values.gateway.proxyMemory }} }
+                    - name: shutdown-manager
+                      resources:
+                        requests: { memory: 32Mi }
+                        limits: { memory: 32Mi }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: clockwise
+spec:
+  gatewayClassName: clockwise
+  infrastructure:
+    parametersRef: { group: gateway.envoyproxy.io, kind: EnvoyProxy, name: clockwise }
+  listeners:
+    - { name: api, protocol: HTTP, port: {{ .Values.gateway.apiPort }} }
+    - { name: auth, protocol: HTTP, port: {{ .Values.gateway.authPort }} }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api
+spec:
+  parentRefs: [{ name: clockwise, sectionName: api }]
+  rules:
+    {{- range $name, $svc := .Values.services }}
+    {{- if not $svc.image }}
+    - matches: [{ path: { type: PathPrefix, value: /{{ $name }}/v1/ } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: /v1/ } }
+      backendRefs: [{ name: {{ $name }}, port: {{ $svc.port }} }]
+    {{- end }}
+    {{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: auth
+spec:
+  parentRefs: [{ name: clockwise, sectionName: auth }]
+  rules:
+    - backendRefs: [{ name: {{ .Release.Name }}-zitadel, port: 8080 }]

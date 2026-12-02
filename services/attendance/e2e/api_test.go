@@ -106,7 +106,13 @@ type seeded struct {
 
 func seed(t *testing.T) seeded {
 	t.Helper()
-	out, err := st.withEnv("organization", st.services["organization"].bin, "seed-e2e")
+	var out string
+	var err error
+	if st.remoteSeed != "" {
+		out, err = shell(st.remoteSeed)
+	} else {
+		out, err = st.withEnv("organization", st.services["organization"].bin, "seed-e2e")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

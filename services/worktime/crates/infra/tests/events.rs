@@ -382,6 +382,23 @@ async fn poison_event_goes_to_the_dead_letter_topic() {
 }
 
 #[tokio::test]
+async fn consumer_started_before_its_topic_reads_it_once_created() {
+    let env = env().await;
+    let (consumer, _stop) = consume(&env, "t10", Recording);
+    eventually("readiness without the topic", async || consumer.is_ready()).await;
+
+    topic(&env.brokers, "t10", 1).await;
+    enqueue(&env.pool, "t10", "k", "x", true).await;
+    let _relay = relay(&env);
+
+    eventually("the event", async || {
+        count(&env.pool, "SELECT count(*) FROM seen").await == 1
+    })
+    .await;
+    assert!(consumer.is_ready());
+}
+
+#[tokio::test]
 async fn ready_only_after_catching_up_since_start() {
     let env = env().await;
     topic(&env.brokers, "t6", 2).await;

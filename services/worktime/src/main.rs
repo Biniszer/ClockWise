@@ -7,9 +7,19 @@ use infra::config::Config;
 use infra::db::PoolSettings;
 
 const SERVICE: &str = "worktime";
+const USAGE: &str = "usage: worktime api|migrate|worker-reports|openapi|republish [--topic <t>]…|reset-offsets <topic>…";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["-h"] || args == ["--help"] {
+        return match std::io::Write::write_all(
+            &mut std::io::stdout(),
+            format!("{USAGE}\n").as_bytes(),
+        ) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     if args == ["openapi"] {
         return match adapters::http::openapi().to_yaml() {
             Ok(yaml) => match std::io::Write::write_all(&mut std::io::stdout(), yaml.as_bytes()) {
@@ -29,9 +39,7 @@ fn main() -> ExitCode {
         [r] if matches!(r.as_str(), "api" | "migrate" | "worker-reports") => r.clone(),
         [r, ..] if matches!(r.as_str(), "republish" | "reset-offsets") => r.clone(),
         _ => {
-            eprintln!(
-                "usage: worktime api|migrate|worker-reports|openapi|republish [--topic <t>]…|reset-offsets <topic>…"
-            );
+            eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
     };

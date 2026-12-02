@@ -17,4 +17,9 @@ case "${1:-}" in
   *) echo "usage: $0 up [service…]|down|ps" >&2; exit 2 ;;
 esac
 
-exec sops exec-env secrets/local.sops.env "docker compose -f compose/compose.yaml $args"
+secrets=${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/local.sops.env
+if [[ ! -f $secrets ]]; then
+  echo "no secrets at $secrets; generate them: nx run deploy:secrets -- local" >&2
+  exit 1
+fi
+exec sops exec-env "$secrets" "docker compose -f compose/compose.yaml $args"

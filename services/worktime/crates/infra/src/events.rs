@@ -8,6 +8,7 @@ use rdkafka::config::ClientConfig;
 use rdkafka::consumer::{BaseConsumer, Consumer as _, StreamConsumer};
 use rdkafka::message::{BorrowedMessage, Header, Headers, OwnedHeaders};
 use rdkafka::producer::{FutureProducer, FutureRecord};
+use rdkafka::types::RDKafkaRespErr;
 use rdkafka::{Message, Offset, TopicPartitionList};
 use sqlx::postgres::PgListener;
 use sqlx::{PgConnection, PgPool, Row};
@@ -335,6 +336,10 @@ impl<H: Handler> Consumer<H> {
         }
         let (brokers, topic) = (self.brokers.clone(), self.topic.clone());
         let ends = tokio::task::spawn_blocking(move || end_offsets(&brokers, &topic)).await??;
+        if ends.is_empty() {
+            self.ready.store(true, Ordering::Relaxed);
+            return Err(format!("topic does not exist yet: {}", self.topic).into());
+        }
         let mut next: BTreeMap<i32, i64> = BTreeMap::new();
         let mut assignment = TopicPartitionList::new();
         for &partition in ends.keys() {
@@ -712,6 +717,13 @@ fn end_offsets(brokers: &str, topic: &str) -> Result<BTreeMap<i32, i64>, Error> 
     let metadata = client.fetch_metadata(Some(topic), METADATA_TIMEOUT)?;
     let mut out = BTreeMap::new();
     for t in metadata.topics() {
+        match t.error() {
+            Some(RDKafkaRespErr::RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART) => {
+                return Ok(BTreeMap::new());
+            }
+            Some(e) => return Err(format!("topic {topic}: {e:?}").into()),
+            None => {}
+        }
         for p in t.partitions() {
             let (_, high) = client.fetch_watermarks(topic, p.id(), METADATA_TIMEOUT)?;
             out.insert(p.id(), high);

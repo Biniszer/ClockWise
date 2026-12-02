@@ -202,6 +202,7 @@ func TestE06ConnectionLostBeforeResponse(t *testing.T) {
 }
 
 func TestE07AttendanceCrashWithBrokerDown(t *testing.T) {
+	requireLocalStack(t)
 	f := setup(t)
 	in, out := f.twoHoursOffline(t)
 	if err := docker("stop", redpanda); err != nil {
@@ -224,6 +225,7 @@ func TestE07AttendanceCrashWithBrokerDown(t *testing.T) {
 }
 
 func TestE08WorktimeCrash(t *testing.T) {
+	requireLocalStack(t)
 	f := setup(t)
 	in, out := f.twoHoursOffline(t)
 	if err := st.kill("worktime", syscall.SIGKILL); err != nil {

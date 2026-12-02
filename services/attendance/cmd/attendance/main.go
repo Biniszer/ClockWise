@@ -31,11 +31,17 @@ import (
 
 const service = "attendance"
 
+const usage = "usage: attendance serve|migrate|republish [--topic <t>]…|reset-offsets <topic>…"
+
 func main() {
 	commands := map[string]func() error{"serve": serve, "migrate": migrate, "republish": republish, "reset-offsets": resetOffsets}
+	if a := argument(); a == "-h" || a == "--help" {
+		fmt.Println(usage)
+		return
+	}
 	run, ok := commands[argument()]
 	if !ok {
-		fmt.Fprintln(os.Stderr, "usage: attendance serve|migrate|republish [--topic <t>]…|reset-offsets <topic>…")
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
 	if err := run(); err != nil {

@@ -1,0 +1,68 @@
+{{- $auth := printf "http://%s:%v" .Values.domain .Values.gateway.authPort }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: zitadel-setup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: zitadel-setup
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create, get, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: zitadel-setup
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: zitadel-setup }
+subjects: [{ kind: ServiceAccount, name: zitadel-setup }]
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: zitadel-setup
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-weight: "3"
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      serviceAccountName: zitadel-setup
+      securityContext: { runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532 }
+      restartPolicy: OnFailure
+      imagePullSecrets: [{ name: {{ .Values.images.pullSecret }} }]
+      {{- with .Values.hostAliases }}
+      hostAliases: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: setup
+          image: {{ include "clockwise.image" (dict "root" . "name" "organization") }}
+          args: [zitadel-setup, --out, /out/project-id]
+          resources: { limits: { memory: 128Mi } }
+          env:
+            - { name: CLOCKWISE_INSTANCE, value: {{ .Values.instance.name }} }
+            {{- include "clockwise.dbEnv" (dict "root" . "service" "organization") | nindent 12 }}
+            - { name: ZITADEL_URL, value: {{ $auth }} }
+            - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-adapter.json }
+          volumeMounts:
+            - { name: out, mountPath: /out }
+            - { name: machinekey, mountPath: /machinekey, readOnly: true }
+        - name: replace
+          image: registry.k8s.io/kubectl:v1.34.2
+          args: [delete, configmap, clockwise-oidc, --ignore-not-found]
+          resources: { limits: { memory: 64Mi } }
+      containers:
+        - name: publish
+          image: registry.k8s.io/kubectl:v1.34.2
+          args: [create, configmap, clockwise-oidc, --from-file=project-id=/out/project-id]
+          resources: { limits: { memory: 64Mi } }
+          volumeMounts: [{ name: out, mountPath: /out }]
+      volumes:
+        - { name: out, emptyDir: {} }
+        - name: machinekey
+          secret: { secretName: organization-adapter }
