@@ -12,6 +12,7 @@ message Person {
   optional string employee_number = 5;
   int64 version = 6;
   AccountState account_state = 7;
+  optional string login = 8;
 }
 
 enum AccountState {

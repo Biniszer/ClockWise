@@ -42,7 +42,7 @@ spec:
       initContainers:
         - name: setup
           image: {{ include "clockwise.image" (dict "root" . "name" "organization") }}
-          args: [zitadel-setup, --out, /out/project-id]
+          args: [zitadel-setup, --out, /out/project-id, --client-out, /out/client-id, --web-origin, {{ include "clockwise.webOrigin" . }}]
           resources: { limits: { memory: 128Mi } }
           env:
             - { name: CLOCKWISE_INSTANCE, value: {{ .Values.instance.name }} }
@@ -59,7 +59,7 @@ spec:
       containers:
         - name: publish
           image: registry.k8s.io/kubectl:v1.34.2
-          args: [create, configmap, clockwise-oidc, --from-file=project-id=/out/project-id]
+          args: [create, configmap, clockwise-oidc, --from-file=project-id=/out/project-id, --from-file=client-id=/out/client-id]
           resources: { limits: { memory: 64Mi } }
           volumeMounts: [{ name: out, mountPath: /out }]
       volumes:

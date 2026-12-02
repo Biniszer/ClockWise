@@ -70,6 +70,7 @@ func personEvent(p organization.Person) (events.Event, error) {
 		EmployeeNumber: p.EmployeeNumber.Ptr(),
 		Version:        p.Version,
 		AccountState:   accountStates[p.Account],
+		Login:          p.Login.Ptr(),
 	})
 }
 

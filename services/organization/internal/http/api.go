@@ -49,10 +49,11 @@ func problem(w http.ResponseWriter, r *http.Request, status int, code, detail st
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var (
-		invalid   *organization.InvalidError
-		broken    *organization.RuleError
-		retention *store.RetentionError
-		provider  *store.ProviderError
+		invalid    *organization.InvalidError
+		broken     *organization.RuleError
+		retention  *store.RetentionError
+		provider   *store.ProviderError
+		activation *store.ActivationError
 	)
 	switch {
 	case errors.As(err, &invalid):
@@ -81,6 +82,15 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "invalid_device_transition", "")
 	case errors.Is(err, organization.ErrInvalidPairingCode):
 		problem(w, r, http.StatusUnauthorized, "invalid_pairing_code", "")
+	case errors.As(err, &activation):
+		var refused interface{ Permanent() bool }
+		if errors.As(err, &refused) && refused.Permanent() {
+			slog.ErrorContext(r.Context(), "identity provider refused the activation code", "error", err)
+			problem(w, r, http.StatusUnprocessableEntity, "idp_rejected", "")
+			return
+		}
+		slog.ErrorContext(r.Context(), "identity provider unavailable for the activation code", "error", err)
+		problem(w, r, http.StatusServiceUnavailable, "idp_unavailable", "")
 	case errors.As(err, &provider):
 		slog.ErrorContext(r.Context(), "identity provider failed", "error", err)
 		problem(w, r, http.StatusBadGateway, "identity_provider_unavailable", "")
@@ -88,8 +98,6 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusForbidden, "forbidden", "")
 	case errors.As(err, &retention):
 		problem(w, r, http.StatusConflict, "retention_period", retention.Error())
-	case errors.Is(err, organization.ErrEmailRequired):
-		problem(w, r, http.StatusUnprocessableEntity, "email_required", "the person has no email")
 	default:
 		slog.ErrorContext(r.Context(), "request failed", "error", err)
 		problem(w, r, http.StatusInternalServerError, "internal", "")
@@ -172,7 +180,7 @@ func toPerson(p organization.Person) api.Person {
 	return api.Person{
 		Id: p.ID, FirstName: p.FirstName, LastName: p.LastName,
 		Email: p.Email.Ptr(), EmployeeNumber: p.EmployeeNumber.Ptr(), Version: p.Version,
-		AccountState: api.PersonAccountState(p.Account), AccountError: p.AccountError.Ptr(),
+		AccountState: api.PersonAccountState(p.Account), AccountError: p.AccountError.Ptr(), Login: p.Login.Ptr(),
 	}
 }
 
@@ -865,7 +873,12 @@ func (a API) RequestPersonAccount(w http.ResponseWriter, r *http.Request, id api
 		fail(w, r, err)
 		return
 	}
-	p, err := a.store.RequestAccount(r.Context(), id, version)
+	var in api.AccountRequest
+	if err := decode(r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	p, err := a.store.RequestAccount(r.Context(), id, version, in.Login)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -914,4 +927,34 @@ func (a API) ListPersonsDueForDeletion(w http.ResponseWriter, r *http.Request, p
 		out.Items = append(out.Items, toPerson(p))
 	}
 	reply(w, http.StatusOK, 0, out)
+}
+
+func (a API) IssueActivationCode(w http.ResponseWriter, r *http.Request, id api.Id) {
+	if err := a.person(r, id, false, "person.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
+	code, err := a.store.ActivationCode(r.Context(), id, a.pairing.Provider)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusOK, 0, api.ActivationCode{Code: code.Code, Url: code.URL, ExpiresAt: code.ExpiresAt})
+}
+
+func (a API) GetMe(w http.ResponseWriter, r *http.Request) {
+	acc, err := a.access(r)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	me, err := a.store.Me(r.Context(), acc)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusOK, 0, api.Me{
+		PersonId: me.Person.ID, FirstName: me.Person.FirstName, LastName: me.Person.LastName,
+		Login: me.Person.Login.Ptr(), Permissions: me.Permissions,
+	})
 }

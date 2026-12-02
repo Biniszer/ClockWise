@@ -146,7 +146,7 @@ SELECT * FROM holidays WHERE year = $1 FOR UPDATE;
 UPDATE holidays SET days = $2, version = $3 WHERE year = $1;
 
 -- name: SetAccountState :exec
-UPDATE persons SET account_state = $2, account_error = $3, version = $4 WHERE id = $1;
+UPDATE persons SET account_state = $2, account_error = $3, version = $4, login = $5 WHERE id = $1;
 
 -- name: PersonBySubject :one
 SELECT person_id FROM identities WHERE subject = $1;

@@ -34,7 +34,7 @@ import (
 
 const service = "organization"
 
-const usage = "usage: organization serve|migrate|bootstrap --email … --first-name … --last-name …|zitadel-setup [--token] [--out <file>]|badge-keys generate|activate <id>|revoke <id>|seed-e2e|republish [--topic <t>]… [--since <time>|auto]"
+const usage = "usage: organization serve|migrate|bootstrap --login … --first-name … --last-name … [--email …]|zitadel-setup [--token] [--out <file>] [--client-out <file>] [--web-origin <url>]…|badge-keys generate|activate <id>|revoke <id>|seed-e2e|republish [--topic <t>]… [--since <time>|auto]"
 
 func main() {
 	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish}
@@ -97,7 +97,8 @@ func identityProvider(values map[string]string) (*idp.Zitadel, error) {
 
 func bootstrap() error {
 	flags := flag.NewFlagSet("bootstrap", flag.ContinueOnError)
-	email := flags.String("email", "", "administrator email")
+	login := flags.String("login", "", "administrator login")
+	email := flags.String("email", "", "administrator email (optional)")
 	first := flags.String("first-name", "", "administrator first name")
 	last := flags.String("last-name", "", "administrator last name")
 	if err := flags.Parse(os.Args[2:]); err != nil {
@@ -114,7 +115,7 @@ func bootstrap() error {
 		return fmt.Errorf("database pool: %w", err)
 	}
 	defer pool.Close()
-	p, err := store.New(pool, permissions.All, time.Now).Bootstrap(ctx, store.BootstrapInput{FirstName: *first, LastName: *last, Email: *email})
+	p, err := store.New(pool, permissions.All, time.Now).Bootstrap(ctx, store.BootstrapInput{Login: *login, FirstName: *first, LastName: *last, Email: *email})
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -152,6 +153,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	provider.Instance = cfg.Instance
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
@@ -220,6 +222,12 @@ func zitadelSetup() error {
 	flags := flag.NewFlagSet("zitadel-setup", flag.ContinueOnError)
 	token := flags.Bool("token", false, "print an access token of the adapter account for the project instead")
 	out := flags.String("out", "", "write the project id to this file instead of stdout")
+	clientOut := flags.String("client-out", "", "write the client id of the web application to this file")
+	var origins []string
+	flags.Func("web-origin", "origin of the web application (repeatable, default http://localhost:4200)", func(v string) error {
+		origins = append(origins, v)
+		return nil
+	})
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
 	}
@@ -240,6 +248,28 @@ func zitadelSetup() error {
 	if err := provider.UseJWTAccessTokens(ctx, "organization-adapter"); err != nil {
 		return err
 	}
+	if err := provider.EnsureLoginPolicy(ctx); err != nil {
+		return err
+	}
+	if err := provider.EnsureLockoutPolicy(ctx, 5, 5); err != nil {
+		return err
+	}
+	if err := provider.EnsureBranding(ctx); err != nil {
+		return err
+	}
+	if len(origins) == 0 {
+		origins = []string{"http://localhost:4200"}
+	}
+	client, err := provider.EnsureWebClient(ctx, project, "clockwise-web", origins)
+	if err != nil {
+		return err
+	}
+	if *clientOut != "" {
+		if err := os.WriteFile(*clientOut, []byte(client), 0o600); err != nil {
+			return err
+		}
+	}
+	slog.Info("zitadel ready", "project", project, "webClient", client)
 	if *token {
 		t, err := provider.TokenFor(ctx, project)
 		if err != nil {

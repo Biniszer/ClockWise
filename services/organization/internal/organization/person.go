@@ -2,6 +2,7 @@ package organization
 
 import (
 	"net/mail"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -26,6 +27,7 @@ const (
 type Person struct {
 	ID uuid.UUID
 	PersonData
+	Login        Opt[string]
 	Account      AccountState
 	AccountError Opt[string]
 	Version      int64
@@ -48,4 +50,13 @@ func CheckPersonData(p PersonData) (PersonData, error) {
 		}
 	}
 	return p, nil
+}
+
+var loginFormat = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*[a-z0-9]$`)
+
+func CheckLogin(login string) error {
+	if len(login) < 3 || len(login) > 64 || !loginFormat.MatchString(login) {
+		return invalid("login %q must be 3-64 characters: lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit", login)
+	}
+	return nil
 }

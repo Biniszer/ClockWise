@@ -79,12 +79,12 @@ First run of an instance:
 
 ```sh
 pnpm nx run deploy:up
-pnpm nx run organization:zitadel-setup   # ClockWise project in Zitadel, prints its id (token audience)
+pnpm nx run organization:zitadel-setup   # project (token audience), MFA login policy, web client; ids in project-id, client-id
 pnpm nx run organization:migrate
 pnpm nx run attendance:migrate
 pnpm nx run worktime:migrate
 (cd services/organization && ../../deploy/with-env.sh organization go run ./cmd/organization bootstrap \
-  --email admin@example.com --first-name Admin --last-name Local)   # first administrator, once
+  --login admin --first-name Admin --last-name Local --email admin@example.com)   # first administrator, once; --email optional
 ```
 
 Zitadel creates the organization adapter's machine account and key on its first start

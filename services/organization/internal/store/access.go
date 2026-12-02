@@ -173,3 +173,14 @@ func (a Access) Visibility(day organization.Date, permissions ...string) Visibil
 	}
 	return v
 }
+
+func (a Access) Permissions() []string {
+	out := []string{}
+	for _, g := range a.grants {
+		if a.holds(g.Employment) {
+			out = append(out, g.Permissions...)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/rsa"
 	"crypto/x509"
+	"embed"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -39,15 +41,18 @@ type key struct {
 }
 
 type Zitadel struct {
+	Instance string
+
 	url    string
 	userID string
 	signer jose.Signer
 	client *http.Client
 
-	mu      sync.Mutex
-	token   string
-	expires time.Time
-	org     string
+	mu        sync.Mutex
+	token     string
+	expires   time.Time
+	org       string
+	inviteTTL time.Duration
 }
 
 func Load(baseURL, keyFile string) (*Zitadel, error) {
@@ -126,22 +131,36 @@ func (z *Zitadel) grant(ctx context.Context, scope string) (string, time.Time, e
 	return out.AccessToken, now.Add(time.Duration(out.ExpiresIn)*time.Second - time.Minute), nil
 }
 
-func (z *Zitadel) CreateUser(ctx context.Context, firstName, lastName, email string) (string, error) {
-	token, err := z.accessToken(ctx)
-	if err != nil {
-		return "", err
-	}
-	body, err := json.Marshal(map[string]any{
-		"profile": map[string]string{"givenName": firstName, "familyName": lastName},
-		"email":   map[string]any{"email": email, "sendCode": map[string]any{}},
-	})
-	if err != nil {
-		return "", fmt.Errorf("encode user: %w", err)
+type NewUser struct {
+	Login     string
+	FirstName string
+	LastName  string
+	Email     *string
+}
+
+type ActivationCode struct {
+	Code      string
+	URL       string
+	ExpiresAt time.Time
+}
+
+func (z *Zitadel) technicalEmail(login string) string {
+	return login + "@users." + z.Instance + ".invalid"
+}
+
+func (z *Zitadel) CreateUser(ctx context.Context, u NewUser) (string, error) {
+	email := map[string]any{"email": z.technicalEmail(u.Login), "isVerified": true}
+	if u.Email != nil {
+		email = map[string]any{"email": *u.Email, "sendCode": map[string]any{}}
 	}
 	var out struct {
 		UserID string `json:"userId"`
 	}
-	if err := z.do(ctx, http.MethodPost, "/v2/users/human", "application/json", bytes.NewReader(body), token, &out); err != nil {
+	if err := z.call(ctx, http.MethodPost, "/v2/users/human", map[string]any{
+		"username": u.Login,
+		"profile":  map[string]string{"givenName": u.FirstName, "familyName": u.LastName},
+		"email":    email,
+	}, &out); err != nil {
 		return "", fmt.Errorf("create user: %w", err)
 	}
 	if out.UserID == "" {
@@ -177,6 +196,9 @@ func (z *Zitadel) do(ctx context.Context, method, path, contentType string, body
 			problem.Message = string(raw)
 		}
 		return &PermanentError{Status: resp.StatusCode, Message: problem.Message}
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
 	}
 	return json.Unmarshal(raw, out)
 }
@@ -355,6 +377,287 @@ func (z *Zitadel) DeactivateUser(ctx context.Context, userID string) error {
 	}
 	if err != nil {
 		return fmt.Errorf("deactivate user: %w", err)
+	}
+	return nil
+}
+
+const inviteGenerator = "/admin/v1/secretgenerators/SECRET_GENERATOR_TYPE_INVITE_CODE"
+
+func (z *Zitadel) ensureInviteTTL(ctx context.Context, ttl time.Duration) error {
+	z.mu.Lock()
+	known := z.inviteTTL
+	z.mu.Unlock()
+	if known == ttl {
+		return nil
+	}
+	var current struct {
+		SecretGenerator map[string]any `json:"secretGenerator"`
+	}
+	if err := z.call(ctx, http.MethodGet, inviteGenerator, nil, &current); err != nil {
+		return fmt.Errorf("invite code generator: %w", err)
+	}
+	g := current.SecretGenerator
+	if expiry, err := time.ParseDuration(fmt.Sprint(g["expiry"])); err != nil || expiry != ttl {
+		delete(g, "details")
+		delete(g, "generatorType")
+		g["expiry"] = fmt.Sprintf("%ds", int64(ttl.Seconds()))
+		if err := z.call(ctx, http.MethodPut, inviteGenerator, g, nil); err != nil && !notChanged(err) {
+			return fmt.Errorf("invite code expiry: %w", err)
+		}
+	}
+	z.mu.Lock()
+	z.inviteTTL = ttl
+	z.mu.Unlock()
+	return nil
+}
+
+func notChanged(err error) bool {
+	var refused *PermanentError
+	if !errors.As(err, &refused) {
+		return false
+	}
+	m := strings.ToLower(refused.Message)
+	return strings.Contains(m, "notchanged") || strings.Contains(m, "no changes") || strings.Contains(m, "not been changed")
+}
+
+func (z *Zitadel) ActivationCode(ctx context.Context, userID string, ttl time.Duration) (ActivationCode, error) {
+	if err := z.ensureInviteTTL(ctx, ttl); err != nil {
+		return ActivationCode{}, err
+	}
+	org, err := z.organization(ctx)
+	if err != nil {
+		return ActivationCode{}, err
+	}
+	var out struct {
+		InviteCode string `json:"inviteCode"`
+	}
+	if err := z.call(ctx, http.MethodPost, "/v2/users/"+url.PathEscape(userID)+"/invite_code", map[string]any{"returnCode": map[string]any{}}, &out); err != nil {
+		return ActivationCode{}, fmt.Errorf("activation code: %w", err)
+	}
+	if out.InviteCode == "" {
+		return ActivationCode{}, errors.New("activation code: empty inviteCode")
+	}
+	link := url.Values{"userId": {userID}, "code": {out.InviteCode}, "organization": {org}, "invite": {"true"}}
+	return ActivationCode{
+		Code:      out.InviteCode,
+		URL:       z.url + "/ui/v2/login/verify?" + link.Encode(),
+		ExpiresAt: time.Now().Add(ttl),
+	}, nil
+}
+
+type loginPolicy map[string]any
+
+func (z *Zitadel) EnsureLoginPolicy(ctx context.Context) error {
+	var current struct {
+		Policy    loginPolicy `json:"policy"`
+		IsDefault bool        `json:"isDefault"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/management/v1/policies/login", nil, &current); err != nil {
+		return fmt.Errorf("login policy: %w", err)
+	}
+	p := current.Policy
+	for _, k := range []string{"details", "isDefault", "idps"} {
+		delete(p, k)
+	}
+	p["allowUsernamePassword"] = true
+	p["allowRegister"] = false
+	p["allowExternalIdp"] = false
+	p["forceMfa"] = true
+	p["forceMfaLocalOnly"] = false
+	p["passwordlessType"] = "PASSWORDLESS_TYPE_ALLOWED"
+	second := []string{"SECOND_FACTOR_TYPE_OTP", "SECOND_FACTOR_TYPE_U2F"}
+	multi := []string{"MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION"}
+	if current.IsDefault {
+		p["secondFactors"], p["multiFactors"] = second, multi
+		if err := z.call(ctx, http.MethodPost, "/management/v1/policies/login", p, nil); err != nil {
+			return fmt.Errorf("add login policy: %w", err)
+		}
+		return nil
+	}
+	has := func(key, value string) bool {
+		list, _ := p[key].([]any)
+		for _, v := range list {
+			if v == value {
+				return true
+			}
+		}
+		return false
+	}
+	delete(p, "secondFactors")
+	delete(p, "multiFactors")
+	if err := z.call(ctx, http.MethodPut, "/management/v1/policies/login", p, nil); err != nil && !notChanged(err) {
+		return fmt.Errorf("update login policy: %w", err)
+	}
+	for _, f := range second {
+		if !has("secondFactors", f) {
+			if err := z.call(ctx, http.MethodPost, "/management/v1/policies/login/second_factors", map[string]string{"type": f}, nil); err != nil && !alreadyExists(err) {
+				return fmt.Errorf("second factor %s: %w", f, err)
+			}
+		}
+	}
+	for _, f := range multi {
+		if !has("multiFactors", f) {
+			if err := z.call(ctx, http.MethodPost, "/management/v1/policies/login/multi_factors", map[string]string{"type": f}, nil); err != nil && !alreadyExists(err) {
+				return fmt.Errorf("multi factor %s: %w", f, err)
+			}
+		}
+	}
+	return nil
+}
+
+func alreadyExists(err error) bool {
+	var refused *PermanentError
+	return errors.As(err, &refused) && (refused.Status == http.StatusConflict || strings.Contains(refused.Message, "AlreadyExist"))
+}
+
+func (z *Zitadel) EnsureWebClient(ctx context.Context, projectID, name string, origins []string) (string, error) {
+	redirects := make([]string, 0, len(origins))
+	logouts := make([]string, 0, len(origins))
+	dev := false
+	for _, o := range origins {
+		o = strings.TrimRight(o, "/")
+		redirects = append(redirects, o+"/callback")
+		logouts = append(logouts, o+"/")
+		dev = dev || strings.HasPrefix(o, "http://")
+	}
+	config := map[string]any{ //nolint:gosec
+		"redirectUris":           redirects,
+		"postLogoutRedirectUris": logouts,
+		"responseTypes":          []string{"OIDC_RESPONSE_TYPE_CODE"},
+		"grantTypes":             []string{"OIDC_GRANT_TYPE_AUTHORIZATION_CODE", "OIDC_GRANT_TYPE_REFRESH_TOKEN"},
+		"appType":                "OIDC_APP_TYPE_USER_AGENT",
+		"authMethodType":         "OIDC_AUTH_METHOD_TYPE_NONE",
+		"accessTokenType":        "OIDC_TOKEN_TYPE_JWT",
+		"devMode":                dev,
+	}
+	base := "/management/v1/projects/" + url.PathEscape(projectID) + "/apps"
+	var found struct {
+		Result []struct {
+			ID         string `json:"id"`
+			OIDCConfig struct {
+				ClientID string `json:"clientId"`
+			} `json:"oidcConfig"`
+		} `json:"result"`
+	}
+	if err := z.call(ctx, http.MethodPost, base+"/_search", map[string]any{"queries": []any{map[string]any{
+		"nameQuery": map[string]string{"name": name, "method": "TEXT_QUERY_METHOD_EQUALS"},
+	}}}, &found); err != nil {
+		return "", fmt.Errorf("search web client: %w", err)
+	}
+	if len(found.Result) > 0 {
+		app := found.Result[0]
+		if err := z.call(ctx, http.MethodPut, base+"/"+url.PathEscape(app.ID)+"/oidc_config", config, nil); err != nil && !notChanged(err) {
+			return "", fmt.Errorf("update web client: %w", err)
+		}
+		return app.OIDCConfig.ClientID, nil
+	}
+	config["name"] = name
+	var created struct {
+		ClientID string `json:"clientId"`
+	}
+	if err := z.call(ctx, http.MethodPost, base+"/oidc", config, &created); err != nil {
+		return "", fmt.Errorf("create web client: %w", err)
+	}
+	return created.ClientID, nil
+}
+
+func (z *Zitadel) EnsureLockoutPolicy(ctx context.Context, passwordAttempts, otpAttempts int) error {
+	var current struct {
+		IsDefault bool `json:"isDefault"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/management/v1/policies/lockout", nil, &current); err != nil {
+		return fmt.Errorf("lockout policy: %w", err)
+	}
+	method := http.MethodPut
+	if current.IsDefault {
+		method = http.MethodPost
+	}
+	policy := map[string]int{"maxPasswordAttempts": passwordAttempts, "maxOtpAttempts": otpAttempts}
+	if err := z.call(ctx, method, "/management/v1/policies/lockout", policy, nil); err != nil && !notChanged(err) {
+		return fmt.Errorf("set lockout policy: %w", err)
+	}
+	return nil
+}
+
+//go:embed branding/*.svg
+var branding embed.FS
+
+var brandColors = map[string]string{
+	"primaryColor":     "#1F8A5B",
+	"primaryColorDark": "#4CC38A",
+	"fontColor":        "#15171C",
+	"fontColorDark":    "#F5F5F2",
+}
+
+var brandAssets = map[string]string{
+	"/assets/v1/org/policy/label/logo":      "branding/logo-jasne.svg",
+	"/assets/v1/org/policy/label/logo/dark": "branding/logo-ciemne.svg",
+	"/assets/v1/org/policy/label/icon":      "branding/znak-jasny.svg",
+	"/assets/v1/org/policy/label/icon/dark": "branding/znak-ciemny.svg",
+}
+
+func (z *Zitadel) EnsureBranding(ctx context.Context) error {
+	var current struct {
+		Policy    map[string]any `json:"policy"`
+		IsDefault bool           `json:"isDefault"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/management/v1/policies/label", nil, &current); err != nil {
+		return fmt.Errorf("label policy: %w", err)
+	}
+	policy := map[string]any{"themeMode": "THEME_MODE_AUTO"}
+	for _, k := range []string{"backgroundColor", "backgroundColorDark", "warnColor", "warnColorDark", "hideLoginNameSuffix", "disableWatermark"} {
+		if v, ok := current.Policy[k]; ok {
+			policy[k] = v
+		}
+	}
+	for k, v := range brandColors {
+		policy[k] = v
+	}
+	method := http.MethodPut
+	if current.IsDefault {
+		method = http.MethodPost
+	}
+	if err := z.call(ctx, method, "/management/v1/policies/label", policy, nil); err != nil && !notChanged(err) {
+		return fmt.Errorf("set label policy: %w", err)
+	}
+	for path, file := range brandAssets {
+		if err := z.upload(ctx, path, file); err != nil {
+			return err
+		}
+	}
+	if err := z.call(ctx, http.MethodPost, "/management/v1/policies/label/_activate", map[string]any{}, nil); err != nil && !notChanged(err) {
+		return fmt.Errorf("activate label policy: %w", err)
+	}
+	return nil
+}
+
+func (z *Zitadel) upload(ctx context.Context, path, file string) error {
+	content, err := branding.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	token, err := z.accessToken(ctx)
+	if err != nil {
+		return err
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreatePart(map[string][]string{
+		"Content-Disposition": {fmt.Sprintf(`form-data; name="file"; filename=%q`, strings.TrimPrefix(file, "branding/"))},
+		"Content-Type":        {"image/svg+xml"},
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := part.Write(content); err != nil {
+		return err
+	}
+	if err := form.Close(); err != nil {
+		return err
+	}
+	var ignored map[string]any
+	if err := z.do(ctx, http.MethodPost, path, form.FormDataContentType(), &body, token, &ignored); err != nil {
+		return fmt.Errorf("upload %s: %w", file, err)
 	}
 	return nil
 }

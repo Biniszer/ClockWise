@@ -69,7 +69,8 @@ func TestCreateUserAuthenticatesWithJWTProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := z.CreateUser(context.Background(), "Anna", "Nowak", "anna@example.com")
+	email := "anna@example.com"
+	id, err := z.CreateUser(context.Background(), NewUser{Login: "anna", FirstName: "Anna", LastName: "Nowak", Email: &email})
 	if err != nil || id != "user-1" {
 		t.Fatalf("create = %q, %v", id, err)
 	}
@@ -77,7 +78,7 @@ func TestCreateUserAuthenticatesWithJWTProfile(t *testing.T) {
 		t.Fatalf("created = %v", created)
 	}
 	conflict = true
-	_, err = z.CreateUser(context.Background(), "Anna", "Nowak", "anna@example.com")
+	_, err = z.CreateUser(context.Background(), NewUser{Login: "anna", FirstName: "Anna", LastName: "Nowak", Email: &email})
 	var permanent *PermanentError
 	if !errors.As(err, &permanent) || permanent.Status != http.StatusConflict || permanent.Message != "User already exists" {
 		t.Fatalf("conflict = %v", err)
