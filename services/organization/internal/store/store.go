@@ -148,6 +148,7 @@ func person(row db.Person) organization.Person {
 			Email:          organization.OptOf(row.Email),
 			EmployeeNumber: organization.OptOf(row.EmployeeNumber),
 		},
+		Login:        organization.OptOf(row.Login),
 		Account:      organization.AccountState(row.AccountState),
 		AccountError: organization.OptOf(row.AccountError),
 		Version:      row.Version,

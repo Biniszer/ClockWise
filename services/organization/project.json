@@ -37,7 +37,7 @@
       "cache": false
     },
     "zitadel-setup": {
-      "command": "f=\"$HOME/.local/state/clockwise/${CLOCKWISE_INSTANCE:-dev}/zitadel/project-id\" && ../../deploy/with-env.sh organization go run ./cmd/organization zitadel-setup > \"$f.tmp\" && mv \"$f.tmp\" \"$f\" && cat \"$f\"",
+      "command": "f=\"$HOME/.local/state/clockwise/${CLOCKWISE_INSTANCE:-dev}/zitadel/project-id\" && ../../deploy/with-env.sh organization go run ./cmd/organization zitadel-setup --client-out \"$(dirname \"$f\")/client-id\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\" && cat \"$f\"",
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },

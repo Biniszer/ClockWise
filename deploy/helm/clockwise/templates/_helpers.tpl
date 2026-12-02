@@ -24,3 +24,11 @@ redpanda:9093
 {{- $h := sha256sum (printf "clockwise-badge-key:%s" .Values.instance.name) -}}
 {{- printf "%s-%s-4%s-8%s-%s" (substr 0 8 $h) (substr 8 12 $h) (substr 13 16 $h) (substr 17 20 $h) (substr 20 32 $h) -}}
 {{- end -}}
+
+{{- define "clockwise.webOrigin" -}}
+{{- if eq (int .Values.gateway.apiPort) 80 -}}
+http://{{ .Values.domain }}
+{{- else -}}
+http://{{ .Values.domain }}:{{ .Values.gateway.apiPort }}
+{{- end -}}
+{{- end }}

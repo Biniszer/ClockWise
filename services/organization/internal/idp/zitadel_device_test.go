@@ -121,6 +121,7 @@ func startZitadel(ctx context.Context, dir string) (zitadelEnv, error) {
 	if err != nil {
 		return zitadelEnv{}, err
 	}
+	adapter.Instance = "test"
 	return zitadelEnv{url: base, adapter: adapter, project: project}, nil
 }
 

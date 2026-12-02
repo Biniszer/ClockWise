@@ -14,7 +14,6 @@ var (
 	ErrEmployeeNumberTaken  = errors.New("employee number taken")
 	ErrRoleInUse            = errors.New("role in use")
 	ErrRoleNameTaken        = errors.New("role name taken")
-	ErrEmailRequired        = errors.New("email required")
 	ErrAdministratorExists  = errors.New("an administrator already exists")
 	ErrNoRootDepartment     = errors.New("no root department")
 )
@@ -56,4 +55,10 @@ type Warning struct {
 const (
 	WarningFteSumExceedsOne        = "fte_sum_exceeds_one"
 	WarningRoleAssignmentsToReview = "role_assignments_to_review"
+)
+
+var (
+	ErrLoginTaken      = rule("login_taken", "the login is already used by another person")
+	ErrLoginImmutable  = rule("login_immutable", "the login does not change once the account exists")
+	ErrAccountNotReady = rule("account_not_ready", "the account is not created in the identity provider yet")
 )
