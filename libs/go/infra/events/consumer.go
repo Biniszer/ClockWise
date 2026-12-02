@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
@@ -99,8 +100,11 @@ func (c *Consumer) lead(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("end offsets: %w", err)
 	}
-	if ends.Error() != nil {
-		return fmt.Errorf("end offsets: %w", ends.Error())
+	if err := ends.Error(); err != nil {
+		if errors.Is(err, kerr.UnknownTopicOrPartition) {
+			c.ready.Store(true)
+		}
+		return fmt.Errorf("end offsets: %w", err)
 	}
 	start := map[int32]kgo.Offset{}
 	target := map[int32]int64{}
@@ -252,7 +256,7 @@ func (c *Consumer) saveOffset(ctx context.Context, partition int32, next int64) 
 }
 
 const upsertOffsetSQL = `INSERT INTO consumer_offsets (topic, partition, next_offset) VALUES ($1, $2, $3)
-ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset`
+ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset, saved_at = now()`
 
 func upsertOffset(ctx context.Context, tx pgx.Tx, topic string, partition int32, next int64) error {
 	if _, err := tx.Exec(ctx, upsertOffsetSQL, topic, partition, next); err != nil {

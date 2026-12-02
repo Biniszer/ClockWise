@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -15,16 +16,18 @@ func Sources() []events.Source {
 	return []events.Source{{Topic: TopicEvents, Tables: []string{"attendance_events"}, Page: eventsPage}}
 }
 
-func eventsPage(ctx context.Context, tx pgx.Tx, after string, limit int) ([]events.Event, string, error) {
+func eventsPage(ctx context.Context, tx pgx.Tx, since time.Time, after string, limit int) ([]events.Event, string, error) {
+	at, k, err := events.ParseCursor(since, after)
+	if err != nil {
+		return nil, "", err
+	}
 	from := uuid.Nil
-	if after != "" {
-		id, err := uuid.Parse(after)
-		if err != nil {
+	if k != "" {
+		if from, err = uuid.Parse(k); err != nil {
 			return nil, "", fmt.Errorf("cursor %q: %w", after, err)
 		}
-		from = id
 	}
-	rows, err := db.New(tx).EventsAfter(ctx, db.EventsAfterParams{AfterID: from, MaxRows: int32(limit)}) //nolint:gosec
+	rows, err := db.New(tx).EventsAfter(ctx, db.EventsAfterParams{AfterChangedAt: at, AfterID: from, MaxRows: int32(limit)}) //nolint:gosec
 	if err != nil {
 		return nil, "", err
 	}
@@ -36,7 +39,7 @@ func eventsPage(ctx context.Context, tx pgx.Tx, after string, limit int) ([]even
 			return nil, "", err
 		}
 		page = append(page, e)
-		last = r.ID.String()
+		last = events.Cursor(r.ChangedAt, r.ID.String())
 	}
 	return page, last, nil
 }

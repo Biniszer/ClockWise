@@ -429,3 +429,22 @@ func TestNoEventIsLostWhenLowerIDsCommitLate(t *testing.T) {
 	eventually(t, "an empty outbox", func() bool { return count(t, pool, `SELECT count(*) FROM outbox`) == 0 })
 	eventually(t, "every event", func() bool { return count(t, pool, `SELECT count(DISTINCT key) FROM seen`) == writers*each })
 }
+
+func TestConsumerStartedBeforeItsTopicReadsItOnceCreated(t *testing.T) {
+	t.Parallel()
+	pool := database(t)
+	name := "late-" + strconv.FormatInt(topicSeq.Add(1), 10) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	c, _ := consume(t, pool, name, recording)
+	eventually(t, "readiness without the topic", func() bool { return c.Check(context.Background()) == nil })
+
+	adm := kadm.NewClient(kafka(t))
+	for _, n := range []string{name, name + ".dlq"} {
+		if _, err := adm.CreateTopic(context.Background(), 1, 1, nil, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enqueue(t, pool, name, "k", "v", true)
+	relay(t, pool)
+
+	eventually(t, "the event", func() bool { return count(t, pool, `SELECT count(*) FROM seen`) == 1 })
+}

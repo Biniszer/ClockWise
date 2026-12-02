@@ -504,7 +504,7 @@ async fn reset_rebuilds_the_copy_and_removes_orphans() {
     let env = env().await;
     rebuild_fixture(&env, "r1", 300).await;
 
-    events::reset_offsets(&env.pool, &env.brokers, "r1")
+    events::reset_offsets(&env.pool, &env.brokers, "r1", false)
         .await
         .unwrap();
     let gate = Arc::new(tokio::sync::Notify::new());
@@ -548,7 +548,7 @@ async fn reset_is_refused_while_the_consumer_runs() {
     let (consumer, _stop) = consume(&env, "r2", Copying(gate, Arc::new(AtomicUsize::new(0)), 0));
     eventually("readiness", async || consumer.is_ready()).await;
 
-    let refused = events::reset_offsets(&env.pool, &env.brokers, "r2").await;
+    let refused = events::reset_offsets(&env.pool, &env.brokers, "r2", false).await;
 
     assert!(refused.unwrap_err().to_string().contains("running"));
     assert_eq!(
@@ -556,7 +556,7 @@ async fn reset_is_refused_while_the_consumer_runs() {
         0
     );
     assert!(
-        events::reset_offsets(&env.pool, &env.brokers, "missing")
+        events::reset_offsets(&env.pool, &env.brokers, "missing", false)
             .await
             .is_err()
     );
@@ -566,7 +566,7 @@ async fn reset_is_refused_while_the_consumer_runs() {
 async fn rebuild_restarts_from_the_start_when_its_keys_are_lost() {
     let env = env().await;
     rebuild_fixture(&env, "r3", 2000).await;
-    events::reset_offsets(&env.pool, &env.brokers, "r3")
+    events::reset_offsets(&env.pool, &env.brokers, "r3", false)
         .await
         .unwrap();
     let (_, stop) = consume(
@@ -604,6 +604,7 @@ type Paged = Result<(Vec<Event>, Option<String>), events::Error>;
 
 fn items_page<'c>(
     conn: &'c mut PgConnection,
+    _since: Option<jiff::Timestamp>,
     after: Option<String>,
     limit: i64,
 ) -> std::pin::Pin<Box<dyn Future<Output = Paged> + Send + 'c>> {
@@ -676,7 +677,7 @@ async fn republish_keeps_the_newest_version_last_under_concurrent_writes() {
         tables: &["items"],
         page: items_page,
     }];
-    events::republish(&env.pool, &env.brokers, &sources)
+    events::republish(&env.pool, &env.brokers, &sources, None)
         .await
         .unwrap();
 
@@ -762,4 +763,121 @@ async fn no_event_is_lost_when_lower_ids_commit_late() {
         count(&env.pool, "SELECT count(DISTINCT key) FROM seen").await == 16 * 150
     })
     .await;
+}
+
+#[tokio::test]
+async fn window_reset_reads_over_the_copy_and_a_full_rebuild_removes_orphans_later() {
+    let env = env().await;
+    rebuild_fixture(&env, "r5", 300).await;
+    let saved_before: i64 = sqlx::query_scalar(
+        "SELECT max(extract(epoch FROM saved_at) * 1000000)::bigint FROM consumer_offsets",
+    )
+    .fetch_one(&env.pool)
+    .await
+    .unwrap();
+
+    events::reset_offsets(&env.pool, &env.brokers, "r5", true)
+        .await
+        .unwrap();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    gate.notify_one();
+    let (_, stop) = consume(&env, "r5", Copying(gate, Arc::new(AtomicUsize::new(0)), 0));
+
+    eventually("the topic read over the copy", async || {
+        count(
+            &env.pool,
+            "SELECT coalesce(sum(next_offset), 0)::bigint FROM consumer_offsets",
+        )
+        .await
+            == 300
+    })
+    .await;
+    assert_eq!(count(&env.pool, "SELECT count(*) FROM copy").await, 301);
+    assert_eq!(
+        count(
+            &env.pool,
+            "SELECT (SELECT count(*) FROM consumer_rebuilds) + (SELECT count(*) FROM rebuild_keys)"
+        )
+        .await,
+        0
+    );
+    let oldest = events::oldest_saved(&env.pool, "r5")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(oldest.as_microsecond() > saved_before);
+
+    let _ = stop.send(());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    events::reset_offsets(&env.pool, &env.brokers, "r5", false)
+        .await
+        .unwrap();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    gate.notify_one();
+    let _again = consume(&env, "r5", Copying(gate, Arc::new(AtomicUsize::new(0)), 0));
+
+    eventually("the full rebuild", async || rebuilt(&env, 300).await).await;
+    assert_eq!(
+        count(&env.pool, "SELECT count(*) FROM copy WHERE key = 'orphan'").await,
+        0
+    );
+}
+
+#[tokio::test]
+async fn window_reset_is_refused_while_the_consumer_runs() {
+    let env = env().await;
+    rebuild_fixture(&env, "r6", 10).await;
+    let gate = Arc::new(tokio::sync::Notify::new());
+    gate.notify_one();
+    let (consumer, _stop) = consume(&env, "r6", Copying(gate, Arc::new(AtomicUsize::new(0)), 0));
+    eventually("readiness", async || consumer.is_ready()).await;
+
+    let refused = events::reset_offsets(&env.pool, &env.brokers, "r6", true).await;
+
+    assert!(refused.unwrap_err().to_string().contains("running"));
+    assert_eq!(
+        count(&env.pool, "SELECT count(*) FROM consumer_offsets").await,
+        2
+    );
+}
+
+fn no_page<'c>(
+    _: &'c mut PgConnection,
+    _: Option<jiff::Timestamp>,
+    _: Option<String>,
+    _: i64,
+) -> std::pin::Pin<Box<dyn Future<Output = Paged> + Send + 'c>> {
+    Box::pin(async { Ok((Vec::new(), None)) })
+}
+
+#[tokio::test]
+async fn auto_since_is_the_latest_change_minus_the_window() {
+    let env = env().await;
+    sqlx::raw_sql(
+        "CREATE TABLE a (changed_at timestamptz NOT NULL);
+         CREATE TABLE b (changed_at timestamptz NOT NULL);
+         CREATE TABLE c (id int);
+         INSERT INTO a VALUES ('2026-11-18T12:00:00Z');
+         INSERT INTO b VALUES ('2026-11-20T12:00:00Z'), ('2026-11-11T12:00:00Z');
+         INSERT INTO c VALUES (1);",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let sources = [
+        events::Source {
+            topic: "a",
+            tables: &["a"],
+            page: no_page,
+        },
+        events::Source {
+            topic: "b",
+            tables: &["b", "c"],
+            page: no_page,
+        },
+    ];
+
+    let since = events::auto_since(&env.pool, &sources).await.unwrap();
+
+    assert_eq!(since, Some("2026-11-13T12:00:00Z".parse().unwrap()));
 }

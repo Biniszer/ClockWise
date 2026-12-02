@@ -68,6 +68,7 @@ workspace = true
 adapters.workspace = true
 axum.workspace = true
 infra.workspace = true
+jiff.workspace = true
 anyhow.workspace = true
 rayon.workspace = true
 tokio.workspace = true

@@ -32,7 +32,7 @@ func itemEvent(topic, id string, version int64) Event {
 }
 
 func itemSource(topic string) Source {
-	return Source{Topic: topic, Tables: []string{"items"}, Page: func(ctx context.Context, tx pgx.Tx, after string, limit int) ([]Event, string, error) {
+	return Source{Topic: topic, Tables: []string{"items"}, Page: func(ctx context.Context, tx pgx.Tx, _ time.Time, after string, limit int) ([]Event, string, error) {
 		rows, err := tx.Query(ctx, `SELECT id, version FROM items WHERE id > $1 ORDER BY id LIMIT $2`, after, limit)
 		if err != nil {
 			return nil, "", err
@@ -108,7 +108,7 @@ func TestRepublishKeepsTheNewestVersionLastUnderConcurrentWrites(t *testing.T) {
 		}
 	})
 
-	err := Republish(context.Background(), pool, kafka(t), []Source{itemSource(name)})
+	err := Republish(context.Background(), pool, kafka(t), []Source{itemSource(name)}, time.Time{})
 	stop()
 	writes.Wait()
 	if err != nil {
@@ -142,7 +142,7 @@ func TestRepublishReturnsAfterItsRowsAreSent(t *testing.T) {
 	pool, name := database(t), topic(t, 1)
 	items(t, pool, 2500)
 
-	if err := Republish(context.Background(), pool, kafka(t), []Source{itemSource(name)}); err != nil {
+	if err := Republish(context.Background(), pool, kafka(t), []Source{itemSource(name)}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -224,7 +224,7 @@ func TestResetRebuildsTheCopyAndRemovesOrphans(t *testing.T) {
 	t.Parallel()
 	pool, name := rebuildFixture(t, 300)
 
-	if err := ResetOffsets(context.Background(), pool, brokers, name); err != nil {
+	if err := ResetOffsets(context.Background(), pool, brokers, name, false); err != nil {
 		t.Fatal(err)
 	}
 	release := make(chan struct{})
@@ -254,7 +254,7 @@ func TestResetIsRefusedWhileTheConsumerRuns(t *testing.T) {
 	c, _ := rebuildConsumer(t, pool, name, copying)
 	eventually(t, "readiness", func() bool { return c.Check(context.Background()) == nil })
 
-	err := ResetOffsets(context.Background(), pool, brokers, name)
+	err := ResetOffsets(context.Background(), pool, brokers, name, false)
 
 	if !errors.Is(err, ErrConsumerRunning) {
 		t.Fatalf("reset while running: %v", err)
@@ -267,7 +267,7 @@ func TestResetIsRefusedWhileTheConsumerRuns(t *testing.T) {
 func TestResetOfAMissingTopicFails(t *testing.T) {
 	t.Parallel()
 	pool := database(t)
-	if err := ResetOffsets(context.Background(), pool, brokers, "missing-"+uuid.NewString()); err == nil {
+	if err := ResetOffsets(context.Background(), pool, brokers, "missing-"+uuid.NewString(), false); err == nil {
 		t.Fatal("reset of a missing topic succeeded")
 	}
 }
@@ -275,7 +275,7 @@ func TestResetOfAMissingTopicFails(t *testing.T) {
 func TestRebuildSurvivesRestartAndLostKeys(t *testing.T) {
 	t.Parallel()
 	pool, name := rebuildFixture(t, 2000)
-	if err := ResetOffsets(context.Background(), pool, brokers, name); err != nil {
+	if err := ResetOffsets(context.Background(), pool, brokers, name, false); err != nil {
 		t.Fatal(err)
 	}
 	var first atomic.Bool

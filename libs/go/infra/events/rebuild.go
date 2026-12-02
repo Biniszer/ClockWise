@@ -19,7 +19,7 @@ type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-func ResetOffsets(ctx context.Context, pool *pgxpool.Pool, brokers []string, topic string) error {
+func ResetOffsets(ctx context.Context, pool *pgxpool.Pool, brokers []string, topic string, window bool) error {
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("acquire: %w", err)
@@ -48,6 +48,9 @@ func ResetOffsets(ctx context.Context, pool *pgxpool.Pool, brokers []string, top
 			if _, err := tx.Exec(ctx, q, topic); err != nil {
 				return fmt.Errorf("reset %s: %w", topic, err)
 			}
+		}
+		if window {
+			return nil
 		}
 		for p, end := range ends {
 			if _, err := tx.Exec(ctx, `INSERT INTO consumer_rebuilds (topic, partition, target) VALUES ($1, $2, $3)`,

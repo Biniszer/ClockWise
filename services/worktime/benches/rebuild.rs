@@ -47,6 +47,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         );
     }
     let copied = copy_rows(&worktime).await?;
+    let window = std::env::args().any(|a| a == "--window");
+    let published: i64 = if window {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM attendance_events
+             WHERE changed_at >= (SELECT max(changed_at) FROM attendance_events) - interval '7 days'",
+        )
+        .fetch_one(&attendance)
+        .await?
+    } else {
+        owned
+    };
 
     let kafka_port = std::net::TcpListener::bind("127.0.0.1:0")?
         .local_addr()?
@@ -70,13 +81,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
     machine::report();
     println!(
         "rebuild — instance {instance}, {owned} attendance events owned, {copied} in the worktime copy, \
-         redpanda --memory={REDPANDA_MEMORY}"
+         redpanda --memory={REDPANDA_MEMORY}, mode {}",
+        if window {
+            format!("window 7 days ({published} events)")
+        } else {
+            "full".to_owned()
+        }
     );
 
     let wal_before = wal_bytes(&attendance).await?;
     let started = Instant::now();
     let mut republish = Command::new(&attendance_bin)
         .arg("republish")
+        .args(if window {
+            &["--since", "auto"][..]
+        } else {
+            &[]
+        })
         .env("CLOCKWISE_INSTANCE", &instance)
         .env("DATABASE_URL", &attendance_url)
         .env("KAFKA_BROKERS", &brokers)
@@ -99,7 +120,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let wal = wal_bytes(&attendance).await? - wal_before;
     println!(
         "republish: {republished:.1} s, {:.0} events/s, outbox peak {outbox_peak} rows, WAL {} MB (cluster)",
-        owned as f64 / republished,
+        published as f64 / republished,
         wal / 1_048_576
     );
 
@@ -109,17 +130,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
          FROM attendance_events_copy LIMIT $1
          RETURNING id",
     )
-    .bind(ORPHANS)
+    .bind(if window { 0 } else { ORPHANS })
     .fetch_all(&worktime)
     .await?;
-    infra::events::reset_offsets(&worktime, &brokers, ATTENDANCE_EVENTS)
+    infra::events::reset_offsets(&worktime, &brokers, ATTENDANCE_EVENTS, window)
         .await
         .map_err(|e| e.to_string())?;
-    let target: i64 =
+    let target: i64 = if window {
+        published
+    } else {
         sqlx::query_scalar("SELECT sum(target)::bigint FROM consumer_rebuilds WHERE topic = $1")
             .bind(ATTENDANCE_EVENTS)
             .fetch_one(&worktime)
-            .await?;
+            .await?
+    };
 
     let consumer = Arc::new(Consumer::new(
         worktime.clone(),
@@ -161,7 +185,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let rebuilding: i64 = sqlx::query_scalar("SELECT count(*) FROM consumer_rebuilds")
             .fetch_one(&worktime)
             .await?;
-        if rebuilding == 0 {
+        if rebuilding == 0 && offset >= target {
             break;
         }
     }
