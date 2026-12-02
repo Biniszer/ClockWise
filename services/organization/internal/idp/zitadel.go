@@ -551,3 +551,21 @@ func (z *Zitadel) EnsureWebClient(ctx context.Context, projectID, name string, o
 	}
 	return created.ClientID, nil
 }
+
+func (z *Zitadel) EnsureLockoutPolicy(ctx context.Context, passwordAttempts, otpAttempts int) error {
+	var current struct {
+		IsDefault bool `json:"isDefault"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/management/v1/policies/lockout", nil, &current); err != nil {
+		return fmt.Errorf("lockout policy: %w", err)
+	}
+	method := http.MethodPut
+	if current.IsDefault {
+		method = http.MethodPost
+	}
+	policy := map[string]int{"maxPasswordAttempts": passwordAttempts, "maxOtpAttempts": otpAttempts}
+	if err := z.call(ctx, method, "/management/v1/policies/lockout", policy, nil); err != nil && !notChanged(err) {
+		return fmt.Errorf("set lockout policy: %w", err)
+	}
+	return nil
+}

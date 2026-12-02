@@ -133,6 +133,9 @@ func TestL07SetupIsIdempotent(t *testing.T) {
 		if err := z.adapter.EnsureLoginPolicy(ctx); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
+		if err := z.adapter.EnsureLockoutPolicy(ctx, 5, 5); err != nil {
+			t.Fatalf("run %d: lockout: %v", i, err)
+		}
 		client, err := z.adapter.EnsureWebClient(ctx, project, "clockwise-web", origins)
 		if err != nil || client == "" {
 			t.Fatalf("run %d: client %q, %v", i, client, err)
@@ -180,9 +183,17 @@ func TestL07SetupIsIdempotent(t *testing.T) {
 		c.AppType != "OIDC_APP_TYPE_USER_AGENT" || c.AuthMethod != "OIDC_AUTH_METHOD_TYPE_NONE" {
 		t.Fatalf("web client = %+v", c)
 	}
-	var lockout map[string]any
+	var lockout struct {
+		Policy struct {
+			MaxPasswordAttempts string `json:"maxPasswordAttempts"`
+			MaxOtpAttempts      string `json:"maxOtpAttempts"`
+		} `json:"policy"`
+		IsDefault bool `json:"isDefault"`
+	}
 	if err := z.adapter.call(ctx, http.MethodGet, "/management/v1/policies/lockout", nil, &lockout); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("lockout policy: %v", lockout["policy"])
+	if lockout.IsDefault || lockout.Policy.MaxPasswordAttempts != "5" || lockout.Policy.MaxOtpAttempts != "5" {
+		t.Fatalf("lockout policy = %+v", lockout)
+	}
 }
