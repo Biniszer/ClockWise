@@ -27,3 +27,10 @@ keys.txt
 
 *.sops.*
 deploy/secrets/
+
+.angular
+
+__screenshots__/
+
+apps/web/src/api/
+apps/web/public/oidc.json

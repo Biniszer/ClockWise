@@ -1,13 +1,19 @@
 {
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "!{projectRoot}/gen/**/*", "!{projectRoot}/target/**/*", "!{projectRoot}/node_modules/**/*"]
+    "default": ["{projectRoot}/**/*", "!{projectRoot}/gen/**/*", "!{projectRoot}/target/**/*", "!{projectRoot}/node_modules/**/*", "!{projectRoot}/src/api/**/*"]
   },
   "targetDefaults": {
     "generate": { "cache": true },
     "build": { "cache": true, "dependsOn": ["generate"] },
     "test": { "cache": true, "dependsOn": ["generate"] },
     "lint": { "cache": true, "dependsOn": ["generate"] },
-    "check": { "cache": true, "dependsOn": ["generate"] }
+    "check": { "cache": true, "dependsOn": ["generate"] },
+    "@angular/build:application": { "cache": true, "dependsOn": ["^build", "generate"], "inputs": ["default", "^default"] },
+    "@angular/build:unit-test": { "cache": true, "dependsOn": ["generate"], "inputs": ["default", "^default"] }
+  },
+  "plugins": [{ "plugin": "@nx/eslint/plugin", "options": { "targetName": "lint" } }],
+  "generators": {
+    "@nx/angular:application": { "e2eTestRunner": "none", "linter": "eslint", "style": "scss", "unitTestRunner": "vitest-angular" }
   }
 }

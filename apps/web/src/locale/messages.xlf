@@ -1,0 +1,336 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file source-language="en-US" datatype="plaintext" original="ng2.template">
+    <body>
+      <trans-unit id="callback.signingIn" datatype="html">
+        <source>Signing in</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/auth/callback.ts</context>
+          <context context-type="linenumber">8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="login.unavailable" datatype="html">
+        <source>The sign-in service is not available.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/auth/login.ts</context>
+          <context context-type="linenumber">18,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="login.retry" datatype="html">
+        <source>Try again</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/auth/login.ts</context>
+          <context context-type="linenumber">19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="login.signIn" datatype="html">
+        <source>Sign in</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/auth/login.ts</context>
+          <context context-type="linenumber">21</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="error.unexpected" datatype="html">
+        <source>Something went wrong. Reload the page; if it happens again, contact support.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/errors.ts</context>
+          <context context-type="linenumber">9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shell.signOut" datatype="html">
+        <source>Sign out</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/layout/shell.ts</context>
+          <context context-type="linenumber">22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shell.unlinked" datatype="html">
+        <source>Your account is not linked to a person in ClockWise. Contact HR.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/layout/shell.ts</context>
+          <context context-type="linenumber">31,33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shell.retry" datatype="html">
+        <source>Try again</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/layout/shell.ts</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.unauthenticated" datatype="html">
+        <source>Your session has expired. Sign in again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.forbidden" datatype="html">
+        <source>You do not have access to this data.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.unknownIdentity" datatype="html">
+        <source>Your account is not linked to a person. Contact HR.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.notFound" datatype="html">
+        <source>The data was not found.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.validation" datatype="html">
+        <source>The request was not valid.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">21</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.tooManyStreams" datatype="html">
+        <source>The server is busy. Live updates will resume shortly.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.storageUnavailable" datatype="html">
+        <source>The server cannot store data right now. Try again later.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.offline" datatype="html">
+        <source>No connection to the server.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">30</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.unexpected" datatype="html">
+        <source>Something went wrong.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.trace" datatype="html">
+        <source><x id="text" equiv-text="text"/> (error ID: <x id="traceId" equiv-text="traceId"/>)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.missingOut" datatype="html">
+        <source>Missing exit</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.missingIn" datatype="html">
+        <source>Missing entry</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">14</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.extraIn" datatype="html">
+        <source>Extra entry</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.extraOut" datatype="html">
+        <source>Extra exit</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.openBreak" datatype="html">
+        <source>Break without return</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.exitWithoutReturn" datatype="html">
+        <source>Exit without return</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">18</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.unmatched" datatype="html">
+        <source>Punch without a pair</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.uncertainEvent" datatype="html">
+        <source>Punch with an uncertain time</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.uncertainSegment" datatype="html">
+        <source>Uncertain work period</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">21</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.multiDayPair" datatype="html">
+        <source>Work period spanning several days</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.noPresence" datatype="html">
+        <source>No presence or absence</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.absenceOverlap" datatype="html">
+        <source>Presence during an absence</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">24</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="issue.noPolicy" datatype="html">
+        <source>No working time policy</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.title" datatype="html">
+        <source>My day</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">41,42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.previous" datatype="html">
+        <source>Previous day</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">43</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.pick" datatype="html">
+        <source>Day</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.next" datatype="html">
+        <source>Next day</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.today" datatype="html">
+        <source>Today</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.noPolicy" datatype="html">
+        <source>No working time policy is assigned. HR needs to assign one before measures can be calculated.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">59,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.noEmployment" datatype="html">
+        <source>No employment on this day.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">61,64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.timeline" datatype="html">
+        <source>Day timeline</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.worked" datatype="html">
+        <source>Worked</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">68,69</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.offPlan" datatype="html">
+        <source>Off-plan</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">70,71</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.overtime" datatype="html">
+        <source>Overtime</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">72,73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.balance" datatype="html">
+        <source>Balance against the norm</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">74,75</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="myDay.issues" datatype="html">
+        <source>Issues</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">80,81</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="status.working" datatype="html">
+        <source>At work since <x id="since" equiv-text="time(p.since)"/> (<x id="elapsed" equiv-text="elapsed(p.since, this.now())"/>)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">112</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="status.break" datatype="html">
+        <source>On a break since <x id="since" equiv-text="time(p.since)"/> (<x id="elapsed" equiv-text="elapsed(p.since, this.now())"/>)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">114</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="status.off" datatype="html">
+        <source>Off work</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/my-day/my-day.ts</context>
+          <context context-type="linenumber">116</context>
+        </context-group>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
