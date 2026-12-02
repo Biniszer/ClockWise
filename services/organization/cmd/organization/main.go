@@ -254,6 +254,9 @@ func zitadelSetup() error {
 	if err := provider.EnsureLockoutPolicy(ctx, 5, 5); err != nil {
 		return err
 	}
+	if err := provider.EnsureBranding(ctx); err != nil {
+		return err
+	}
 	if len(origins) == 0 {
 		origins = []string{"http://localhost:4200"}
 	}

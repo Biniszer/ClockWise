@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/rsa"
 	"crypto/x509"
+	"embed"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -194,6 +196,9 @@ func (z *Zitadel) do(ctx context.Context, method, path, contentType string, body
 			problem.Message = string(raw)
 		}
 		return &PermanentError{Status: resp.StatusCode, Message: problem.Message}
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
 	}
 	return json.Unmarshal(raw, out)
 }
@@ -408,7 +413,11 @@ func (z *Zitadel) ensureInviteTTL(ctx context.Context, ttl time.Duration) error 
 
 func notChanged(err error) bool {
 	var refused *PermanentError
-	return errors.As(err, &refused) && (strings.Contains(refused.Message, "NotChanged") || strings.Contains(refused.Message, "No changes"))
+	if !errors.As(err, &refused) {
+		return false
+	}
+	m := strings.ToLower(refused.Message)
+	return strings.Contains(m, "notchanged") || strings.Contains(m, "no changes") || strings.Contains(m, "not been changed")
 }
 
 func (z *Zitadel) ActivationCode(ctx context.Context, userID string, ttl time.Duration) (ActivationCode, error) {
@@ -566,6 +575,89 @@ func (z *Zitadel) EnsureLockoutPolicy(ctx context.Context, passwordAttempts, otp
 	policy := map[string]int{"maxPasswordAttempts": passwordAttempts, "maxOtpAttempts": otpAttempts}
 	if err := z.call(ctx, method, "/management/v1/policies/lockout", policy, nil); err != nil && !notChanged(err) {
 		return fmt.Errorf("set lockout policy: %w", err)
+	}
+	return nil
+}
+
+//go:embed branding/*.svg
+var branding embed.FS
+
+var brandColors = map[string]string{
+	"primaryColor":     "#1F8A5B",
+	"primaryColorDark": "#4CC38A",
+	"fontColor":        "#15171C",
+	"fontColorDark":    "#F5F5F2",
+}
+
+var brandAssets = map[string]string{
+	"/assets/v1/org/policy/label/logo":      "branding/logo-jasne.svg",
+	"/assets/v1/org/policy/label/logo/dark": "branding/logo-ciemne.svg",
+	"/assets/v1/org/policy/label/icon":      "branding/znak-jasny.svg",
+	"/assets/v1/org/policy/label/icon/dark": "branding/znak-ciemny.svg",
+}
+
+func (z *Zitadel) EnsureBranding(ctx context.Context) error {
+	var current struct {
+		Policy    map[string]any `json:"policy"`
+		IsDefault bool           `json:"isDefault"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/management/v1/policies/label", nil, &current); err != nil {
+		return fmt.Errorf("label policy: %w", err)
+	}
+	policy := map[string]any{"themeMode": "THEME_MODE_AUTO"}
+	for _, k := range []string{"backgroundColor", "backgroundColorDark", "warnColor", "warnColorDark", "hideLoginNameSuffix", "disableWatermark"} {
+		if v, ok := current.Policy[k]; ok {
+			policy[k] = v
+		}
+	}
+	for k, v := range brandColors {
+		policy[k] = v
+	}
+	method := http.MethodPut
+	if current.IsDefault {
+		method = http.MethodPost
+	}
+	if err := z.call(ctx, method, "/management/v1/policies/label", policy, nil); err != nil && !notChanged(err) {
+		return fmt.Errorf("set label policy: %w", err)
+	}
+	for path, file := range brandAssets {
+		if err := z.upload(ctx, path, file); err != nil {
+			return err
+		}
+	}
+	if err := z.call(ctx, http.MethodPost, "/management/v1/policies/label/_activate", map[string]any{}, nil); err != nil && !notChanged(err) {
+		return fmt.Errorf("activate label policy: %w", err)
+	}
+	return nil
+}
+
+func (z *Zitadel) upload(ctx context.Context, path, file string) error {
+	content, err := branding.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	token, err := z.accessToken(ctx)
+	if err != nil {
+		return err
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreatePart(map[string][]string{
+		"Content-Disposition": {fmt.Sprintf(`form-data; name="file"; filename=%q`, strings.TrimPrefix(file, "branding/"))},
+		"Content-Type":        {"image/svg+xml"},
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := part.Write(content); err != nil {
+		return err
+	}
+	if err := form.Close(); err != nil {
+		return err
+	}
+	var ignored map[string]any
+	if err := z.do(ctx, http.MethodPost, path, form.FormDataContentType(), &body, token, &ignored); err != nil {
+		return fmt.Errorf("upload %s: %w", file, err)
 	}
 	return nil
 }

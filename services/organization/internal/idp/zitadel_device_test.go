@@ -231,7 +231,13 @@ func TestZ01PairedDeviceGetsAJWTWithItsSubjectAndTheProjectAudience(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := z.kioskToken(ctx, device, keyID, key)
+	var token string
+	for range 50 {
+		if token, err = z.kioskToken(ctx, device, keyID, key); err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -136,6 +136,9 @@ func TestL07SetupIsIdempotent(t *testing.T) {
 		if err := z.adapter.EnsureLockoutPolicy(ctx, 5, 5); err != nil {
 			t.Fatalf("run %d: lockout: %v", i, err)
 		}
+		if err := z.adapter.EnsureBranding(ctx); err != nil {
+			t.Fatalf("run %d: branding: %v", i, err)
+		}
 		client, err := z.adapter.EnsureWebClient(ctx, project, "clockwise-web", origins)
 		if err != nil || client == "" {
 			t.Fatalf("run %d: client %q, %v", i, client, err)
@@ -195,5 +198,41 @@ func TestL07SetupIsIdempotent(t *testing.T) {
 	}
 	if lockout.IsDefault || lockout.Policy.MaxPasswordAttempts != "5" || lockout.Policy.MaxOtpAttempts != "5" {
 		t.Fatalf("lockout policy = %+v", lockout)
+	}
+}
+
+func TestL07BrandingIsActiveWithLightAndDarkLogos(t *testing.T) {
+	z := zitadel(t)
+	ctx := context.Background()
+	for range 2 {
+		if err := z.adapter.EnsureBranding(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var label struct {
+		Policy struct {
+			PrimaryColor     string `json:"primaryColor"`
+			PrimaryColorDark string `json:"primaryColorDark"`
+			FontColor        string `json:"fontColor"`
+			LogoURL          string `json:"logoUrl"`
+			LogoURLDark      string `json:"logoUrlDark"`
+			IconURL          string `json:"iconUrl"`
+			IconURLDark      string `json:"iconUrlDark"`
+			ThemeMode        string `json:"themeMode"`
+		} `json:"policy"`
+		IsDefault bool `json:"isDefault"`
+	}
+	if err := z.adapter.call(ctx, http.MethodGet, "/management/v1/policies/label", nil, &label); err != nil {
+		t.Fatal(err)
+	}
+	p := label.Policy
+	if label.IsDefault || !strings.EqualFold(p.PrimaryColor, "#1F8A5B") || !strings.EqualFold(p.PrimaryColorDark, "#4CC38A") ||
+		!strings.EqualFold(p.FontColor, "#15171C") || p.ThemeMode != "THEME_MODE_AUTO" {
+		t.Fatalf("label policy = %+v", label)
+	}
+	for _, asset := range []string{p.LogoURL, p.LogoURLDark, p.IconURL, p.IconURLDark} {
+		if asset == "" {
+			t.Fatalf("missing asset in %+v", p)
+		}
 	}
 }
