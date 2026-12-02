@@ -776,3 +776,99 @@ async fn pt05_punch_outside_partitions_goes_to_dlq_and_newer_version_stays_in_pl
         ],
     );
 }
+
+async fn notifications(pool: &PgPool) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut listener = sqlx::postgres::PgListener::connect_with(pool)
+        .await
+        .unwrap();
+    listener.listen("person_changed").await.unwrap();
+    let sink = seen.clone();
+    tokio::spawn(async move {
+        while let Ok(n) = listener.recv().await {
+            sink.lock().unwrap().push(n.payload().to_owned());
+        }
+    });
+    seen
+}
+
+async fn run_until(pool: &PgPool, brokers: &str, done: impl AsyncFnMut() -> bool) {
+    let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (checks, tasks) = consumers::start(pool, brokers, &stop);
+    let router = api(pool, checks);
+    eventually("caught up copies", async || {
+        status(&router, "/readyz").await == StatusCode::OK
+    })
+    .await;
+    eventually("the expected state", done).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let _ = stop_tx.send(true);
+    for t in tasks {
+        t.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn s01_s04_only_live_batches_notify_person_changes() {
+    use att::AttendanceEventKind as K;
+    let env = env().await;
+    let pool = env.database("changes").await;
+    publish_organization(&pool).await;
+    publish_punches(&pool).await;
+    relay_all(&pool, &env.brokers).await;
+    let seen = notifications(&pool).await;
+
+    run_until(&pool, &env.brokers, async || {
+        attendance_copy(&pool).await.len() == 2
+    })
+    .await;
+    assert!(seen.lock().unwrap().is_empty(), "replay notified");
+
+    let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (checks, tasks) = consumers::start(&pool, &env.brokers, &stop);
+    let router = api(&pool, checks);
+    eventually("caught up copies", async || {
+        status(&router, "/readyz").await == StatusCode::OK
+    })
+    .await;
+    let late = Uuid::from_u128(210);
+    let at = "2026-01-13T07:00:00Z".parse::<jiff::Timestamp>().unwrap();
+    publish(
+        &pool,
+        ATTENDANCE_EVENTS,
+        &late.to_string(),
+        Some(punch(late, at, K::In, &[], 1)),
+    )
+    .await;
+    publish(
+        &pool,
+        EMPLOYMENTS,
+        &ORG.employment.to_string(),
+        Some(employment(5, false)),
+    )
+    .await;
+    relay_all(&pool, &env.brokers).await;
+    eventually("live notifications", async || {
+        seen.lock().unwrap().len() >= 2
+    })
+    .await;
+    let _ = stop_tx.send(true);
+    for t in tasks {
+        t.await.unwrap();
+    }
+    assert!(
+        seen.lock()
+            .unwrap()
+            .iter()
+            .all(|p| *p == ORG.person.to_string())
+    );
+
+    seen.lock().unwrap().clear();
+    for topic in [ATTENDANCE_EVENTS, EMPLOYMENTS] {
+        events::reset_offsets(&pool, &env.brokers, topic, false)
+            .await
+            .unwrap();
+    }
+    run_until(&pool, &env.brokers, async || rebuilding(&pool).await == 0).await;
+    assert!(seen.lock().unwrap().is_empty(), "rebuild notified");
+}

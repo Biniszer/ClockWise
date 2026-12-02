@@ -113,10 +113,14 @@ async fn api(config: Config) -> anyhow::Result<()> {
     let auth = std::sync::Arc::new(infra::auth::Authenticator::new(
         &env[1], &env[2], &env[3], resolve,
     ));
-    let api = adapters::http::router(pool).layer(axum::middleware::from_fn_with_state(
-        auth,
-        infra::auth::middleware,
-    ));
+    let changes = adapters::changes::Changes::new(sse_max()?, stop.clone());
+    tokio::spawn(changes.clone().listen(pool.clone()));
+    let api = adapters::http::router(pool)
+        .layer(axum::Extension(changes))
+        .layer(axum::middleware::from_fn_with_state(
+            auth,
+            infra::auth::middleware,
+        ));
     let router = infra::server::layers(infra::health::router(checks).merge(api));
 
     let listener = tokio::net::TcpListener::bind(config.http_addr)
@@ -350,5 +354,17 @@ fn required(names: &[&str]) -> anyhow::Result<Vec<String>> {
         Ok(values)
     } else {
         anyhow::bail!("invalid configuration:\n{}", missing.join("\n"))
+    }
+}
+
+fn sse_max() -> anyhow::Result<usize> {
+    match std::env::var("WORKTIME_SSE_MAX") {
+        Err(_) => Ok(1_000),
+        Ok(v) => match v.trim().parse::<usize>() {
+            Ok(n) if n >= 1 => Ok(n),
+            _ => anyhow::bail!(
+                "invalid configuration:\nWORKTIME_SSE_MAX: {v:?} is not a positive number"
+            ),
+        },
     }
 }

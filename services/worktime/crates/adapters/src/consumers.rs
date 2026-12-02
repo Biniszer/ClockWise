@@ -221,6 +221,15 @@ impl Handler for Employments {
         Some("SELECT id::text FROM employments_copy")
     }
 
+    async fn live(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let persons = decoded::<org::Employment>(batch)?
+            .iter()
+            .map(|e| uuid(&e.person_id))
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::notify_person_changed(conn, &persons).await?;
+        Ok(())
+    }
+
     async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
         let rows = decoded::<org::Employment>(batch)?
             .into_iter()
@@ -551,6 +560,15 @@ fn attendance_event(e: &att::AttendanceEvent) -> Result<EventRow, Error> {
 impl Handler for AttendanceEvents {
     fn copy_keys(&self) -> Option<&'static str> {
         Some("SELECT id::text FROM attendance_events_copy")
+    }
+
+    async fn live(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let persons = decoded::<att::AttendanceEvent>(batch)?
+            .iter()
+            .map(|e| uuid(&e.person_id))
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::notify_person_changed(conn, &persons).await?;
+        Ok(())
     }
 
     async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {

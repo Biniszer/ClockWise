@@ -26,6 +26,9 @@ pub type Resolver = Arc<dyn Fn(String) -> ResolveFuture + Send + Sync>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Person(pub Uuid);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Expires(pub jiff::Timestamp);
+
 #[derive(Default)]
 struct Keys {
     by_kid: HashMap<String, (DecodingKey, Algorithm)>,
@@ -44,6 +47,7 @@ pub struct Authenticator {
 #[derive(Deserialize)]
 struct Claims {
     sub: String,
+    exp: i64,
 }
 
 impl Authenticator {
@@ -101,7 +105,7 @@ impl Authenticator {
             .ok_or_else(|| format!("unknown key {kid:?}"))
     }
 
-    pub async fn subject(&self, token: &str) -> Result<String, String> {
+    pub async fn subject(&self, token: &str) -> Result<(String, jiff::Timestamp), String> {
         let header = jsonwebtoken::decode_header(token).map_err(|e| e.to_string())?;
         if !matches!(header.alg, Algorithm::RS256 | Algorithm::ES256) {
             return Err(format!("algorithm {:?} not allowed", header.alg));
@@ -119,7 +123,8 @@ impl Authenticator {
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
         let data =
             jsonwebtoken::decode::<Claims>(token, &key, &validation).map_err(|e| e.to_string())?;
-        Ok(data.claims.sub)
+        let exp = jiff::Timestamp::from_second(data.claims.exp).map_err(|e| e.to_string())?;
+        Ok((data.claims.sub, exp))
     }
 }
 
@@ -156,8 +161,8 @@ pub async fn middleware(
     else {
         return unauthenticated(None);
     };
-    let subject = match auth.subject(token).await {
-        Ok(subject) => subject,
+    let (subject, expires) = match auth.subject(token).await {
+        Ok(claims) => claims,
         Err(e) => {
             tracing::debug!(error = %e, "token rejected");
             return unauthenticated(Some(&e));
@@ -166,6 +171,7 @@ pub async fn middleware(
     match (auth.resolve)(subject).await {
         Ok(Some(person)) => {
             request.extensions_mut().insert(Person(person));
+            request.extensions_mut().insert(Expires(expires));
             next.run(request).await
         }
         Ok(None) => problem(
