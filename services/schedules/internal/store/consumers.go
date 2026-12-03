@@ -1,0 +1,247 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/libs/go/infra/scope"
+	"github.com/Biniszer/clockwise/services/schedules/gen/db"
+	commonv1 "github.com/Biniszer/clockwise/services/schedules/gen/proto/clockwise/common/v1"
+	orgv1 "github.com/Biniszer/clockwise/services/schedules/gen/proto/clockwise/organization/v1"
+	"github.com/Biniszer/clockwise/services/schedules/internal/schedules"
+)
+
+func Handlers() map[string]events.Handler {
+	return map[string]events.Handler{
+		TopicPersons:        each(person),
+		TopicIdentities:     each(identities),
+		TopicDepartments:    each(department),
+		TopicEmployments:    each(employment),
+		TopicRoles:          each(role),
+		TopicRoleAssignment: each(roleAssignment),
+	}
+}
+
+func each(handle func(ctx context.Context, tx pgx.Tx, q *db.Queries, key uuid.UUID, payload []byte) error) events.Handler {
+	return func(ctx context.Context, tx pgx.Tx, batch []events.Received) error {
+		q := db.New(tx)
+		for _, r := range batch {
+			key, err := uuid.ParseBytes(r.Key)
+			if err != nil {
+				return fmt.Errorf("%s key %q: %w", r.Topic, r.Key, err)
+			}
+			if err := handle(ctx, tx, q, key, r.Payload); err != nil {
+				return fmt.Errorf("%s %s: %w", r.Topic, key, err)
+			}
+		}
+		return nil
+	}
+}
+
+func date(d *commonv1.Date) time.Time {
+	if d == nil {
+		return time.Time{}
+	}
+	return time.Date(int(d.Year), time.Month(d.Month), int(d.Day), 0, 0, 0, 0, time.UTC)
+}
+
+func dropPlans(ctx context.Context, tx pgx.Tx, q *db.Queries, rows []db.DeletePlansOfPersonRow) error {
+	var employments []uuid.UUID
+	for _, r := range rows {
+		employments = append(employments, r.EmploymentID)
+		if r.Version == 0 {
+			continue
+		}
+		if err := events.Enqueue(ctx, tx, tombstone(r.EmploymentID, r.Month)); err != nil {
+			return err
+		}
+	}
+	if len(employments) == 0 {
+		return nil
+	}
+	return q.DeleteAuditOfEmployments(ctx, employments)
+}
+
+func person(ctx context.Context, tx pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {
+	if payload != nil {
+		var m orgv1.Person
+		if err := proto.Unmarshal(payload, &m); err != nil {
+			return err
+		}
+		return q.UpsertPerson(ctx, db.UpsertPersonParams{ID: id, FirstName: m.FirstName, LastName: m.LastName, Version: m.Version})
+	}
+	rows, err := q.DeletePlansOfPerson(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := dropPlans(ctx, tx, q, rows); err != nil {
+		return err
+	}
+	for _, step := range []func(context.Context, uuid.UUID) error{q.DeletePerson, q.DeleteIdentities, q.DeleteEmploymentsOfPerson} {
+		if err := step(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func identities(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {
+	if payload == nil {
+		return q.DeleteIdentities(ctx, id)
+	}
+	var m orgv1.Identities
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return err
+	}
+	return q.UpsertIdentities(ctx, db.UpsertIdentitiesParams{PersonID: id, Subjects: append([]string{}, m.Subjects...), Version: m.Version})
+}
+
+func department(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {
+	if payload == nil {
+		return q.DeleteDepartment(ctx, id)
+	}
+	var m orgv1.Department
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return err
+	}
+	parents := []schedules.Entry[*uuid.UUID]{}
+	for _, p := range m.Parent {
+		e := schedules.Entry[*uuid.UUID]{From: date(p.From)}
+		if p.ParentId != nil {
+			v, err := uuid.Parse(*p.ParentId)
+			if err != nil {
+				return err
+			}
+			e.Value = &v
+		}
+		parents = append(parents, e)
+	}
+	zones := []schedules.Entry[*string]{}
+	for _, z := range m.TimeZone {
+		zones = append(zones, schedules.Entry[*string]{From: date(z.From), Value: z.TimeZone})
+	}
+	parent, err := json.Marshal(parents)
+	if err != nil {
+		return err
+	}
+	zone, err := json.Marshal(zones)
+	if err != nil {
+		return err
+	}
+	return q.UpsertDepartment(ctx, db.UpsertDepartmentParams{
+		ID: id, Name: m.Name, StartDate: date(m.StartDate), Parent: parent, TimeZone: zone, Version: m.Version,
+	})
+}
+
+func employment(ctx context.Context, tx pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {
+	if payload == nil {
+		rows, err := q.DeletePlansOfEmployment(ctx, id)
+		if err != nil {
+			return err
+		}
+		dropped := make([]db.DeletePlansOfPersonRow, 0, len(rows))
+		for _, r := range rows {
+			dropped = append(dropped, db.DeletePlansOfPersonRow(r))
+		}
+		if err := dropPlans(ctx, tx, q, dropped); err != nil {
+			return err
+		}
+		return q.DeleteEmployment(ctx, id)
+	}
+	var m orgv1.Employment
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return err
+	}
+	person, err := uuid.Parse(m.PersonId)
+	if err != nil {
+		return err
+	}
+	departments := []schedules.Entry[uuid.UUID]{}
+	for _, d := range m.Department {
+		v, err := uuid.Parse(d.DepartmentId)
+		if err != nil {
+			return err
+		}
+		departments = append(departments, schedules.Entry[uuid.UUID]{From: date(d.From), Value: v})
+	}
+	axis, err := json.Marshal(departments)
+	if err != nil {
+		return err
+	}
+	var end *time.Time
+	if m.EndDate != nil {
+		e := date(m.EndDate)
+		end = &e
+	}
+	return q.UpsertEmployment(ctx, db.UpsertEmploymentParams{
+		ID: id, PersonID: person, StartDate: date(m.StartDate), EndDate: end, Department: axis, Version: m.Version,
+	})
+}
+
+func role(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {
+	if payload == nil {
+		return q.DeleteRole(ctx, id)
+	}
+	var m orgv1.Role
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return err
+	}
+	return q.UpsertRole(ctx, db.UpsertRoleParams{ID: id, Permissions: append([]string{}, m.Permissions...), Version: m.Version})
+}
+
+func scopeOf(s *orgv1.Scope) (scope.Scope, error) {
+	switch k := s.GetKind().(type) {
+	case *orgv1.Scope_Self:
+		return scope.Scope{Kind: scope.Self}, nil
+	case *orgv1.Scope_Organization:
+		return scope.Scope{Kind: scope.Organization}, nil
+	case *orgv1.Scope_Departments:
+		out := scope.Scope{Kind: scope.OfDepartments}
+		for _, d := range k.Departments.GetEntries() {
+			id, err := uuid.Parse(d.DepartmentId)
+			if err != nil {
+				return scope.Scope{}, err
+			}
+			out.Departments = append(out.Departments, scope.DepartmentScope{Department: id, IncludeSubtree: d.IncludeSubtree})
+		}
+		return out, nil
+	default:
+		return scope.Scope{}, fmt.Errorf("unknown scope %T", k)
+	}
+}
+
+func roleAssignment(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {
+	if payload == nil {
+		return q.DeleteRoleAssignment(ctx, id)
+	}
+	var m orgv1.RoleAssignment
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return err
+	}
+	employment, err := uuid.Parse(m.EmploymentId)
+	if err != nil {
+		return err
+	}
+	roleID, err := uuid.Parse(m.RoleId)
+	if err != nil {
+		return err
+	}
+	sc, err := scopeOf(m.Scope)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(sc)
+	if err != nil {
+		return err
+	}
+	return q.UpsertRoleAssignment(ctx, db.UpsertRoleAssignmentParams{
+		ID: id, EmploymentID: employment, RoleID: roleID, Scope: raw, Version: m.Version,
+	})
+}

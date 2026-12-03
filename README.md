@@ -70,6 +70,7 @@ reports 8106.
 |---|---|---|---|
 | organization | Go | `pnpm nx run organization:serve` | 8101 |
 | attendance | Go | `pnpm nx run attendance:serve` | 8102 |
+| schedules | Go | `pnpm nx run schedules:serve` | 8103 |
 | worktime | Rust | `pnpm nx run worktime:serve` | 8105 |
 
 `serve` runs the service on the host against `deploy:up`, with `DATABASE_URL` built from the SOPS
@@ -82,6 +83,7 @@ pnpm nx run deploy:up
 pnpm nx run organization:zitadel-setup   # project (token audience), MFA login policy, web client; ids in project-id, client-id
 pnpm nx run organization:migrate
 pnpm nx run attendance:migrate
+pnpm nx run schedules:migrate
 pnpm nx run worktime:migrate
 (cd services/organization && ../../deploy/with-env.sh organization go run ./cmd/organization bootstrap \
   --login admin --first-name Admin --last-name Local --email admin@example.com)   # first administrator, once; --email optional
@@ -108,11 +110,19 @@ batches (`POST /v1/kiosk/attendance-events`, idempotent by punch id). A person p
 `uncertain_time`, `badge_revoked`, `unknown_badge`, `multi_device`) and published on `attendance.events`; a badge revoked
 later flags the punches made with it since then.
 
+Schedules keeps a plan per employment and day: a day type (`work`, `day_off`, `sunday_holiday`) and shifts in local
+time of the employment's department (`22:00`-`06:00` ends the next day). A manager saves drafts (`PUT /v1/drafts`) and
+gets warnings: a collision with another employment of the same person, less than 11 h of rest in a working day, less than
+35 h of rest in a calendar week, a day outside the employment. Publishing a date range of a department
+(`POST /v1/departments/{id}/publications`) refuses collisions with published plans of other employments and needs
+`acceptWarnings` for the rest; every published day is audited. Published months go to `schedules.plans` (key
+`<employment>:<YYYY-MM>`) with shifts as UTC instants, so consumers never convert time zones.
+
 | Variable | Required | Default |
 |---|---|---|
 | `CLOCKWISE_INSTANCE` | yes | — (`^[a-z][a-z0-9]{0,15}$`) |
 | `DATABASE_URL` | yes | — (database name must be `<instance>_<service>`) |
-| `HTTP_ADDR` | no | `:8101` / `:8102` / `:8105` |
+| `HTTP_ADDR` | no | `:8101` / `:8102` / `:8103` / `:8105` |
 | `SHUTDOWN_TIMEOUT` | no | `25s` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | unset = no trace export |
 | `KAFKA_BROKERS` | yes (`serve`, `api`) | `with-env.sh`: `localhost:19092` |

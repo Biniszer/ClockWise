@@ -4,4 +4,5 @@ use (
 	./libs/go/infra
 	./services/attendance
 	./services/organization
+	./services/schedules
 )

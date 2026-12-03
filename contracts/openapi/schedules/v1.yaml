@@ -4,4 +4,318 @@ info:
   version: 1.0.0
 servers:
   - url: /schedules
-paths: {}
+security:
+  - bearerAuth: []
+paths:
+  /v1/departments/{departmentId}/schedule:
+    get:
+      operationId: getDepartmentSchedule
+      parameters:
+        - { $ref: '#/components/parameters/DepartmentId' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepartmentSchedule' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/drafts:
+    put:
+      operationId: saveDrafts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DraftDays' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Warnings' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/drafts/discard:
+    post:
+      operationId: discardDrafts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DraftKeys' }
+      responses:
+        '204': { description: No Content }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/departments/{departmentId}/publications:
+    post:
+      operationId: publish
+      parameters:
+        - { $ref: '#/components/parameters/DepartmentId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublicationRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Publication' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/PublicationProblem' }
+        '422': { $ref: '#/components/responses/PublicationProblem' }
+  /v1/persons/{personId}/schedule:
+    get:
+      operationId: getPersonSchedule
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonSchedule' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    DepartmentId:
+      name: departmentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    From:
+      name: from
+      in: query
+      required: true
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      required: true
+      schema: { type: string, format: date }
+  responses:
+    Problem:
+      description: Problem Details (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PublicationProblem:
+      description: Problem Details (RFC 9457) with the warnings that stopped the publication
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/PublicationProblem' }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        traceId: { type: string }
+    PublicationProblem:
+      type: object
+      required: [type, title, status, code, traceId, warnings]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        traceId: { type: string }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+    DayType:
+      type: string
+      enum: [work, day_off, sunday_holiday]
+    Shift:
+      type: object
+      required: [start, end]
+      properties:
+        start: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        end: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        breakMinutes: { type: integer, minimum: 1 }
+    Day:
+      type: object
+      required: [dayType, shifts]
+      properties:
+        dayType: { $ref: '#/components/schemas/DayType' }
+        shifts:
+          type: array
+          items: { $ref: '#/components/schemas/Shift' }
+    PublishedDay:
+      type: object
+      required: [dayType, shifts, changed]
+      properties:
+        dayType: { $ref: '#/components/schemas/DayType' }
+        shifts:
+          type: array
+          items: { $ref: '#/components/schemas/Shift' }
+        changed: { type: boolean }
+    DraftDay:
+      type: object
+      required: [employmentId, date, day]
+      properties:
+        employmentId: { type: string, format: uuid }
+        date: { type: string, format: date }
+        day: { $ref: '#/components/schemas/Day' }
+    DraftDays:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items: { $ref: '#/components/schemas/DraftDay' }
+    DraftKey:
+      type: object
+      required: [employmentId, date]
+      properties:
+        employmentId: { type: string, format: uuid }
+        date: { type: string, format: date }
+    DraftKeys:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items: { $ref: '#/components/schemas/DraftKey' }
+    WarningKind:
+      type: string
+      enum: [collision, rest_daily, rest_weekly, outside_employment]
+    WarningDetail:
+      type: object
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        otherEmploymentId: { type: string, format: uuid }
+        restMinutes: { type: integer }
+        week: { type: string, format: date }
+        longestRestMinutes: { type: integer }
+    Warning:
+      type: object
+      required: [kind, employmentId, date, detail]
+      properties:
+        kind: { $ref: '#/components/schemas/WarningKind' }
+        employmentId: { type: string, format: uuid }
+        date: { type: string, format: date }
+        detail: { $ref: '#/components/schemas/WarningDetail' }
+    Warnings:
+      type: object
+      required: [warnings]
+      properties:
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+    GridDay:
+      type: object
+      required: [date, warnings]
+      properties:
+        date: { type: string, format: date }
+        published: { $ref: '#/components/schemas/PublishedDay' }
+        draft: { $ref: '#/components/schemas/Day' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+    GridEmployment:
+      type: object
+      required: [employmentId, personId, firstName, lastName, days]
+      properties:
+        employmentId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        days:
+          type: array
+          items: { $ref: '#/components/schemas/GridDay' }
+    MonthState:
+      type: object
+      required: [month, state]
+      properties:
+        month: { type: string, format: date }
+        state: { type: string, enum: [empty, draft, published, published_with_draft] }
+    DepartmentSchedule:
+      type: object
+      required: [employments, months]
+      properties:
+        employments:
+          type: array
+          items: { $ref: '#/components/schemas/GridEmployment' }
+        months:
+          type: array
+          items: { $ref: '#/components/schemas/MonthState' }
+    PublicationRequest:
+      type: object
+      required: [from, to, acceptWarnings]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        acceptWarnings: { type: boolean }
+    PublishedMonth:
+      type: object
+      required: [employmentId, month, version]
+      properties:
+        employmentId: { type: string, format: uuid }
+        month: { type: string, format: date }
+        version: { type: integer, format: int64 }
+    Publication:
+      type: object
+      required: [published]
+      properties:
+        published:
+          type: array
+          items: { $ref: '#/components/schemas/PublishedMonth' }
+    PersonDay:
+      type: object
+      required: [date, dayType, shifts, changed]
+      properties:
+        date: { type: string, format: date }
+        dayType: { $ref: '#/components/schemas/DayType' }
+        shifts:
+          type: array
+          items: { $ref: '#/components/schemas/Shift' }
+        changed: { type: boolean }
+    PersonEmployment:
+      type: object
+      required: [employmentId, days]
+      properties:
+        employmentId: { type: string, format: uuid }
+        days:
+          type: array
+          items: { $ref: '#/components/schemas/PersonDay' }
+    PersonSchedule:
+      type: object
+      required: [employments]
+      properties:
+        employments:
+          type: array
+          items: { $ref: '#/components/schemas/PersonEmployment' }
