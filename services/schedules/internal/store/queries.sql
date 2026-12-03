@@ -111,3 +111,94 @@ WHERE version > 0 AND (changed_at, employment_id, month) > (sqlc.arg(after_chang
     sqlc.arg(after_employment)::uuid, sqlc.arg(after_month)::date)
 ORDER BY changed_at, employment_id, month
 LIMIT sqlc.arg(max_rows);
+
+-- name: UpsertHolidays :exec
+INSERT INTO holidays_copy (year, dates, version) VALUES ($1, $2, $3)
+ON CONFLICT (year) DO UPDATE SET dates = EXCLUDED.dates, version = EXCLUDED.version
+WHERE holidays_copy.version < EXCLUDED.version;
+
+-- name: DeleteHolidays :exec
+DELETE FROM holidays_copy WHERE year = $1;
+
+-- name: HolidaysBetween :many
+SELECT * FROM holidays_copy WHERE year >= sqlc.arg(first_year)::int AND year <= sqlc.arg(last_year)::int;
+
+-- name: UpsertAbsence :exec
+INSERT INTO absences_copy (id, employment_id, person_id, type_id, behaviour, state, from_date, to_date, starts_at, ends_at, version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+ON CONFLICT (id) DO UPDATE SET employment_id = EXCLUDED.employment_id, person_id = EXCLUDED.person_id, type_id = EXCLUDED.type_id,
+    behaviour = EXCLUDED.behaviour, state = EXCLUDED.state, from_date = EXCLUDED.from_date, to_date = EXCLUDED.to_date,
+    starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at, version = EXCLUDED.version
+WHERE absences_copy.version < EXCLUDED.version;
+
+-- name: DeleteAbsence :exec
+DELETE FROM absences_copy WHERE id = $1;
+
+-- name: AbsencesOfPersons :many
+SELECT * FROM absences_copy
+WHERE person_id = ANY(sqlc.arg(persons)::uuid[]) AND to_date >= sqlc.arg(since)::date AND from_date <= sqlc.arg(until)::date;
+
+-- name: UpsertNorm :exec
+INSERT INTO period_norms_copy (employment_id, from_date, to_date, person_id, norm_minutes, version) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (employment_id, from_date) DO UPDATE SET to_date = EXCLUDED.to_date, person_id = EXCLUDED.person_id,
+    norm_minutes = EXCLUDED.norm_minutes, version = EXCLUDED.version
+WHERE period_norms_copy.version < EXCLUDED.version;
+
+-- name: DeleteNorm :exec
+DELETE FROM period_norms_copy WHERE employment_id = $1 AND from_date = $2;
+
+-- name: NormsOverlapping :many
+SELECT * FROM period_norms_copy
+WHERE employment_id = ANY(sqlc.arg(employments)::uuid[]) AND to_date >= sqlc.arg(since)::date AND from_date <= sqlc.arg(until)::date;
+
+-- name: UpsertAvailability :exec
+INSERT INTO availability (person_id, date, start_time, end_time, note) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (person_id, date) DO UPDATE SET start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time, note = EXCLUDED.note;
+
+-- name: DeleteAvailability :exec
+DELETE FROM availability WHERE person_id = $1 AND date = $2;
+
+-- name: DeleteAvailabilityOfPerson :exec
+DELETE FROM availability WHERE person_id = $1;
+
+-- name: AvailabilityOfPersons :many
+SELECT * FROM availability WHERE person_id = ANY(sqlc.arg(persons)::uuid[]) AND date >= sqlc.arg(since)::date AND date <= sqlc.arg(until)::date
+ORDER BY date;
+
+-- name: ListTemplates :many
+SELECT * FROM templates ORDER BY name;
+
+-- name: GetTemplate :one
+SELECT * FROM templates WHERE id = $1;
+
+-- name: InsertTemplate :exec
+INSERT INTO templates (id, name, days, created_by) VALUES ($1, $2, $3, $4);
+
+-- name: UpdateTemplate :execrows
+UPDATE templates SET name = $2, days = $3 WHERE id = $1;
+
+-- name: DeleteTemplate :execrows
+DELETE FROM templates WHERE id = $1;
+
+-- name: InsertSwap :exec
+INSERT INTO swaps (id, kind, requester_employment, requester_person, requester_date, partner_employment, partner_person, partner_date,
+    state, plans_version, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'requested', $9, $10);
+
+-- name: GetSwapForUpdate :one
+SELECT * FROM swaps WHERE id = $1 FOR UPDATE;
+
+-- name: UpdateSwap :exec
+UPDATE swaps SET state = $2, reason = $3, decided_at = $4, decided_by = $5 WHERE id = $1;
+
+-- name: OpenSwaps :many
+SELECT * FROM swaps WHERE state IN ('requested', 'accepted') ORDER BY created_at, id;
+
+-- name: SwapsOfPerson :many
+SELECT * FROM swaps WHERE requester_person = $1 OR partner_person = $1 ORDER BY created_at DESC, id LIMIT 200;
+
+-- name: DeleteSwapsOfPerson :exec
+DELETE FROM swaps WHERE requester_person = $1 OR partner_person = $1;
+
+-- name: MonthVersion :one
+SELECT coalesce((SELECT version FROM plan_months WHERE employment_id = $1 AND month = $2), 0)::bigint;

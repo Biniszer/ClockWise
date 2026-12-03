@@ -35,6 +35,7 @@ type plans struct {
 	employments map[uuid.UUID]schedules.Employment
 	rows        map[month]*row
 	zones       *schedules.Zones
+	extras      schedules.Extras
 }
 
 func loadPlans(ctx context.Context, q *db.Queries, w world, persons []uuid.UUID, from, to time.Time) (*plans, error) {
@@ -46,13 +47,17 @@ func loadPlans(ctx context.Context, q *db.Queries, w world, persons []uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
+	extras, from, to, err := loadExtras(ctx, q, persons, employments, from, to)
+	if err != nil {
+		return nil, err
+	}
 	months, err := q.PlanMonthsOfPersons(ctx, db.PlanMonthsOfPersonsParams{
 		Persons: persons, Since: schedules.MonthOf(from.AddDate(0, 0, -7)), Until: schedules.MonthOf(to.AddDate(0, 0, 7)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("load plans: %w", err)
 	}
-	p := &plans{employments: employments, rows: map[month]*row{}, zones: w.zones}
+	p := &plans{employments: employments, rows: map[month]*row{}, zones: w.zones, extras: extras}
 	for _, m := range months {
 		r := &row{person: m.PersonID, version: m.Version}
 		if err := json.Unmarshal(m.Published, &r.published); err != nil {
@@ -343,6 +348,11 @@ func (p *plans) draftWarnings(keys []schedules.Key, c checker) ([]schedules.Warn
 		}
 		out = append(out, rest...)
 		out = append(out, schedules.Outside(planned, p.employments)...)
+		day, err := p.extras.DayWarnings(planned, mine, p.employments, p.zone)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, day...)
 	}
 	schedules.Sort(out)
 	return dedupe(out), nil
@@ -509,6 +519,17 @@ func (p *plans) publish(ctx context.Context, q *db.Queries, actor uuid.UUID, tar
 		}
 		warnings = append(warnings, rest...)
 		warnings = append(warnings, schedules.Outside(changed, p.employments)...)
+		day, err := p.extras.DayWarnings(changed, result, p.employments, p.zone)
+		if err != nil {
+			return err
+		}
+		warnings = append(warnings, day...)
+		warnings = append(warnings, p.extras.PeriodWarnings(changed, result)...)
+		late, err := p.late(changed, now)
+		if err != nil {
+			return err
+		}
+		warnings = append(warnings, late...)
 	}
 	if len(blocking) > 0 {
 		schedules.Sort(blocking)
