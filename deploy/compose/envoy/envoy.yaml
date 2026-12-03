@@ -22,6 +22,10 @@ static_resources:
                           route: { cluster: organization, prefix_rewrite: /v1/ }
                         - match: { prefix: /attendance/v1/ }
                           route: { cluster: attendance, prefix_rewrite: /v1/ }
+                        - match:
+                            prefix: /worktime/v1/persons/
+                            headers: [{ name: accept, string_match: { exact: text/event-stream } }]
+                          route: { cluster: worktime, prefix_rewrite: /v1/persons/, timeout: 0s, idle_timeout: 60s }
                         - match: { prefix: /worktime/v1/ }
                           route: { cluster: worktime, prefix_rewrite: /v1/ }
                 http_filters:

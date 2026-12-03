@@ -508,9 +508,12 @@ pub async fn insert_correction(conn: &mut PgConnection, c: &Correction) -> sqlx:
         c.days.last.to_sqlx() as _,
         c.created_at.to_sqlx() as _,
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?
     .rows_affected();
+    if inserted == 1 {
+        crate::copies::notify_person_changed(conn, &[c.person_id.0]).await?;
+    }
     Ok(inserted == 1)
 }
 
@@ -648,10 +651,11 @@ pub async fn decide(
     at: Timestamp,
     correction: Option<CorrectionId>,
 ) -> sqlx::Result<bool> {
-    let updated = sqlx::query!(
+    let decided = sqlx::query_scalar!(
         "UPDATE correction_requests
          SET state = $3, version = version + 1, decided_by = $4, decided_at = $5, correction_id = $6
-         WHERE id = $1 AND version = $2 AND state = 'submitted'",
+         WHERE id = $1 AND version = $2 AND state = 'submitted'
+         RETURNING person_id",
         id,
         version,
         state.code(),
@@ -659,8 +663,10 @@ pub async fn decide(
         at.to_sqlx() as _,
         correction.map(|c| c.0),
     )
-    .execute(conn)
-    .await?
-    .rows_affected();
-    Ok(updated == 1)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(person) = decided {
+        crate::copies::notify_person_changed(conn, &[person]).await?;
+    }
+    Ok(decided.is_some())
 }

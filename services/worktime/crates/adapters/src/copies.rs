@@ -575,6 +575,18 @@ pub async fn person_by_subject(
     Ok(id.map(PersonId))
 }
 
+pub const PERSON_CHANGED: &str = "person_changed";
+
+pub async fn notify_person_changed(ex: impl PgExecutor<'_>, persons: &[Uuid]) -> sqlx::Result<()> {
+    sqlx::query_scalar!(
+        "SELECT count(pg_notify('person_changed', p::text)) FROM (SELECT DISTINCT unnest($1::uuid[]) AS p) persons",
+        persons,
+    )
+    .fetch_one(ex)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

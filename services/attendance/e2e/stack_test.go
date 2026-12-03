@@ -28,6 +28,7 @@ var (
 	organizationURL = "http://localhost:8101"
 	attendanceURL   = "http://localhost:8102"
 	worktimeURL     = "http://localhost:8105"
+	streamURL       = "http://localhost:8088/worktime"
 )
 
 type service struct {
@@ -116,7 +117,7 @@ func portsFree(ports ...string) error {
 }
 
 func (s *stack) prepare() error {
-	if _, err := s.output(s.root, nil, filepath.Join(s.root, "deploy/compose.sh"), "up", "postgres", "redpanda", "zitadel"); err != nil {
+	if _, err := s.output(s.root, nil, filepath.Join(s.root, "deploy/compose.sh"), "up", "postgres", "redpanda", "zitadel", "envoy"); err != nil {
 		return err
 	}
 	org, att := filepath.Join(s.dir, "organization"), filepath.Join(s.dir, "attendance")
@@ -304,6 +305,7 @@ func remote(m *testing.M) (int, error) {
 		return 0, fmt.Errorf("E2E_REMOTE needs %s", strings.Join(missing, ", "))
 	}
 	organizationURL, attendanceURL, worktimeURL = values["E2E_ORGANIZATION_URL"], values["E2E_ATTENDANCE_URL"], values["E2E_WORKTIME_URL"]
+	streamURL = worktimeURL
 	token, err := shell(values["E2E_ADMIN_TOKEN_CMD"])
 	if err != nil {
 		return 0, fmt.Errorf("admin token: %w", err)

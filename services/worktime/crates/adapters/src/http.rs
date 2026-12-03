@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use crate::policies::{self, Refusal, Target};
 
+mod changes;
 mod corrections;
 
 #[derive(utoipa::OpenApi)]
@@ -113,6 +114,7 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
         .routes(routes!(assign_employment))
         .routes(routes!(employment_timeline))
         .routes(routes!(calculation))
+        .routes(routes!(changes::person_changes))
         .routes(routes!(
             corrections::create_correction,
             corrections::list_corrections

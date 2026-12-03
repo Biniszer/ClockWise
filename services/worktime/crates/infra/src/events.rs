@@ -231,6 +231,21 @@ pub trait Handler: Send + Sync {
     fn copy_keys(&self) -> Option<&'static str> {
         None
     }
+
+    fn live<'a>(
+        &'a self,
+        _conn: &'a mut PgConnection,
+        _batch: &'a [Received],
+    ) -> impl Future<Output = Result<(), Error>> + Send + 'a {
+        async { Ok(()) }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    CatchingUp,
+    Live,
+    Rebuilding,
 }
 
 pub struct Consumer<H> {
@@ -352,7 +367,7 @@ impl<H: Handler> Consumer<H> {
                 offset.map_or(Offset::Beginning, Offset::Offset),
             )?;
         }
-        self.update_ready(&next, &ends);
+        let mut caught_up = self.update_ready(&next, &ends);
 
         let consumer: StreamConsumer = ClientConfig::new()
             .set("bootstrap.servers", &self.brokers)
@@ -384,13 +399,17 @@ impl<H: Handler> Consumer<H> {
                 by_partition.entry(r.partition).or_default().push(r);
             }
             for (partition, records) in by_partition {
-                self.process(&dead_letters, &records, rebuild.is_some())
-                    .await?;
+                let mode = match (rebuild.is_some(), caught_up) {
+                    (true, _) => Mode::Rebuilding,
+                    (false, true) => Mode::Live,
+                    (false, false) => Mode::CatchingUp,
+                };
+                self.process(&dead_letters, &records, mode).await?;
                 if let Some(last) = records.last() {
                     next.insert(partition, last.offset + 1);
                 }
             }
-            self.update_ready(&next, &ends);
+            caught_up = self.update_ready(&next, &ends) || caught_up;
         }
     }
 
@@ -398,19 +417,20 @@ impl<H: Handler> Consumer<H> {
         &self,
         dead_letters: &FutureProducer,
         batch: &[Received],
-        rebuilding: bool,
+        mode: Mode,
     ) -> Result<(), Error> {
-        if self.commit(batch, rebuilding).await.is_ok() {
+        let rebuilding = mode == Mode::Rebuilding;
+        if self.commit(batch, mode).await.is_ok() {
             return Ok(());
         }
         for one in batch {
-            let mut result = self.commit(std::slice::from_ref(one), rebuilding).await;
+            let mut result = self.commit(std::slice::from_ref(one), mode).await;
             for delay in &self.retry_delays {
                 if result.is_ok() {
                     break;
                 }
                 tokio::time::sleep(*delay).await;
-                result = self.commit(std::slice::from_ref(one), rebuilding).await;
+                result = self.commit(std::slice::from_ref(one), mode).await;
             }
             if let Err(e) = result {
                 tracing::warn!(topic = %self.topic, offset = one.offset, ce_id = ?one.id, error = %e, "event to dead letter topic");
@@ -443,13 +463,16 @@ impl<H: Handler> Consumer<H> {
         Ok(())
     }
 
-    async fn commit(&self, batch: &[Received], rebuilding: bool) -> Result<(), Error> {
+    async fn commit(&self, batch: &[Received], mode: Mode) -> Result<(), Error> {
         let Some(last) = batch.last() else {
             return Ok(());
         };
         let mut tx = self.pool.begin().await?;
         self.handler.handle(&mut tx, batch).await?;
-        if rebuilding {
+        if mode == Mode::Live {
+            self.handler.live(&mut tx, batch).await?;
+        }
+        if mode == Mode::Rebuilding {
             mark_seen(&mut *tx, &self.topic, batch).await?;
         }
         save_offset(&mut *tx, &self.topic, last.partition, last.offset + 1).await?;
@@ -457,13 +480,14 @@ impl<H: Handler> Consumer<H> {
         Ok(())
     }
 
-    fn update_ready(&self, next: &BTreeMap<i32, i64>, ends: &BTreeMap<i32, i64>) {
-        if ends
+    fn update_ready(&self, next: &BTreeMap<i32, i64>, ends: &BTreeMap<i32, i64>) -> bool {
+        let caught_up = ends
             .iter()
-            .all(|(p, end)| next.get(p).copied().unwrap_or(0) >= *end)
-        {
+            .all(|(p, end)| next.get(p).copied().unwrap_or(0) >= *end);
+        if caught_up {
             self.ready.store(true, Ordering::Relaxed);
         }
+        caught_up
     }
 
     async fn keys_seen(&self) -> sqlx::Result<bool> {
