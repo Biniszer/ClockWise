@@ -91,6 +91,7 @@ testcontainers-modules.workspace = true
 aws-lc-rs = "1.19.0"
 base64.workspace = true
 serde_json.workspace = true
+futures-util.workspace = true
 
 [[bench]]
 name = "live"
