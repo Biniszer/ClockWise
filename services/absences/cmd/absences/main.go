@@ -1,0 +1,218 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Biniszer/clockwise/libs/go/infra/auth"
+	"github.com/Biniszer/clockwise/libs/go/infra/config"
+	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/libs/go/infra/health"
+	"github.com/Biniszer/clockwise/libs/go/infra/server"
+	"github.com/Biniszer/clockwise/libs/go/infra/telemetry"
+	abshttp "github.com/Biniszer/clockwise/services/absences/internal/http"
+	"github.com/Biniszer/clockwise/services/absences/internal/store"
+	"github.com/Biniszer/clockwise/services/absences/migrations"
+)
+
+const service = "absences"
+
+const usage = "usage: absences serve|migrate|republish [--topic <t>]… [--since <time>|auto]|reset-offsets [--window] <topic>…|offsets"
+
+func main() {
+	commands := map[string]func() error{"serve": serve, "migrate": migrate, "republish": republish, "reset-offsets": resetOffsets, "offsets": offsets}
+	if a := argument(); a == "-h" || a == "--help" {
+		fmt.Println(usage)
+		return
+	}
+	run, ok := commands[argument()]
+	if !ok {
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func argument() string {
+	if len(os.Args) < 2 {
+		return ""
+	}
+	return os.Args[1]
+}
+
+func migrate() error {
+	cfg, err := config.Load(service, ":8104", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database pool: %w", err)
+	}
+	defer pool.Close()
+	return migrations.Up(ctx, pool)
+}
+
+func settings() (map[string]string, error) {
+	values := map[string]string{}
+	var problems []string
+	for _, n := range []string{"KAFKA_BROKERS", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL"} {
+		if values[n] = strings.TrimSpace(os.Getenv(n)); values[n] == "" {
+			problems = append(problems, n+": required")
+		}
+	}
+	if len(problems) > 0 {
+		return nil, errors.New("invalid configuration:\n" + strings.Join(problems, "\n"))
+	}
+	return values, nil
+}
+
+func serve() error {
+	cfg, err := config.Load(service, ":8104", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	values, err := settings()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	shutdownTelemetry, err := telemetry.Setup(ctx, service, cfg.Instance, cfg.OTLPEndpoint)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := shutdownTelemetry(context.WithoutCancel(ctx)); err != nil {
+			slog.Error("flush telemetry", "error", err)
+		}
+	}()
+
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database pool: %w", err)
+	}
+	defer pool.Close()
+	brokers := strings.Split(values["KAFKA_BROKERS"], ",")
+	kafka, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
+	if err != nil {
+		return fmt.Errorf("kafka client: %w", err)
+	}
+	defer kafka.Close()
+	if err := store.EnsureTopics(ctx, kafka); err != nil {
+		slog.Warn("topics not ensured, relay keeps retrying", "error", err)
+	}
+
+	s := store.New(pool, time.Now)
+	var consumers []*events.Consumer
+	for topic, handle := range store.Handlers() {
+		consumers = append(consumers, &events.Consumer{Pool: pool, Brokers: brokers, Topic: topic, Handle: handle, CopyKeys: store.CopyKeys[topic]})
+	}
+	checks := map[string]health.Check{
+		"database": func(ctx context.Context) error {
+			_, err := pool.Exec(ctx, "SELECT 1")
+			return err
+		},
+		"copies": func(ctx context.Context) error {
+			for _, c := range consumers {
+				if err := c.Check(ctx); err != nil {
+					return fmt.Errorf("%s: %w", c.Topic, err)
+				}
+			}
+			return nil
+		},
+	}
+	keys := &auth.KeySet{URL: values["OIDC_JWKS_URL"]}
+	person := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], keys, s.PersonBySubject)
+	router := abshttp.NewRouter(s, checks, person)
+
+	ln, err := net.Listen("tcp", cfg.HTTPAddr)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", cfg.HTTPAddr, err)
+	}
+	slog.Info("listening", "addr", ln.Addr().String(), "instance", cfg.Instance)
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })
+	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })
+	for _, c := range consumers {
+		g.Go(func() error { return c.Run(ctx) })
+	}
+	err = g.Wait()
+	if err != nil && !errors.Is(err, context.Canceled) {
+		return err
+	}
+	slog.Info("stopped")
+	return nil
+}
+
+func tooling() (context.Context, context.CancelFunc, *pgxpool.Pool, []string, error) {
+	cfg, err := config.Load(service, ":8104", os.LookupEnv)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	brokers := strings.TrimSpace(os.Getenv("KAFKA_BROKERS"))
+	if brokers == "" {
+		return nil, nil, nil, nil, errors.New("invalid configuration:\nKAFKA_BROKERS: required")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		stop()
+		return nil, nil, nil, nil, fmt.Errorf("database pool: %w", err)
+	}
+	return ctx, func() { pool.Close(); stop() }, pool, strings.Split(brokers, ","), nil
+}
+
+func republish() error {
+	ctx, done, pool, brokers, err := tooling()
+	if err != nil {
+		return err
+	}
+	defer done()
+	return events.RepublishCommand(ctx, pool, brokers, os.Args[2:], store.Sources(), store.EnsureTopics)
+}
+
+func resetOffsets() error {
+	ctx, done, pool, brokers, err := tooling()
+	if err != nil {
+		return err
+	}
+	defer done()
+	var consumed []string
+	for topic := range store.Handlers() {
+		consumed = append(consumed, topic)
+	}
+	return events.ResetCommand(ctx, pool, brokers, os.Args[2:], consumed)
+}
+
+func offsets() error {
+	ctx, done, pool, _, err := tooling()
+	if err != nil {
+		return err
+	}
+	defer done()
+	var consumed []string
+	for topic := range store.Handlers() {
+		consumed = append(consumed, topic)
+	}
+	return events.OffsetsCommand(ctx, pool, consumed)
+}

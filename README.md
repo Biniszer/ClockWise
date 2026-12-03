@@ -71,6 +71,7 @@ reports 8106.
 | organization | Go | `pnpm nx run organization:serve` | 8101 |
 | attendance | Go | `pnpm nx run attendance:serve` | 8102 |
 | schedules | Go | `pnpm nx run schedules:serve` | 8103 |
+| absences | Go | `pnpm nx run absences:serve` | 8104 |
 | worktime | Rust | `pnpm nx run worktime:serve` | 8105 |
 
 `serve` runs the service on the host against `deploy:up`, with `DATABASE_URL` built from the SOPS
@@ -84,6 +85,7 @@ pnpm nx run organization:zitadel-setup   # project (token audience), MFA login p
 pnpm nx run organization:migrate
 pnpm nx run attendance:migrate
 pnpm nx run schedules:migrate
+pnpm nx run absences:migrate
 pnpm nx run worktime:migrate
 (cd services/organization && ../../deploy/with-env.sh organization go run ./cmd/organization bootstrap \
   --login admin --first-name Admin --last-name Local --email admin@example.com)   # first administrator, once; --email optional
@@ -118,11 +120,19 @@ gets warnings: a collision with another employment of the same person, less than
 `acceptWarnings` for the rest; every published day is audited. Published months go to `schedules.plans` (key
 `<employment>:<YYYY-MM>`) with shifts as UTC instants, so consumers never convert time zones.
 
+Absences keeps absence types (a behaviour from a fixed catalogue and one limit: annual leave pool, own yearly limit, limit
+per event or none; a starter set is created by `migrate`), requests with a manager's decision, withdrawal, requests to
+cancel an approved absence, and direct or bulk entries by HR. Usage is counted in minutes from the published plan of the
+day (copy of `schedules.plans`), or the daily norm times the employment fraction on working days without a plan. The
+leave pool carries the unused part of the previous year over (warning after 30 September); blocking limits (leave on
+demand, own yearly limits, per-event limits, overlapping absences) answer 422. Every state change goes to
+`absences.absences` with hour spans as UTC instants.
+
 | Variable | Required | Default |
 |---|---|---|
 | `CLOCKWISE_INSTANCE` | yes | — (`^[a-z][a-z0-9]{0,15}$`) |
 | `DATABASE_URL` | yes | — (database name must be `<instance>_<service>`) |
-| `HTTP_ADDR` | no | `:8101` / `:8102` / `:8103` / `:8105` |
+| `HTTP_ADDR` | no | `:8101` / `:8102` / `:8103` / `:8104` / `:8105` |
 | `SHUTDOWN_TIMEOUT` | no | `25s` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | unset = no trace export |
 | `KAFKA_BROKERS` | yes (`serve`, `api`) | `with-env.sh`: `localhost:19092` |

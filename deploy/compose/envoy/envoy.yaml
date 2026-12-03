@@ -24,6 +24,8 @@ static_resources:
                           route: { cluster: attendance, prefix_rewrite: /v1/ }
                         - match: { prefix: /schedules/v1/ }
                           route: { cluster: schedules, prefix_rewrite: /v1/ }
+                        - match: { prefix: /absences/v1/ }
+                          route: { cluster: absences, prefix_rewrite: /v1/ }
                         - match:
                             prefix: /worktime/v1/persons/
                             headers: [{ name: accept, string_match: { exact: text/event-stream } }]
@@ -57,6 +59,13 @@ static_resources:
         endpoints:
           - lb_endpoints:
               - endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8103 } } }
+    - name: absences
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: absences
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8104 } } }
     - name: worktime
       type: STRICT_DNS
       load_assignment:

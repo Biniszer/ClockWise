@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package clockwise.absences.v1;
+
+import "clockwise/common/v1/types.proto";
+import "google/protobuf/timestamp.proto";
+
+message Absence {
+  string id = 1;
+  string employment_id = 2;
+  string person_id = 3;
+  string type_id = 4;
+  AbsenceBehaviour behaviour = 5;
+  oneof span {
+    DaySpan days = 6;
+    HourSpan hours = 7;
+  }
+  optional clockwise.common.v1.Date for_date = 8;
+  AbsenceState state = 9;
+  int64 version = 10;
+}
+
+message DaySpan {
+  clockwise.common.v1.Date from = 1;
+  clockwise.common.v1.Date to = 2;
+}
+
+message HourSpan {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+}
+
+enum AbsenceBehaviour {
+  ABSENCE_BEHAVIOUR_UNSPECIFIED = 0;
+  ABSENCE_BEHAVIOUR_ANNUAL_LEAVE = 1;
+  ABSENCE_BEHAVIOUR_PAID_ABSENCE = 2;
+  ABSENCE_BEHAVIOUR_SICK = 3;
+  ABSENCE_BEHAVIOUR_UNPAID_ABSENCE = 4;
+  ABSENCE_BEHAVIOUR_UNEXCUSED = 5;
+  ABSENCE_BEHAVIOUR_TIME_OFF_OVERTIME_1_1 = 6;
+  ABSENCE_BEHAVIOUR_TIME_OFF_OVERTIME_1_5 = 7;
+  ABSENCE_BEHAVIOUR_DAY_OFF_COMPENSATION = 8;
+  ABSENCE_BEHAVIOUR_WORK_EQUIVALENT = 9;
+}
+
+enum AbsenceState {
+  ABSENCE_STATE_UNSPECIFIED = 0;
+  ABSENCE_STATE_SUBMITTED = 1;
+  ABSENCE_STATE_APPROVED = 2;
+  ABSENCE_STATE_REJECTED = 3;
+  ABSENCE_STATE_WITHDRAWN = 4;
+  ABSENCE_STATE_CANCELLED = 5;
+}

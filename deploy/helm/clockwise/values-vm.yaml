@@ -56,6 +56,9 @@ services:
   schedules:
     memory: 192Mi
     memoryRequest: 96Mi
+  absences:
+    memory: 192Mi
+    memoryRequest: 96Mi
   worktime:
     memory: 512Mi
     memoryRequest: 256Mi
