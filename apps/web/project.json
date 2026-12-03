@@ -1,0 +1,132 @@
+{
+  "name": "web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "cw",
+  "sourceRoot": "apps/web/src",
+  "tags": [],
+  "targets": {
+    "generate": {
+      "command": "rm -rf apps/web/src/api && openapi-generator-cli generate -g typescript-angular -i contracts/openapi/organization/v1.yaml -o apps/web/src/api/organization --additional-properties=ngVersion=22.2.0,fileNaming=kebab-case,stringEnums=true,supportsES6=true,useSingleRequestParameter=true --global-property=apiTests=false,modelTests=false,apiDocs=false,modelDocs=false >/dev/null && openapi-generator-cli generate -g typescript-angular -i contracts/openapi/worktime/v1.yaml -o apps/web/src/api/worktime --additional-properties=ngVersion=22.2.0,fileNaming=kebab-case,stringEnums=true,supportsES6=true,useSingleRequestParameter=true --global-property=apiTests=false,modelTests=false,apiDocs=false,modelDocs=false >/dev/null",
+      "inputs": [
+        "{workspaceRoot}/contracts/openapi/organization/v1.yaml",
+        "{workspaceRoot}/contracts/openapi/worktime/v1.yaml",
+        "{workspaceRoot}/openapitools.json"
+      ],
+      "outputs": ["{projectRoot}/src/api"]
+    },
+    "format": {
+      "command": "prettier --check apps/web"
+    },
+    "check": {
+      "command": "nx run-many -p web -t format lint test build --output-style=static",
+      "dependsOn": ["generate"]
+    },
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": ["{options.outputPath}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/apps/web",
+        "browser": "apps/web/src/main.ts",
+        "tsConfig": "apps/web/tsconfig.app.json",
+        "inlineStyleLanguage": "scss",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "apps/web/public"
+          }
+        ],
+        "styles": ["apps/web/src/styles.scss"],
+        "localize": true,
+        "polyfills": ["@angular/localize/init"]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "1mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true,
+          "localize": ["pl"]
+        }
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "configurations": {
+        "production": {
+          "buildTarget": "web:build:production"
+        },
+        "development": {
+          "buildTarget": "web:build:development"
+        }
+      },
+      "options": {
+        "proxyConfig": "apps/web/proxy.conf.json"
+      },
+      "dependsOn": ["generate", "oidc-config", "license-config"]
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "options": {
+        "watch": false
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "dependsOn": ["build"],
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "web:build",
+        "staticFilePath": "dist/apps/web/browser",
+        "spa": true
+      }
+    },
+    "license-config": {
+      "command": "sops exec-env \"${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/local.sops.env\" 'printf \"{\\\"license\\\":\\\"%s\\\"}\\n\" \"${PRIMEUI_LICENSE:-}\" > apps/web/public/primeui.json'",
+      "cache": false
+    },
+    "oidc-config": {
+      "command": "state=\"$HOME/.local/state/clockwise/${CLOCKWISE_INSTANCE:-dev}/zitadel\" && printf '{\"authority\":\"%s\",\"clientId\":\"%s\",\"projectId\":\"%s\"}\\n' \"${OIDC_ISSUER:-http://localhost:8081}\" \"$(cat \"$state/client-id\")\" \"$(cat \"$state/project-id\")\" > apps/web/public/oidc.json",
+      "cache": false
+    },
+    "extract-i18n": {
+      "executor": "@angular/build:extract-i18n",
+      "options": {
+        "buildTarget": "web:build",
+        "outputPath": "apps/web/src/locale",
+        "format": "xlf"
+      }
+    }
+  },
+  "i18n": {
+    "sourceLocale": "en-US",
+    "locales": {
+      "pl": {
+        "translation": "apps/web/src/locale/messages.pl.xlf"
+      }
+    }
+  }
+}

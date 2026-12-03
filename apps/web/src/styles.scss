@@ -1,0 +1,25 @@
+:root {
+  --cw-ink: #15171c;
+  --cw-working: #1f8a5b;
+  --cw-break: #d9531e;
+  --cw-off: #6b45d6;
+  --cw-track: #e7e8ea;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cw-ink: #f5f5f2;
+    --cw-working: #4cc38a;
+    --cw-break: #ff8a57;
+    --cw-off: #a68bff;
+    --cw-track: #2a2d33;
+  }
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: var(--cw-ink);
+  background: Canvas;
+}
