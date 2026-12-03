@@ -11,13 +11,13 @@ import { authorizationInterceptor } from './core/auth/authorization';
 import { UnexpectedErrors } from './core/errors';
 import { problemsInterceptor } from './core/problems';
 
-export const appConfig: ApplicationConfig = {
+export const appConfig = (license?: string): ApplicationConfig => ({
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(appRoutes),
     provideHttpClient(withInterceptors([authorizationInterceptor, problemsInterceptor])),
     provideAuth({ loader: { provide: StsConfigLoader, useFactory: () => oidcLoader(inject(HttpClient)) } }),
-    providePrimeNG({ theme: { preset: Aura, options: { darkModeSelector: 'system' } } }),
+    providePrimeNG({ license, theme: { preset: Aura, options: { darkModeSelector: 'system' } } }),
     { provide: ErrorHandler, useExisting: UnexpectedErrors },
   ],
-};
+});

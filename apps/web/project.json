@@ -83,7 +83,7 @@
       "options": {
         "proxyConfig": "apps/web/proxy.conf.json"
       },
-      "dependsOn": ["generate", "oidc-config"]
+      "dependsOn": ["generate", "oidc-config", "license-config"]
     },
     "test": {
       "executor": "@angular/build:unit-test",
@@ -103,6 +103,10 @@
         "staticFilePath": "dist/apps/web/browser",
         "spa": true
       }
+    },
+    "license-config": {
+      "command": "sops exec-env \"${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/local.sops.env\" 'printf \"{\\\"license\\\":\\\"%s\\\"}\\n\" \"${PRIMEUI_LICENSE:-}\" > apps/web/public/primeui.json'",
+      "cache": false
     },
     "oidc-config": {
       "command": "state=\"$HOME/.local/state/clockwise/${CLOCKWISE_INSTANCE:-dev}/zitadel\" && printf '{\"authority\":\"%s\",\"clientId\":\"%s\",\"projectId\":\"%s\"}\\n' \"${OIDC_ISSUER:-http://localhost:8081}\" \"$(cat \"$state/client-id\")\" \"$(cat \"$state/project-id\")\" > apps/web/public/oidc.json",

@@ -34,3 +34,4 @@ __screenshots__/
 
 apps/web/src/api/
 apps/web/public/oidc.json
+apps/web/public/primeui.json
