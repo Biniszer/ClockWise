@@ -33,7 +33,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm nx run-many -t build -p organization attendance --output-style=static
+      - run: pnpm nx run-many -t build -p organization attendance schedules --output-style=static
 
       - id: meta
         run: |
@@ -61,6 +61,13 @@ jobs:
           file: services/attendance/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.registry }}/clockwise-attendance:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-attendance:main
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: services/schedules/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.registry }}/clockwise-schedules:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-schedules:main
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

@@ -13,6 +13,8 @@ services:
     placement: { clockwise/role: organization }
   attendance:
     placement: { clockwise/role: attendance }
+  schedules:
+    placement: { clockwise/role: schedules }
   worktime:
     placement: { clockwise/role: worktime }
   worktime-reports:

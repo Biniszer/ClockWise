@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package clockwise.schedules.v1;
+
+import "clockwise/common/v1/types.proto";
+import "google/protobuf/timestamp.proto";
+
+message PlanMonth {
+  string employment_id = 1;
+  string person_id = 2;
+  clockwise.common.v1.Date month = 3;
+  repeated DayPlan days = 4;
+  int64 version = 5;
+}
+
+message DayPlan {
+  clockwise.common.v1.Date date = 1;
+  DayType day_type = 2;
+  repeated Shift shifts = 3;
+}
+
+message Shift {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+  optional int32 break_minutes = 3;
+}
+
+enum DayType {
+  DAY_TYPE_UNSPECIFIED = 0;
+  DAY_TYPE_WORK = 1;
+  DAY_TYPE_DAY_OFF = 2;
+  DAY_TYPE_SUNDAY_HOLIDAY = 3;
+}

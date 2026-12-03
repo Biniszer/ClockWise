@@ -152,6 +152,11 @@ services:
     command: [serve]
     port: 8102
     memory: 256Mi
+  schedules:
+    placement: {}
+    command: [serve]
+    port: 8103
+    memory: 256Mi
   worktime:
     placement: {}
     command: [api]
