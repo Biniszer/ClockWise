@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${KUBECONFIG:?KUBECONFIG is required}"
+: "${IMAGE_TAG:?IMAGE_TAG is required: sha-<commit> published to GHCR}"
 values=${VALUES:-helm/clockwise/values-vm.yaml}
 instance=${INSTANCE:-vm}
 secrets=${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/$instance.sops.yaml
@@ -30,5 +31,5 @@ helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --v
   --namespace envoy-gateway-system --create-namespace --skip-crds --set crds.enabled=false --wait
 helm dependency update helm/clockwise
 helm upgrade --install clockwise helm/clockwise --namespace clockwise --create-namespace \
-  -f "$values" -f <(sops -d "$secrets") --timeout 20m
+  -f "$values" -f <(sops -d "$secrets") --set images.tag="$IMAGE_TAG" --timeout 20m
 kubectl --namespace clockwise wait --for=condition=Available deployment --all --timeout 10m
