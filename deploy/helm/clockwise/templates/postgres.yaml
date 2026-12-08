@@ -62,6 +62,7 @@ spec:
     - { name: WALG_LIBSODIUM_KEY_TRANSFORM, value: hex }
     {{- if .Values.postgres.clone }}
     - { name: CLONE_USE_WALG_RESTORE, value: "true" }
+    - { name: CLONE_WALG_S3_PREFIX, value: {{ printf "s3://%s/spilo/%s-%s/wal/%s" .Values.backup.bucket .Release.Namespace .Values.postgres.clone.cluster (toString .Values.postgres.version) | quote }} }
     - { name: CLONE_WAL_S3_BUCKET, value: {{ .Values.backup.bucket | quote }} }
     - { name: CLONE_AWS_ENDPOINT, value: {{ .Values.backup.endpoint | quote }} }
     - { name: CLONE_AWS_REGION, value: {{ .Values.backup.region | quote }} }
