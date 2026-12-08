@@ -1,11 +1,14 @@
 package schedules
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Biniszer/clockwise/libs/go/infra/localtime"
 )
 
 type DayType string
@@ -54,27 +57,15 @@ func MonthOf(date time.Time) time.Time {
 	return time.Date(date.Year(), date.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 
-func clock(s string) (int, int, error) {
-	var h, m int
-	if _, err := fmt.Sscanf(s, "%02d:%02d", &h, &m); err != nil || len(s) != 5 || h > 23 || m > 59 {
-		return 0, 0, invalid("invalid_shift", "time %q is not HH:MM", s)
+func span(date time.Time, s Shift, loc *time.Location) (time.Time, time.Time, error) {
+	from, to, err := localtime.Span(date, s.Start, s.End, loc)
+	switch {
+	case errors.Is(err, localtime.ErrNonexistent):
+		return time.Time{}, time.Time{}, invalid("nonexistent_local_time", "%v", err)
+	case err != nil:
+		return time.Time{}, time.Time{}, invalid("invalid_shift", "%v", err)
 	}
-	return h, m, nil
-}
-
-func local(date time.Time, s string, loc *time.Location) (time.Time, error) {
-	h, m, err := clock(s)
-	if err != nil {
-		return time.Time{}, err
-	}
-	t := time.Date(date.Year(), date.Month(), date.Day(), h, m, 0, 0, loc)
-	if t.Hour() != h || t.Minute() != m || t.Day() != date.Day() {
-		return time.Time{}, invalid("nonexistent_local_time", "%s %s does not exist in %s", date.Format(time.DateOnly), s, loc)
-	}
-	if earlier := t.Add(-time.Hour); earlier.Hour() == h && earlier.Minute() == m && earlier.Day() == date.Day() {
-		t = earlier
-	}
-	return t.UTC(), nil
+	return from, to, nil
 }
 
 func (d Day) Resolve(date time.Time, loc *time.Location) (Day, error) {
@@ -88,20 +79,7 @@ func (d Day) Resolve(date time.Time, loc *time.Location) (Day, error) {
 	}
 	out := Day{DayType: d.DayType, Shifts: make([]Shift, 0, len(d.Shifts)), Changed: d.Changed}
 	for _, s := range d.Shifts {
-		from, err := local(date, s.Start, loc)
-		if err != nil {
-			return Day{}, err
-		}
-		endDate := date
-		sh, sm, _ := clock(s.Start)
-		eh, em, err := clock(s.End)
-		if err != nil {
-			return Day{}, err
-		}
-		if eh*60+em <= sh*60+sm {
-			endDate = date.AddDate(0, 0, 1)
-		}
-		to, err := local(endDate, s.End, loc)
+		from, to, err := span(date, s, loc)
 		if err != nil {
 			return Day{}, err
 		}

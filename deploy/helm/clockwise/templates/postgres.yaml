@@ -33,12 +33,14 @@ spec:
     organization: []
     attendance: []
     schedules: []
+    absences: []
     worktime: []
     zitadel: [createdb]
   databases:
     {{ .Values.instance.name }}_organization: organization
     {{ .Values.instance.name }}_attendance: attendance
     {{ .Values.instance.name }}_schedules: schedules
+    {{ .Values.instance.name }}_absences: absences
     {{ .Values.instance.name }}_worktime: worktime
   env:
     - { name: USE_WALG_BACKUP, value: "true" }

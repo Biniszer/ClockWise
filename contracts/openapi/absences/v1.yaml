@@ -4,4 +4,478 @@ info:
   version: 1.0.0
 servers:
   - url: /absences
-paths: {}
+security:
+  - bearerAuth: []
+paths:
+  /v1/absence-types:
+    get:
+      operationId: listAbsenceTypes
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AbsenceTypes' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createAbsenceType
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AbsenceTypeInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AbsenceType' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/absence-types/{typeId}:
+    put:
+      operationId: updateAbsenceType
+      parameters:
+        - { $ref: '#/components/parameters/TypeId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AbsenceTypeInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AbsenceType' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/employments/{employmentId}/entitlements/{year}:
+    put:
+      operationId: setEntitlement
+      parameters:
+        - name: employmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: year
+          in: path
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Entitlement' }
+      responses:
+        '204': { description: No Content }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/absences/preview:
+    post:
+      operationId: previewAbsence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AbsenceRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preview' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/absences:
+    post:
+      operationId: requestAbsence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AbsenceRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AbsenceResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/absences/entries:
+    post:
+      operationId: enterAbsences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EntryRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Entries' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/absences/pending:
+    get:
+      operationId: listPending
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pending' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/absences/{absenceId}/withdraw:
+    post:
+      operationId: withdrawAbsence
+      parameters:
+        - { $ref: '#/components/parameters/AbsenceId' }
+      responses:
+        '200': { $ref: '#/components/responses/Absence' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/absences/{absenceId}/cancellation:
+    post:
+      operationId: requestCancellation
+      parameters:
+        - { $ref: '#/components/parameters/AbsenceId' }
+      responses:
+        '200': { $ref: '#/components/responses/Absence' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/absences/{absenceId}/decision:
+    post:
+      operationId: decideAbsence
+      parameters:
+        - { $ref: '#/components/parameters/AbsenceId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AbsenceResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/absences/{absenceId}/cancel:
+    post:
+      operationId: cancelAbsence
+      parameters:
+        - { $ref: '#/components/parameters/AbsenceId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200': { $ref: '#/components/responses/Absence' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/persons/{personId}/absences:
+    get:
+      operationId: getPersonAbsences
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonAbsences' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    TypeId:
+      name: typeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AbsenceId:
+      name: absenceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Problem:
+      description: Problem Details (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Absence:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Absence' }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        traceId: { type: string }
+    Behaviour:
+      type: string
+      enum: [annual_leave, paid_absence, sick, unpaid_absence, unexcused, time_off_overtime_1_1, time_off_overtime_1_5,
+        day_off_compensation, work_equivalent]
+    LimitKind:
+      type: string
+      enum: [pool, annual, per_event, none]
+    Unit:
+      type: string
+      enum: [days, hours]
+    AnnualUnit:
+      type: string
+      enum: [days, hours, days_or_hours]
+    LimitParams:
+      type: object
+      properties:
+        onDemandDays: { type: integer, minimum: 1 }
+        unit: { $ref: '#/components/schemas/AnnualUnit' }
+        days: { type: integer, minimum: 1 }
+        hours: { type: integer, minimum: 1 }
+        maxDays: { type: integer, minimum: 1 }
+    AbsenceTypeInput:
+      type: object
+      required: [name, behaviour, employeeRequest, active, limitKind, limitParams]
+      properties:
+        name: { type: string, minLength: 1 }
+        behaviour: { $ref: '#/components/schemas/Behaviour' }
+        employeeRequest: { type: boolean }
+        active: { type: boolean }
+        limitKind: { $ref: '#/components/schemas/LimitKind' }
+        limitParams: { $ref: '#/components/schemas/LimitParams' }
+    AbsenceType:
+      type: object
+      required: [id, name, behaviour, employeeRequest, active, limitKind, limitParams]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        behaviour: { $ref: '#/components/schemas/Behaviour' }
+        employeeRequest: { type: boolean }
+        active: { type: boolean }
+        limitKind: { $ref: '#/components/schemas/LimitKind' }
+        limitParams: { $ref: '#/components/schemas/LimitParams' }
+    AbsenceTypes:
+      type: object
+      required: [types]
+      properties:
+        types:
+          type: array
+          items: { $ref: '#/components/schemas/AbsenceType' }
+    Entitlement:
+      type: object
+      required: [days]
+      properties:
+        days: { type: integer, minimum: 0, maximum: 100 }
+    Clock: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+    AbsenceRequest:
+      type: object
+      required: [employmentId, typeId, from, to]
+      properties:
+        employmentId: { type: string, format: uuid }
+        typeId: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        startTime: { $ref: '#/components/schemas/Clock' }
+        endTime: { $ref: '#/components/schemas/Clock' }
+        forDate: { type: string, format: date }
+        unit: { $ref: '#/components/schemas/Unit' }
+        note: { type: string, maxLength: 1000 }
+    EntryRequest:
+      type: object
+      required: [typeId, from, to]
+      properties:
+        typeId: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        startTime: { $ref: '#/components/schemas/Clock' }
+        endTime: { $ref: '#/components/schemas/Clock' }
+        forDate: { type: string, format: date }
+        unit: { $ref: '#/components/schemas/Unit' }
+        note: { type: string, maxLength: 1000 }
+        employmentIds:
+          type: array
+          maxItems: 5000
+          items: { type: string, format: uuid }
+        departmentId: { type: string, format: uuid }
+    WarningCode:
+      type: string
+      enum: [over_pool, carry_over_overdue, entitlement_missing, usage_by_norm]
+    Warning:
+      type: object
+      required: [code]
+      properties:
+        code: { $ref: '#/components/schemas/WarningCode' }
+        date: { type: string, format: date }
+        minutes: { type: integer }
+    State:
+      type: string
+      enum: [submitted, approved, rejected, withdrawn, cancelled]
+    Absence:
+      type: object
+      required: [id, employmentId, personId, typeId, behaviour, from, to, state, minutes, days, submittedAt]
+      properties:
+        id: { type: string, format: uuid }
+        employmentId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        typeId: { type: string, format: uuid }
+        behaviour: { $ref: '#/components/schemas/Behaviour' }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        startTime: { type: string }
+        endTime: { type: string }
+        forDate: { type: string, format: date }
+        unit: { $ref: '#/components/schemas/Unit' }
+        note: { type: string }
+        state: { $ref: '#/components/schemas/State' }
+        cancellation: { type: string, enum: [requested, rejected] }
+        reason: { type: string }
+        minutes: { type: integer }
+        days: { type: integer }
+        submittedAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+    AbsenceResult:
+      type: object
+      required: [absence, warnings]
+      properties:
+        absence: { $ref: '#/components/schemas/Absence' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+    Preview:
+      type: object
+      required: [minutes, days, warnings, blocks]
+      properties:
+        minutes: { type: integer }
+        days: { type: integer }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+        blocks:
+          type: array
+          items: { type: string }
+    Entries:
+      type: object
+      required: [absences, warnings]
+      properties:
+        absences:
+          type: array
+          items: { $ref: '#/components/schemas/Absence' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+    Decision:
+      type: object
+      required: [approve]
+      properties:
+        approve: { type: boolean }
+        reason: { type: string, maxLength: 1000 }
+    Reason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    PoolBalance:
+      type: object
+      required: [entitledMinutes, carryOverMinutes, carryOverDeadline, usedMinutes, remainingMinutes, entitlementSet]
+      properties:
+        entitledMinutes: { type: integer }
+        carryOverMinutes: { type: integer }
+        carryOverDeadline: { type: string, format: date }
+        usedMinutes: { type: integer }
+        remainingMinutes: { type: integer }
+        entitlementSet: { type: boolean }
+    LimitBalance:
+      type: object
+      required: [typeId, used, limit]
+      properties:
+        typeId: { type: string, format: uuid }
+        unit: { $ref: '#/components/schemas/Unit' }
+        used: { type: integer }
+        limit: { type: integer }
+    Balance:
+      type: object
+      required: [employmentId, year, limits]
+      properties:
+        employmentId: { type: string, format: uuid }
+        year: { type: integer }
+        pool: { $ref: '#/components/schemas/PoolBalance' }
+        limits:
+          type: array
+          items: { $ref: '#/components/schemas/LimitBalance' }
+    PersonAbsences:
+      type: object
+      required: [absences, balances]
+      properties:
+        absences:
+          type: array
+          items: { $ref: '#/components/schemas/Absence' }
+        balances:
+          type: array
+          items: { $ref: '#/components/schemas/Balance' }
+    PendingItem:
+      type: object
+      required: [absence, kind, firstName, lastName, warnings]
+      properties:
+        absence: { $ref: '#/components/schemas/Absence' }
+        kind: { type: string, enum: [request, cancellation] }
+        firstName: { type: string }
+        lastName: { type: string }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+    Pending:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PendingItem' }
