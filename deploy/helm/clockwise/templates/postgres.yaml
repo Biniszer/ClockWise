@@ -60,6 +60,21 @@ spec:
     - name: WALG_LIBSODIUM_KEY
       valueFrom: { secretKeyRef: { name: clockwise-backup, key: libsodiumKey } }
     - { name: WALG_LIBSODIUM_KEY_TRANSFORM, value: hex }
+    {{- if .Values.postgres.clone }}
+    - { name: CLONE_USE_WALG_RESTORE, value: "true" }
+    - { name: CLONE_WAL_S3_BUCKET, value: {{ .Values.backup.bucket | quote }} }
+    - { name: CLONE_AWS_ENDPOINT, value: {{ .Values.backup.endpoint | quote }} }
+    - { name: CLONE_AWS_REGION, value: {{ .Values.backup.region | quote }} }
+    - { name: CLONE_AWS_S3_FORCE_PATH_STYLE, value: "true" }
+    - { name: CLONE_WALG_DISABLE_S3_SSE, value: "true" }
+    - name: CLONE_AWS_ACCESS_KEY_ID
+      valueFrom: { secretKeyRef: { name: clockwise-backup, key: accessKey } }
+    - name: CLONE_AWS_SECRET_ACCESS_KEY
+      valueFrom: { secretKeyRef: { name: clockwise-backup, key: secretKey } }
+    - name: CLONE_WALG_LIBSODIUM_KEY
+      valueFrom: { secretKeyRef: { name: clockwise-backup, key: libsodiumKey } }
+    - { name: CLONE_WALG_LIBSODIUM_KEY_TRANSFORM, value: hex }
+    {{- end }}
   {{- with .Values.postgres.clone }}
   clone:
     {{- toYaml . | nindent 4 }}
