@@ -4,6 +4,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "clockwise/worktime/v1/report_result.proto",
         "clockwise/organization/v1/organization.proto",
         "clockwise/attendance/v1/attendance.proto",
+        "clockwise/schedules/v1/schedules.proto",
+        "clockwise/absences/v1/absences.proto",
     ];
     println!("cargo:rerun-if-changed={root}");
     let descriptors = protox::compile(files, [root])?;

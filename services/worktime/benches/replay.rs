@@ -13,9 +13,11 @@ use adapters::consumers::{
     self, ATTENDANCE_EVENTS, DEPARTMENTS, EMPLOYMENTS, HOLIDAYS, IDENTITIES, PERSONS,
     ROLE_ASSIGNMENTS, ROLES,
 };
+use adapters::proto::clockwise::absences::v1 as abs;
 use adapters::proto::clockwise::attendance::v1 as att;
 use adapters::proto::clockwise::common::v1 as common;
 use adapters::proto::clockwise::organization::v1 as org;
+use adapters::proto::clockwise::schedules::v1 as sch;
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
 use prost::Message;
@@ -350,8 +352,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     let organization: usize = topics.iter().map(|(_, e)| e.len()).sum();
     let punches = produce_attendance(&producer, people_count).await?;
+    let (plans, absences) = produce_plans_and_absences(&producer, people_count).await?;
     println!(
-        "replay — {people_count} people, 3 years: {organization} organization events, {punches} attendance events (produced in {:.0} s)",
+        "replay — {people_count} people, 3 years: {organization} organization events, {punches} attendance events, {plans} plan months, {absences} absences (produced in {:.0} s)",
         produced.elapsed().as_secs_f64()
     );
 
@@ -440,7 +443,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let counts = topics
         .iter()
         .map(|(topic, events)| (*topic, events.len()))
-        .chain(std::iter::once((ATTENDANCE_EVENTS, punches)));
+        .chain([
+            (ATTENDANCE_EVENTS, punches),
+            (consumers::PLANS, plans),
+            (consumers::ABSENCES, absences),
+        ]);
     for ((topic, events), took) in counts.zip(&done) {
         let s = took.map_or(all, |d| d.as_secs_f64());
         #[allow(clippy::cast_precision_loss, reason = "report only")]
@@ -703,4 +710,123 @@ async fn produce_attendance(
         delivery.await?.map_err(|(e, _)| e)?;
     }
     Ok(total)
+}
+
+fn timestamp(t: jiff::Timestamp) -> Option<prost_types::Timestamp> {
+    Some(prost_types::Timestamp {
+        seconds: t.as_second(),
+        nanos: 0,
+    })
+}
+
+fn plan_day(d: &engine::DayPlan) -> sch::DayPlan {
+    sch::DayPlan {
+        date: pb(d.date),
+        day_type: match d.day_type {
+            engine::DayType::Work => sch::DayType::Work,
+            engine::DayType::DayOff => sch::DayType::DayOff,
+            engine::DayType::SundayHoliday => sch::DayType::SundayHoliday,
+        } as i32,
+        shifts: d
+            .shifts
+            .iter()
+            .map(|s| sch::Shift {
+                start: timestamp(s.start),
+                end: timestamp(s.end),
+                break_minutes: s.break_minutes.and_then(|m| i32::try_from(m.0).ok()),
+            })
+            .collect(),
+    }
+}
+
+fn absence(a: &engine::Absence, employment: &str, person: &str) -> abs::Absence {
+    use engine::AbsenceBehaviour as E;
+    let (behaviour, for_date) = match a.behaviour {
+        E::AnnualLeave => (abs::AbsenceBehaviour::AnnualLeave, None),
+        E::PaidAbsence => (abs::AbsenceBehaviour::PaidAbsence, None),
+        E::Sick => (abs::AbsenceBehaviour::Sick, None),
+        E::UnpaidAbsence => (abs::AbsenceBehaviour::UnpaidAbsence, None),
+        E::Unexcused => (abs::AbsenceBehaviour::Unexcused, None),
+        E::TimeOffOvertime1To1 => (abs::AbsenceBehaviour::TimeOffOvertime11, None),
+        E::TimeOffOvertime1To1_5 => (abs::AbsenceBehaviour::TimeOffOvertime15, None),
+        E::DayOffCompensation { for_date } => {
+            (abs::AbsenceBehaviour::DayOffCompensation, pb(for_date))
+        }
+        E::WorkEquivalent => (abs::AbsenceBehaviour::WorkEquivalent, None),
+    };
+    let span = match a.span {
+        engine::AbsenceSpan::Days(r) => abs::absence::Span::Days(abs::DaySpan {
+            from: pb(r.start),
+            to: pb(r.end),
+        }),
+        engine::AbsenceSpan::Hours { start, end } => abs::absence::Span::Hours(abs::HourSpan {
+            start: timestamp(start),
+            end: timestamp(end),
+        }),
+    };
+    abs::Absence {
+        id: a.id.0.to_string(),
+        employment_id: employment.to_owned(),
+        person_id: person.to_owned(),
+        type_id: Uuid::nil().to_string(),
+        behaviour: behaviour as i32,
+        span: Some(span),
+        for_date,
+        state: abs::AbsenceState::Approved as i32,
+        version: 1,
+    }
+}
+
+async fn produce_plans_and_absences(
+    producer: &rdkafka::producer::FutureProducer,
+    people: u64,
+) -> Result<(usize, usize), Box<dyn Error>> {
+    let (mut plans, mut absences) = (0, 0);
+    let mut pending = Vec::with_capacity(20_000);
+    for p in 0..people {
+        let person = Uuid::from_u64_pair(2, p).to_string();
+        let input = synth::generate_years(synth::DEFAULT_SEED, p, 2024..=2026);
+        for e in &input.employments {
+            let employment = e.id.0.to_string();
+            let mut months: BTreeMap<Date, Vec<sch::DayPlan>> = BTreeMap::new();
+            for d in &e.plans {
+                months
+                    .entry(d.date.first_of_month())
+                    .or_default()
+                    .push(plan_day(d));
+            }
+            let mut records = Vec::new();
+            for (month, days) in months {
+                let payload = sch::PlanMonth {
+                    employment_id: employment.clone(),
+                    person_id: person.clone(),
+                    month: pb(month),
+                    days,
+                    version: 1,
+                }
+                .encode_to_vec();
+                let key = format!("{employment}:{}", month.strftime("%Y-%m"));
+                records.push((consumers::PLANS, key, payload));
+                plans += 1;
+            }
+            for a in &e.absences {
+                let payload = absence(a, &employment, &person).encode_to_vec();
+                records.push((consumers::ABSENCES, a.id.0.to_string(), payload));
+                absences += 1;
+            }
+            for (topic, key, payload) in &records {
+                let record = FutureRecord::to(topic).key(key.as_bytes()).payload(payload);
+                pending.push(producer.send_result(record).map_err(|(e, _)| e)?);
+                if pending.len() == 20_000 {
+                    for delivery in pending.drain(..) {
+                        delivery.await?.map_err(|(e, _)| e)?;
+                    }
+                }
+            }
+        }
+    }
+    for delivery in pending {
+        delivery.await?.map_err(|(e, _)| e)?;
+    }
+    Ok((plans, absences))
 }

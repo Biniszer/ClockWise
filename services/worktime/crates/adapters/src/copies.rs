@@ -260,6 +260,46 @@ pub async fn upsert_absences(
     Ok(())
 }
 
+pub async fn delete_plans(
+    ex: impl PgExecutor<'_>,
+    keys: &[(EmploymentId, civil::Date)],
+) -> sqlx::Result<()> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let employments: Vec<Uuid> = keys.iter().map(|(e, _)| e.0).collect();
+    let months: Vec<jiff_sqlx::Date> = keys.iter().map(|(_, m)| m.to_sqlx()).collect();
+    sqlx::query!(
+        "DELETE FROM plans_copy p USING UNNEST($1::uuid[], $2::date[]) AS k(employment_id, month)
+         WHERE p.employment_id = k.employment_id AND p.month = k.month",
+        &employments,
+        &months,
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_absences_before(
+    ex: impl PgExecutor<'_>,
+    rows: &[Versioned<Uuid>],
+) -> sqlx::Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.value).collect();
+    let versions: Vec<i64> = rows.iter().map(|r| r.version).collect();
+    sqlx::query!(
+        "DELETE FROM absences_copy a USING UNNEST($1::uuid[], $2::int8[]) AS k(id, version)
+         WHERE a.id = k.id AND a.version < k.version",
+        &ids,
+        &versions,
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
 pub async fn upsert_holidays(
     ex: impl PgExecutor<'_>,
     rows: &[Versioned<civil::Date>],
@@ -502,6 +542,11 @@ pub async fn delete_copies(
                 .execute(&mut *conn)
                 .await?
         }
+        CopyTable::Absences => {
+            sqlx::query!("DELETE FROM absences_copy WHERE id = ANY($1)", ids)
+                .execute(&mut *conn)
+                .await?
+        }
     };
     Ok(())
 }
@@ -513,6 +558,7 @@ pub enum CopyTable {
     Employments,
     Identities,
     AttendanceEvents,
+    Absences,
 }
 
 pub async fn forget_persons(conn: &mut sqlx::PgConnection, persons: &[Uuid]) -> sqlx::Result<()> {
