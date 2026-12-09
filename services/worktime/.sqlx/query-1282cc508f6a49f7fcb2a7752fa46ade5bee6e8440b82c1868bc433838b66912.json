@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM plans_copy p USING UNNEST($1::uuid[], $2::date[]) AS k(employment_id, month)\n         WHERE p.employment_id = k.employment_id AND p.month = k.month",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "DateArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1282cc508f6a49f7fcb2a7752fa46ade5bee6e8440b82c1868bc433838b66912"
+}

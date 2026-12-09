@@ -1,5 +1,9 @@
 #![allow(clippy::unwrap_used, reason = "integration test")]
 
+#[allow(dead_code, reason = "shared test helpers, only policies used here")]
+#[path = "common/mod.rs"]
+mod helpers;
+
 use std::time::Duration;
 
 use adapters::consumers::{
@@ -871,4 +875,380 @@ async fn s01_s04_only_live_batches_notify_person_changes() {
     }
     run_until(&pool, &env.brokers, async || rebuilding(&pool).await == 0).await;
     assert!(seen.lock().unwrap().is_empty(), "rebuild notified");
+}
+
+fn plan_may(version: i64, start: &str, end: &str) -> Vec<u8> {
+    use adapters::proto::clockwise::schedules::v1 as sch;
+    let ts = |s: &str| {
+        let t = s.parse::<jiff::Timestamp>().unwrap();
+        Some(prost_types::Timestamp {
+            seconds: t.as_second(),
+            nanos: 0,
+        })
+    };
+    sch::PlanMonth {
+        employment_id: ORG.employment.to_string(),
+        person_id: ORG.person.to_string(),
+        month: pb(date(2026, 5, 1)),
+        days: vec![sch::DayPlan {
+            date: pb(date(2026, 5, 11)),
+            day_type: sch::DayType::Work as i32,
+            shifts: vec![sch::Shift {
+                start: ts(start),
+                end: ts(end),
+                break_minutes: Some(15),
+            }],
+        }],
+        version,
+    }
+    .encode_to_vec()
+}
+
+fn absence(
+    id: Uuid,
+    version: i64,
+    state: adapters::proto::clockwise::absences::v1::AbsenceState,
+    behaviour: adapters::proto::clockwise::absences::v1::AbsenceBehaviour,
+    span: adapters::proto::clockwise::absences::v1::absence::Span,
+    for_date: Option<Date>,
+) -> Vec<u8> {
+    use adapters::proto::clockwise::absences::v1 as abs;
+    abs::Absence {
+        id: id.to_string(),
+        employment_id: ORG.employment.to_string(),
+        person_id: ORG.person.to_string(),
+        type_id: Uuid::from_u128(400).to_string(),
+        behaviour: behaviour as i32,
+        span: Some(span),
+        for_date: for_date.and_then(pb),
+        state: state as i32,
+        version,
+    }
+    .encode_to_vec()
+}
+
+async fn plans_and_absences(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT x FROM (
+            SELECT 'p ' || employment_id || ' ' || month || ' ' || version || ' ' || encode(days, 'hex') AS x FROM plans_copy
+            UNION ALL SELECT 'a ' || id || ' ' || dates || ' ' || version || ' ' || data FROM absences_copy
+         ) t ORDER BY x",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn consumed(pool: &PgPool, topic: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT coalesce(sum(next_offset), 0)::int8 FROM consumer_offsets WHERE topic = $1",
+    )
+    .bind(topic)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn pa01_pa09_plans_and_absences_build_the_copies() {
+    use adapters::proto::clockwise::absences::v1::{
+        AbsenceBehaviour as B, AbsenceState as S, DaySpan, HourSpan, absence::Span,
+    };
+    use att::AttendanceEventKind as K;
+    use consumers::{ABSENCES, PLANS};
+    let env = env().await;
+    let pool = env.database("plans").await;
+    helpers::policy(&pool, Uuid::from_u128(500), &helpers::sample_policy(true)).await;
+    helpers::assign(
+        &pool,
+        "employment",
+        ORG.employment,
+        Some(Uuid::from_u128(500)),
+        "2020-01-01",
+    )
+    .await;
+    publish_organization(&pool).await;
+    let ts = |s: &str| s.parse::<jiff::Timestamp>().unwrap();
+    for (n, at, kind) in [
+        (300, "2026-05-11T06:00:00Z", K::In),
+        (301, "2026-05-11T14:00:00Z", K::Out),
+    ] {
+        let id = Uuid::from_u128(n);
+        let payload = punch(id, ts(at), kind, &[], 1);
+        publish(&pool, ATTENDANCE_EVENTS, &id.to_string(), Some(payload)).await;
+    }
+    relay_all(&pool, &env.brokers).await;
+    let seen = notifications(&pool).await;
+    let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (checks, tasks) = consumers::start(&pool, &env.brokers, &stop);
+    let router = api(&pool, checks);
+    eventually("caught up copies", async || {
+        status(&router, "/readyz").await == StatusCode::OK
+    })
+    .await;
+    let may = DateRange {
+        start: date(2026, 5, 1),
+        end: date(2026, 5, 31),
+    };
+    let measured = async || {
+        let loaded = adapters::load(&pool, &[PersonId(ORG.person)], may)
+            .await
+            .unwrap();
+        loaded[0].clone()
+    };
+    let without = format!("{:?}", measured().await.calculate(may, None));
+    let mut published: i64 = 0;
+    let send = async |topic: &str, key: &str, payload: Option<Vec<u8>>| {
+        publish(&pool, topic, key, payload).await;
+    };
+    let wait_for = async |topic: &str, n: i64| {
+        relay_all(&pool, &env.brokers).await;
+        eventually(topic, async || consumed(&pool, topic).await >= n).await;
+    };
+
+    let plan_key = format!("{}:2026-05", ORG.employment);
+    send(
+        PLANS,
+        &plan_key,
+        Some(plan_may(1, "2026-05-11T06:00:00Z", "2026-05-11T14:00:00Z")),
+    )
+    .await;
+    published += 1;
+    wait_for(PLANS, published).await;
+    let first = measured().await;
+    assert_eq!(first.input.employments[0].plans.len(), 1);
+    let planned = format!("{:?}", first.calculate(may, None));
+    assert_ne!(planned, without, "PA-01 plan changes the result");
+
+    send(
+        PLANS,
+        &plan_key,
+        Some(plan_may(2, "2026-05-11T04:00:00Z", "2026-05-11T12:00:00Z")),
+    )
+    .await;
+    send(
+        PLANS,
+        &plan_key,
+        Some(plan_may(1, "2026-05-11T06:00:00Z", "2026-05-11T14:00:00Z")),
+    )
+    .await;
+    published += 2;
+    wait_for(PLANS, published).await;
+    let second = measured().await;
+    assert_eq!(
+        second.input.employments[0].plans[0].shifts[0].start,
+        ts("2026-05-11T04:00:00Z"),
+        "PA-02 late version 1 keeps version 2"
+    );
+    assert_ne!(
+        format!("{:?}", second.calculate(may, None)),
+        planned,
+        "PA-01"
+    );
+
+    let leave = Uuid::from_u128(401);
+    let day = Span::Days(DaySpan {
+        from: pb(date(2026, 5, 12)),
+        to: pb(date(2026, 5, 12)),
+    });
+    send(
+        ABSENCES,
+        &leave.to_string(),
+        Some(absence(leave, 1, S::Submitted, B::AnnualLeave, day, None)),
+    )
+    .await;
+    wait_for(ABSENCES, 1).await;
+    assert!(
+        plans_and_absences(&pool)
+            .await
+            .iter()
+            .all(|r| !r.starts_with("a ")),
+        "PA-04 submitted"
+    );
+    let before_leave = format!("{:?}", measured().await.calculate(may, None));
+
+    send(
+        ABSENCES,
+        &leave.to_string(),
+        Some(absence(leave, 2, S::Approved, B::AnnualLeave, day, None)),
+    )
+    .await;
+    send(
+        ABSENCES,
+        &leave.to_string(),
+        Some(absence(leave, 1, S::Submitted, B::AnnualLeave, day, None)),
+    )
+    .await;
+    wait_for(ABSENCES, 3).await;
+    let approved = measured().await;
+    assert_eq!(
+        approved.input.employments[0].absences,
+        [engine::Absence {
+            id: engine::AbsenceId(leave),
+            behaviour: engine::AbsenceBehaviour::AnnualLeave,
+            span: engine::AbsenceSpan::Days(DateRange {
+                start: date(2026, 5, 12),
+                end: date(2026, 5, 12),
+            }),
+        }],
+        "PA-04, PA-05"
+    );
+    assert_ne!(
+        format!("{:?}", approved.calculate(may, None)),
+        before_leave,
+        "PA-04"
+    );
+
+    send(
+        ABSENCES,
+        &leave.to_string(),
+        Some(absence(leave, 3, S::Cancelled, B::AnnualLeave, day, None)),
+    )
+    .await;
+    wait_for(ABSENCES, 4).await;
+    assert!(
+        measured().await.input.employments[0].absences.is_empty(),
+        "PA-04 cancelled"
+    );
+    assert_eq!(
+        format!("{:?}", measured().await.calculate(may, None)),
+        before_leave
+    );
+
+    let (hourly, compensation, broken, after) = (
+        Uuid::from_u128(402),
+        Uuid::from_u128(403),
+        Uuid::from_u128(404),
+        Uuid::from_u128(405),
+    );
+    let hours = Span::Hours(HourSpan {
+        start: Some(prost_types::Timestamp {
+            seconds: ts("2026-05-11T08:00:00Z").as_second(),
+            nanos: 0,
+        }),
+        end: Some(prost_types::Timestamp {
+            seconds: ts("2026-05-11T10:00:00Z").as_second(),
+            nanos: 0,
+        }),
+    });
+    let day = |d| {
+        Span::Days(DaySpan {
+            from: pb(date(2026, 5, d)),
+            to: pb(date(2026, 5, d)),
+        })
+    };
+    for (id, payload) in [
+        (
+            hourly,
+            absence(hourly, 1, S::Approved, B::PaidAbsence, hours, None),
+        ),
+        (
+            compensation,
+            absence(
+                compensation,
+                1,
+                S::Approved,
+                B::DayOffCompensation,
+                day(13),
+                Some(date(2026, 5, 2)),
+            ),
+        ),
+        (
+            broken,
+            absence(broken, 1, S::Approved, B::DayOffCompensation, day(14), None),
+        ),
+        (
+            after,
+            absence(after, 1, S::Approved, B::Sick, day(15), None),
+        ),
+    ] {
+        send(ABSENCES, &id.to_string(), Some(payload)).await;
+    }
+    wait_for(ABSENCES, 8).await;
+    let dates: String = sqlx::query_scalar("SELECT dates::text FROM absences_copy WHERE id = $1")
+        .bind(hourly)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(dates, "[2026-05-10,2026-05-13)", "PA-06");
+    let absences = measured().await.input.employments[0].absences.clone();
+    assert!(
+        absences.contains(&engine::Absence {
+            id: engine::AbsenceId(hourly),
+            behaviour: engine::AbsenceBehaviour::PaidAbsence,
+            span: engine::AbsenceSpan::Hours {
+                start: ts("2026-05-11T08:00:00Z"),
+                end: ts("2026-05-11T10:00:00Z"),
+            },
+        }),
+        "PA-06 {absences:?}"
+    );
+    assert!(
+        absences.iter().any(|a| a.id.0 == compensation
+            && a.behaviour
+                == engine::AbsenceBehaviour::DayOffCompensation {
+                    for_date: date(2026, 5, 2)
+                }),
+        "PA-07"
+    );
+    assert!(
+        absences.iter().all(|a| a.id.0 != broken),
+        "PA-07 without for_date"
+    );
+    assert!(
+        absences.iter().any(|a| a.id.0 == after),
+        "PA-07 offset past the broken record"
+    );
+
+    let notified = seen.lock().unwrap().len();
+    assert!(notified >= 6, "live batches notify: {notified}");
+    assert!(
+        seen.lock()
+            .unwrap()
+            .iter()
+            .all(|p| *p == ORG.person.to_string())
+    );
+
+    let incremental = plans_and_absences(&pool).await;
+    send(PLANS, &plan_key, None).await;
+    published += 1;
+    wait_for(PLANS, published).await;
+    let _ = stop_tx.send(true);
+    for t in tasks {
+        t.await.unwrap();
+    }
+    assert!(
+        measured().await.input.employments[0].plans.is_empty(),
+        "PA-03"
+    );
+    assert!(
+        plans_and_absences(&pool)
+            .await
+            .iter()
+            .all(|r| !r.starts_with("p ")),
+        "PA-03"
+    );
+
+    let replayed = env.database("plans_replayed").await;
+    let (stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (checks, tasks) = consumers::start(&replayed, &env.brokers, &stop);
+    let router = api(&replayed, checks);
+    assert_eq!(
+        status(&router, "/readyz").await,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "PA-08"
+    );
+    eventually("PA-08 readiness", async || {
+        status(&router, "/readyz").await == StatusCode::OK
+    })
+    .await;
+    let _ = stop_tx.send(true);
+    for t in tasks {
+        t.await.unwrap();
+    }
+    let expected: Vec<String> = incremental
+        .into_iter()
+        .filter(|r| !r.starts_with("p "))
+        .collect();
+    assert_eq!(plans_and_absences(&replayed).await, expected, "PA-09");
 }

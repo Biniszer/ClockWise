@@ -15,9 +15,11 @@ use crate::copies::{
     self, CopyTable, Department, DepartmentData, Employment, EmploymentData, Versioned,
     upsert_departments, upsert_employments, upsert_persons,
 };
+use crate::proto::clockwise::absences::v1 as abs;
 use crate::proto::clockwise::attendance::v1 as att;
 use crate::proto::clockwise::common::v1 as common;
 use crate::proto::clockwise::organization::v1 as org;
+use crate::proto::clockwise::schedules::v1 as sch;
 
 pub const PERSONS: &str = "organization.persons";
 pub const EMPLOYMENTS: &str = "organization.employments";
@@ -385,6 +387,16 @@ pub fn start(
             stop.clone(),
             &mut checks,
         ),
+        spawn(
+            Consumer::new(pool.clone(), brokers, PLANS, Plans),
+            stop.clone(),
+            &mut checks,
+        ),
+        spawn(
+            Consumer::new(pool.clone(), brokers, ABSENCES, Absences),
+            stop.clone(),
+            &mut checks,
+        ),
     ];
     (checks, tasks)
 }
@@ -506,7 +518,7 @@ impl Handler for RoleAssignments {
 
 pub const ATTENDANCE_EVENTS: &str = "attendance.events";
 
-pub const CONSUMED: [&str; 8] = [
+pub const CONSUMED: [&str; 10] = [
     PERSONS,
     EMPLOYMENTS,
     DEPARTMENTS,
@@ -515,6 +527,8 @@ pub const CONSUMED: [&str; 8] = [
     ROLES,
     ROLE_ASSIGNMENTS,
     ATTENDANCE_EVENTS,
+    PLANS,
+    ABSENCES,
 ];
 
 pub struct AttendanceEvents;
@@ -578,6 +592,212 @@ impl Handler for AttendanceEvents {
             .collect::<Result<Vec<_>, Error>>()?;
         copies::upsert_attendance_events(&mut *conn, &newest(rows)).await?;
         copies::delete_copies(conn, CopyTable::AttendanceEvents, &deleted(batch)?).await?;
+        Ok(())
+    }
+}
+
+pub const PLANS: &str = "schedules.plans";
+pub const ABSENCES: &str = "absences.absences";
+
+pub struct Plans;
+pub struct Absences;
+
+fn timestamp(t: Option<&prost_types::Timestamp>) -> Result<jiff::Timestamp, Error> {
+    let t = t.ok_or("missing timestamp")?;
+    Ok(jiff::Timestamp::new(t.seconds, t.nanos)?)
+}
+
+fn plan_key(key: &[u8]) -> Result<(EmploymentId, civil::Date), Error> {
+    let key = std::str::from_utf8(key)?;
+    let (employment, month) = key
+        .split_once(':')
+        .ok_or_else(|| format!("invalid plan key {key:?}"))?;
+    let month = civil::Date::strptime("%Y-%m-%d", format!("{month}-01"))?;
+    Ok((EmploymentId(uuid(employment)?), month))
+}
+
+type PlanRow = ((EmploymentId, civil::Date), Versioned<copies::PlanMonth>);
+
+fn plan_month(p: &sch::PlanMonth) -> Result<PlanRow, Error> {
+    let employment = EmploymentId(uuid(&p.employment_id)?);
+    let month = date(p.month.as_ref())?.first_of_month();
+    let days = p
+        .days
+        .iter()
+        .map(|d| {
+            let day_type = match d.day_type() {
+                sch::DayType::Unspecified => {
+                    return Err(format!("plan {employment:?} {month}: unknown day type").into());
+                }
+                sch::DayType::Work => engine::DayType::Work,
+                sch::DayType::DayOff => engine::DayType::DayOff,
+                sch::DayType::SundayHoliday => engine::DayType::SundayHoliday,
+            };
+            let shifts = d
+                .shifts
+                .iter()
+                .map(|s| {
+                    Ok(engine::Shift {
+                        start: timestamp(s.start.as_ref())?,
+                        end: timestamp(s.end.as_ref())?,
+                        break_minutes: s.break_minutes.map(minutes),
+                    })
+                })
+                .collect::<Result<_, Error>>()?;
+            Ok(engine::DayPlan {
+                date: date(d.date.as_ref())?,
+                day_type,
+                shifts,
+            })
+        })
+        .collect::<Result<_, Error>>()?;
+    Ok((
+        (employment, month),
+        Versioned {
+            version: p.version,
+            value: copies::PlanMonth {
+                employment,
+                person: PersonId(uuid(&p.person_id)?),
+                month,
+                days,
+            },
+        },
+    ))
+}
+
+impl Handler for Plans {
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT employment_id::text || ':' || to_char(month, 'YYYY-MM') FROM plans_copy")
+    }
+
+    async fn live(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let persons = decoded::<sch::PlanMonth>(batch)?
+            .iter()
+            .map(|p| uuid(&p.person_id))
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::notify_person_changed(conn, &persons).await?;
+        Ok(())
+    }
+
+    async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let rows = decoded::<sch::PlanMonth>(batch)?
+            .iter()
+            .map(plan_month)
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::upsert_plans(&mut *conn, &newest(rows)).await?;
+        let deleted = last_per_key(batch)
+            .into_iter()
+            .filter(|(_, payload)| payload.is_none())
+            .map(|(key, _)| plan_key(key))
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::delete_plans(conn, &deleted).await?;
+        Ok(())
+    }
+}
+
+type AbsenceRow = (Uuid, Versioned<(Uuid, Option<copies::EmploymentAbsence>)>);
+
+fn absence(a: &abs::Absence) -> Result<AbsenceRow, Error> {
+    use abs::AbsenceBehaviour as B;
+    let id = uuid(&a.id)?;
+    if a.state() != abs::AbsenceState::Approved {
+        return Ok((
+            id,
+            Versioned {
+                version: a.version,
+                value: (id, None),
+            },
+        ));
+    }
+    let behaviour = match a.behaviour() {
+        B::Unspecified => return Err(format!("absence {id}: unknown behaviour").into()),
+        B::AnnualLeave => engine::AbsenceBehaviour::AnnualLeave,
+        B::PaidAbsence => engine::AbsenceBehaviour::PaidAbsence,
+        B::Sick => engine::AbsenceBehaviour::Sick,
+        B::UnpaidAbsence => engine::AbsenceBehaviour::UnpaidAbsence,
+        B::Unexcused => engine::AbsenceBehaviour::Unexcused,
+        B::TimeOffOvertime11 => engine::AbsenceBehaviour::TimeOffOvertime1To1,
+        B::TimeOffOvertime15 => engine::AbsenceBehaviour::TimeOffOvertime1To1_5,
+        B::DayOffCompensation => engine::AbsenceBehaviour::DayOffCompensation {
+            for_date: date(a.for_date.as_ref())
+                .map_err(|e| format!("absence {id}: for_date: {e}"))?,
+        },
+        B::WorkEquivalent => engine::AbsenceBehaviour::WorkEquivalent,
+    };
+    let span = match a
+        .span
+        .as_ref()
+        .ok_or_else(|| format!("absence {id}: missing span"))?
+    {
+        abs::absence::Span::Days(d) => engine::AbsenceSpan::Days(engine::DateRange {
+            start: date(d.from.as_ref())?,
+            end: date(d.to.as_ref())?,
+        }),
+        abs::absence::Span::Hours(h) => engine::AbsenceSpan::Hours {
+            start: timestamp(h.start.as_ref())?,
+            end: timestamp(h.end.as_ref())?,
+        },
+    };
+    Ok((
+        id,
+        Versioned {
+            version: a.version,
+            value: (
+                id,
+                Some(copies::EmploymentAbsence {
+                    employment: EmploymentId(uuid(&a.employment_id)?),
+                    person: PersonId(uuid(&a.person_id)?),
+                    absence: engine::Absence {
+                        id: engine::AbsenceId(id),
+                        behaviour,
+                        span,
+                    },
+                }),
+            ),
+        },
+    ))
+}
+
+impl Handler for Absences {
+    fn copy_keys(&self) -> Option<&'static str> {
+        Some("SELECT id::text FROM absences_copy")
+    }
+
+    async fn live(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let persons = decoded::<abs::Absence>(batch)?
+            .iter()
+            .map(|a| uuid(&a.person_id))
+            .collect::<Result<Vec<_>, Error>>()?;
+        copies::notify_person_changed(conn, &persons).await?;
+        Ok(())
+    }
+
+    async fn handle(&self, conn: &mut PgConnection, batch: &[Received]) -> Result<(), Error> {
+        let rows = decoded::<abs::Absence>(batch)?
+            .iter()
+            .map(absence)
+            .collect::<Result<Vec<_>, Error>>()?;
+        let (approved, other): (Vec<_>, Vec<_>) =
+            newest(rows).into_iter().partition(|r| r.value.1.is_some());
+        let approved: Vec<_> = approved
+            .into_iter()
+            .filter_map(|r| {
+                r.value.1.map(|value| Versioned {
+                    version: r.version,
+                    value,
+                })
+            })
+            .collect();
+        let other: Vec<_> = other
+            .into_iter()
+            .map(|r| Versioned {
+                version: r.version,
+                value: r.value.0,
+            })
+            .collect();
+        copies::upsert_absences(&mut *conn, &approved).await?;
+        copies::delete_absences_before(&mut *conn, &other).await?;
+        copies::delete_copies(conn, CopyTable::Absences, &deleted(batch)?).await?;
         Ok(())
     }
 }

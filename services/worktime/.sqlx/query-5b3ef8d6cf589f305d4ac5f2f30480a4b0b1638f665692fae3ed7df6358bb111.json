@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM absences_copy a USING UNNEST($1::uuid[], $2::int8[]) AS k(id, version)\n         WHERE a.id = k.id AND a.version < k.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5b3ef8d6cf589f305d4ac5f2f30480a4b0b1638f665692fae3ed7df6358bb111"
+}
