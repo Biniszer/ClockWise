@@ -54,6 +54,9 @@ SELECT * FROM employments_copy WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 -- name: EmploymentsOfPerson :many
 SELECT * FROM employments_copy WHERE person_id = $1;
 
+-- name: EmploymentsOfPersons :many
+SELECT * FROM employments_copy WHERE person_id = ANY(sqlc.arg(persons)::uuid[]);
+
 -- name: EmploymentsInDepartments :many
 SELECT * FROM employments_copy e
 WHERE e.start_date <= sqlc.arg(until)::date AND (e.end_date IS NULL OR e.end_date >= sqlc.arg(since)::date)

@@ -22,8 +22,12 @@ static_resources:
                           route: { cluster: organization, prefix_rewrite: /v1/ }
                         - match: { prefix: /attendance/v1/ }
                           route: { cluster: attendance, prefix_rewrite: /v1/ }
+                        - match: { path: /schedules/v1/changes }
+                          route: { cluster: schedules, prefix_rewrite: /v1/changes, timeout: 0s, idle_timeout: 60s }
                         - match: { prefix: /schedules/v1/ }
                           route: { cluster: schedules, prefix_rewrite: /v1/ }
+                        - match: { path: /absences/v1/changes }
+                          route: { cluster: absences, prefix_rewrite: /v1/changes, timeout: 0s, idle_timeout: 60s }
                         - match: { prefix: /absences/v1/ }
                           route: { cluster: absences, prefix_rewrite: /v1/ }
                         - match:

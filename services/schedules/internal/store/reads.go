@@ -270,3 +270,39 @@ func coversAny(c checker, employments map[uuid.UUID]schedules.Employment, dates 
 	}
 	return false
 }
+
+func (s *Store) Watch(ctx context.Context, actor uuid.UUID, persons []uuid.UUID) error {
+	others := slices.DeleteFunc(slices.Clone(persons), func(p uuid.UUID) bool { return p == actor })
+	if len(others) == 0 {
+		return nil
+	}
+	return s.readTx(ctx, func(q *db.Queries) error {
+		w, err := loadWorld(ctx, q)
+		if err != nil {
+			return err
+		}
+		rows, err := q.EmploymentsOfPersons(ctx, others)
+		if err != nil {
+			return fmt.Errorf("load employments: %w", err)
+		}
+		employments, err := employmentsOf(rows)
+		if err != nil {
+			return err
+		}
+		a, err := s.access(ctx, q, w, actor)
+		if err != nil {
+			return err
+		}
+		c := a.checker(employments)
+		allowed := map[uuid.UUID]bool{}
+		for id, e := range employments {
+			allowed[e.Person] = allowed[e.Person] || c.covers(PermissionEdit, id, within(e, a.today))
+		}
+		for _, p := range others {
+			if !allowed[p] {
+				return ErrForbidden
+			}
+		}
+		return nil
+	})
+}

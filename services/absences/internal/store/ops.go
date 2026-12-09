@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/services/absences/gen/db"
 	"github.com/Biniszer/clockwise/services/absences/internal/absences"
 )
@@ -96,7 +97,7 @@ func (s *Store) SaveType(ctx context.Context, actor uuid.UUID, t absences.Type, 
 }
 
 func (s *Store) SetEntitlement(ctx context.Context, actor, employment uuid.UUID, year, days int) error {
-	return s.inTx(ctx, func(_ pgx.Tx, q *db.Queries) error {
+	return s.inTx(ctx, func(tx pgx.Tx, q *db.Queries) error {
 		e, w, err := s.employment(ctx, q, employment)
 		if err != nil {
 			return err
@@ -108,7 +109,10 @@ func (s *Store) SetEntitlement(ctx context.Context, actor, employment uuid.UUID,
 		if !a.covers(PermissionEntitlement, e, time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)) {
 			return ErrForbidden
 		}
-		return q.SetEntitlement(ctx, db.SetEntitlementParams{EmploymentID: employment, Year: int32(year), Days: int32(days)}) //nolint:gosec
+		if err := q.SetEntitlement(ctx, db.SetEntitlementParams{EmploymentID: employment, Year: int32(year), Days: int32(days)}); err != nil { //nolint:gosec
+			return err
+		}
+		return push.Notify(ctx, tx, []uuid.UUID{e.Person})
 	})
 }
 
@@ -230,6 +234,9 @@ func (s *Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, w world, e
 		return View{}, err
 	}
 	if err := publish(ctx, tx, w, e, t, row); err != nil {
+		return View{}, err
+	}
+	if err := push.Notify(ctx, tx, []uuid.UUID{e.Person}); err != nil {
 		return View{}, err
 	}
 	return View{Row: row, Behaviour: t.Behaviour, Minutes: r.Usage.Total(), Days: r.Usage.Days()}, nil
@@ -396,6 +403,9 @@ func (s *Store) transition(ctx context.Context, actor, id uuid.UUID, reason *str
 		if err := q.UpdateAbsence(ctx, db.UpdateAbsenceParams{ID: row.ID, State: row.State, Cancellation: row.Cancellation, Reason: row.Reason,
 			DecidedBy: row.DecidedBy, DecidedAt: row.DecidedAt, Version: row.Version}); err != nil {
 			return fmt.Errorf("update absence: %w", err)
+		}
+		if err := push.Notify(ctx, tx, []uuid.UUID{row.PersonID}); err != nil {
+			return err
 		}
 		if err := audit(ctx, q, row.ID, actor, now, action, reason, ws); err != nil {
 			return err

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/libs/go/infra/scope"
 	"github.com/Biniszer/clockwise/services/absences/gen/db"
 	commonv1 "github.com/Biniszer/clockwise/services/absences/gen/proto/clockwise/common/v1"
@@ -31,7 +32,7 @@ func Handlers() map[string]events.Handler {
 		TopicRoles:          each(byID(role)),
 		TopicRoleAssignment: each(byID(roleAssignment)),
 		TopicHolidays:       each(holidays),
-		TopicPlans:          each(plan),
+		TopicPlans:          push.Notifying(each(plan), planPerson),
 	}
 }
 
@@ -315,4 +316,16 @@ func plan(ctx context.Context, _ pgx.Tx, q *db.Queries, key string, payload []by
 		return err
 	}
 	return q.UpsertPlan(ctx, db.UpsertPlanParams{EmploymentID: employment, Month: month, PersonID: person, Minutes: raw, Version: p.Version})
+}
+
+func planPerson(r events.Received) (uuid.UUID, bool) {
+	if r.Payload == nil {
+		return uuid.Nil, false
+	}
+	var m schv1.PlanMonth
+	if err := proto.Unmarshal(r.Payload, &m); err != nil {
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(m.PersonId)
+	return id, err == nil
 }

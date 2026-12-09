@@ -230,6 +230,9 @@ func (c *Consumer) commit(ctx context.Context, partition int32, batch []Received
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if c.caughtUp() {
+		ctx = context.WithValue(ctx, liveKey{}, true)
+	}
 	if err := c.Handle(ctx, tx, batch); err != nil {
 		return err
 	}
@@ -284,4 +287,25 @@ func (c *Consumer) updateReady() {
 		}
 	}
 	c.ready.Store(true)
+}
+
+type liveKey struct{}
+
+func Live(ctx context.Context) bool {
+	live, _ := ctx.Value(liveKey{}).(bool)
+	return live
+}
+
+func (c *Consumer) caughtUp() bool {
+	if c.rebuild != nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for p, end := range c.target {
+		if c.next[p] < end {
+			return false
+		}
+	}
+	return true
 }

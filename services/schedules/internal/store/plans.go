@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/services/schedules/gen/db"
 	"github.com/Biniszer/clockwise/services/schedules/internal/schedules"
 )
@@ -129,10 +130,12 @@ func key(employment uuid.UUID, date string) (schedules.Key, error) {
 
 func (p *plans) save(ctx context.Context, tx pgx.Tx, q *db.Queries) ([]PublishedMonth, error) {
 	var out []PublishedMonth
+	var persons []uuid.UUID
 	for m, r := range p.rows {
 		if !r.dirty {
 			continue
 		}
+		persons = append(persons, r.person)
 		if r.bump {
 			r.version++
 		}
@@ -166,7 +169,7 @@ func (p *plans) save(ctx context.Context, tx pgx.Tx, q *db.Queries) ([]Published
 		}
 		return a.Month.Compare(b.Month)
 	})
-	return out, nil
+	return out, push.Notify(ctx, tx, persons)
 }
 
 type DraftInput struct {

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/libs/go/infra/scope"
 	"github.com/Biniszer/clockwise/services/schedules/gen/db"
 	absv1 "github.com/Biniszer/clockwise/services/schedules/gen/proto/clockwise/absences/v1"
@@ -30,8 +31,8 @@ func Handlers() map[string]events.Handler {
 		TopicRoles:          each(role),
 		TopicRoleAssignment: each(roleAssignment),
 		TopicHolidays:       raw(holidays),
-		TopicAbsences:       raw(absenceCopy),
-		TopicNorms:          raw(norm),
+		TopicAbsences:       push.Notifying(raw(absenceCopy), personOf(func() personed { return &absv1.Absence{} })),
+		TopicNorms:          push.Notifying(raw(norm), personOf(func() personed { return &wtv1.PeriodNorm{} })),
 	}
 }
 
@@ -352,4 +353,23 @@ func norm(ctx context.Context, q *db.Queries, key string, payload []byte) error 
 	}
 	return q.UpsertNorm(ctx, db.UpsertNormParams{EmploymentID: employment, FromDate: date(m.From), ToDate: date(m.To), PersonID: person,
 		NormMinutes: m.NormMinutes, Version: m.Version})
+}
+
+type personed interface {
+	proto.Message
+	GetPersonId() string
+}
+
+func personOf(empty func() personed) func(events.Received) (uuid.UUID, bool) {
+	return func(r events.Received) (uuid.UUID, bool) {
+		if r.Payload == nil {
+			return uuid.Nil, false
+		}
+		m := empty()
+		if err := proto.Unmarshal(r.Payload, m); err != nil {
+			return uuid.Nil, false
+		}
+		id, err := uuid.Parse(m.GetPersonId())
+		return id, err == nil
+	}
 }

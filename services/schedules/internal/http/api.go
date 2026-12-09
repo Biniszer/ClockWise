@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/services/schedules/gen/api"
 	"github.com/Biniszer/clockwise/services/schedules/internal/schedules"
 	"github.com/Biniszer/clockwise/services/schedules/internal/store"
@@ -20,6 +21,7 @@ import (
 
 type API struct {
 	store *store.Store
+	hub   *push.Hub
 }
 
 var _ api.ServerInterface = API{}
