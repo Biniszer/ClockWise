@@ -97,10 +97,252 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+  /v1/templates:
+    get:
+      operationId: listTemplates
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Templates' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/templates/{templateId}:
+    put:
+      operationId: updateTemplate
+      parameters:
+        - { $ref: '#/components/parameters/TemplateId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteTemplate
+      parameters:
+        - { $ref: '#/components/parameters/TemplateId' }
+      responses:
+        '204': { description: No Content }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/templates/{templateId}/applications:
+    post:
+      operationId: applyTemplate
+      parameters:
+        - { $ref: '#/components/parameters/TemplateId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateApplication' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Warnings' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/copies:
+    post:
+      operationId: copyPeriod
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeriodCopy' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Warnings' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/me/availability/{date}:
+    put:
+      operationId: setAvailability
+      parameters:
+        - { $ref: '#/components/parameters/Date' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AvailabilityInput' }
+      responses:
+        '204': { description: No Content }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearAvailability
+      parameters:
+        - { $ref: '#/components/parameters/Date' }
+      responses:
+        '204': { description: No Content }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/swaps:
+    post:
+      operationId: requestSwap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SwapRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SwapResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/swaps/candidates:
+    get:
+      operationId: swapCandidates
+      parameters:
+        - name: employmentId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Candidates' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/swaps/pending:
+    get:
+      operationId: pendingSwaps
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Swaps' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /v1/swaps/{swapId}/answer:
+    post:
+      operationId: answerSwap
+      parameters:
+        - { $ref: '#/components/parameters/SwapId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Answer' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SwapResult' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/swaps/{swapId}/decision:
+    post:
+      operationId: decideSwap
+      parameters:
+        - { $ref: '#/components/parameters/SwapId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SwapDecision' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SwapResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/swaps/{swapId}/withdraw:
+    post:
+      operationId: withdrawSwap
+      parameters:
+        - { $ref: '#/components/parameters/SwapId' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SwapResult' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
+    TemplateId:
+      name: templateId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    SwapId:
+      name: swapId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Date:
+      name: date
+      in: path
+      required: true
+      schema: { type: string, format: date }
     DepartmentId:
       name: departmentId
       in: path
@@ -211,7 +453,8 @@ components:
           items: { $ref: '#/components/schemas/DraftKey' }
     WarningKind:
       type: string
-      enum: [collision, rest_daily, rest_weekly, outside_employment]
+      enum: [collision, rest_daily, rest_weekly, outside_employment, unavailable, absence, period_norm, late_publication,
+        holiday_work]
     WarningDetail:
       type: object
       properties:
@@ -221,6 +464,9 @@ components:
         restMinutes: { type: integer }
         week: { type: string, format: date }
         longestRestMinutes: { type: integer }
+        plannedMinutes: { type: integer }
+        normMinutes: { type: integer }
+        periodTo: { type: string, format: date }
     Warning:
       type: object
       required: [kind, employmentId, date, detail]
@@ -238,9 +484,13 @@ components:
           items: { $ref: '#/components/schemas/Warning' }
     GridDay:
       type: object
-      required: [date, warnings]
+      required: [date, warnings, absences]
       properties:
         date: { type: string, format: date }
+        absences:
+          type: array
+          items: { $ref: '#/components/schemas/DayAbsence' }
+        unavailable: { $ref: '#/components/schemas/Availability' }
         published: { $ref: '#/components/schemas/PublishedDay' }
         draft: { $ref: '#/components/schemas/Day' }
         warnings:
@@ -248,8 +498,9 @@ components:
           items: { $ref: '#/components/schemas/Warning' }
     GridEmployment:
       type: object
-      required: [employmentId, personId, firstName, lastName, days]
+      required: [employmentId, personId, firstName, lastName, days, summary]
       properties:
+        summary: { $ref: '#/components/schemas/Summary' }
         employmentId: { type: string, format: uuid }
         personId: { type: string, format: uuid }
         firstName: { type: string }
@@ -314,8 +565,166 @@ components:
           items: { $ref: '#/components/schemas/PersonDay' }
     PersonSchedule:
       type: object
-      required: [employments]
+      required: [employments, availability, swaps]
       properties:
+        availability:
+          type: array
+          items: { $ref: '#/components/schemas/Availability' }
+        swaps:
+          type: array
+          items: { $ref: '#/components/schemas/Swap' }
         employments:
           type: array
           items: { $ref: '#/components/schemas/PersonEmployment' }
+    DayAbsence:
+      type: object
+      required: [id, typeId, behaviour, state]
+      properties:
+        id: { type: string, format: uuid }
+        typeId: { type: string, format: uuid }
+        behaviour: { type: string }
+        state: { type: string, enum: [submitted, approved] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    Availability:
+      type: object
+      required: [date]
+      properties:
+        date: { type: string, format: date }
+        startTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        endTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        note: { type: string, maxLength: 500 }
+    Summary:
+      type: object
+      required: [plannedMinutes, warnings]
+      properties:
+        plannedMinutes: { type: integer }
+        normMinutes: { type: integer }
+        warnings: { type: integer }
+    TemplateInput:
+      type: object
+      required: [name, days]
+      properties:
+        name: { type: string, minLength: 1 }
+        days:
+          type: array
+          minItems: 1
+          maxItems: 366
+          items: { $ref: '#/components/schemas/Day' }
+    Template:
+      type: object
+      required: [id, name, days]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        days:
+          type: array
+          items: { $ref: '#/components/schemas/Day' }
+    Templates:
+      type: object
+      required: [templates]
+      properties:
+        templates:
+          type: array
+          items: { $ref: '#/components/schemas/Template' }
+    TemplateApplication:
+      type: object
+      required: [from, to, cycleStart, employments]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        cycleStart: { type: string, format: date }
+        employments:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [employmentId, offset]
+            properties:
+              employmentId: { type: string, format: uuid }
+              offset: { type: integer, minimum: 0 }
+    PeriodCopy:
+      type: object
+      required: [sourceFrom, sourceTo, targetFrom]
+      properties:
+        employmentIds:
+          type: array
+          maxItems: 500
+          items: { type: string, format: uuid }
+        departmentId: { type: string, format: uuid }
+        sourceFrom: { type: string, format: date }
+        sourceTo: { type: string, format: date }
+        targetFrom: { type: string, format: date }
+    AvailabilityInput:
+      type: object
+      properties:
+        startTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        endTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        note: { type: string, maxLength: 500 }
+    SwapRequest:
+      type: object
+      required: [kind, requesterEmploymentId, requesterDate, partnerEmploymentId]
+      properties:
+        kind: { type: string, enum: [swap, give] }
+        requesterEmploymentId: { type: string, format: uuid }
+        requesterDate: { type: string, format: date }
+        partnerEmploymentId: { type: string, format: uuid }
+        partnerDate: { type: string, format: date }
+    Swap:
+      type: object
+      required: [id, kind, requesterEmploymentId, requesterPersonId, requesterDate, partnerEmploymentId, partnerPersonId, state, stale, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [swap, give] }
+        requesterEmploymentId: { type: string, format: uuid }
+        requesterPersonId: { type: string, format: uuid }
+        requesterDate: { type: string, format: date }
+        partnerEmploymentId: { type: string, format: uuid }
+        partnerPersonId: { type: string, format: uuid }
+        partnerDate: { type: string, format: date }
+        state: { type: string, enum: [requested, accepted, rejected_by_partner, approved, rejected, withdrawn] }
+        stale: { type: boolean }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+    SwapResult:
+      type: object
+      required: [swap, warnings]
+      properties:
+        swap: { $ref: '#/components/schemas/Swap' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+    Swaps:
+      type: object
+      required: [swaps]
+      properties:
+        swaps:
+          type: array
+          items: { $ref: '#/components/schemas/SwapResult' }
+    Answer:
+      type: object
+      required: [accept]
+      properties:
+        accept: { type: boolean }
+    SwapDecision:
+      type: object
+      required: [approve]
+      properties:
+        approve: { type: boolean }
+        reason: { type: string, maxLength: 1000 }
+    Candidate:
+      type: object
+      required: [employmentId, personId, firstName, lastName]
+      properties:
+        employmentId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+    Candidates:
+      type: object
+      required: [candidates]
+      properties:
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/Candidate' }

@@ -29,6 +29,9 @@ const (
 	TopicEmployments    = "organization.employments"
 	TopicRoles          = "organization.roles"
 	TopicRoleAssignment = "organization.role-assignments"
+	TopicHolidays       = "organization.holidays"
+	TopicAbsences       = "absences.absences"
+	TopicNorms          = "worktime.period-norms"
 	planMonthType       = "clockwise.schedules.plan_month.v1"
 )
 

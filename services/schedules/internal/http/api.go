@@ -46,9 +46,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var day *store.DayError
 	var collision *store.CollisionError
 	var warnings *store.WarningsError
+	var swap *store.SwapBlockedError
 	switch {
 	case errors.As(err, &day):
-		problem(w, r, http.StatusBadRequest, day.Err.Code, fmt.Sprintf("days[%d]: %s", day.Index, day.Err.Detail))
+		problem(w, r, http.StatusBadRequest, day.Err.Code, fmt.Sprintf("[%d]: %s", day.Index, day.Err.Detail))
 	case errors.Is(err, store.ErrRange):
 		problem(w, r, http.StatusBadRequest, "invalid_range", err.Error())
 	case errors.Is(err, store.ErrForbidden):
@@ -63,6 +64,20 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		publicationProblem(w, r, http.StatusConflict, "collision", collision.Warnings)
 	case errors.As(err, &warnings):
 		publicationProblem(w, r, http.StatusUnprocessableEntity, "warnings_not_accepted", warnings.Warnings)
+	case errors.As(err, &swap):
+		problem(w, r, http.StatusUnprocessableEntity, swap.Code, "")
+	case errors.Is(err, store.ErrStale):
+		problem(w, r, http.StatusConflict, "stale", "")
+	case errors.Is(err, store.ErrInvalidState):
+		problem(w, r, http.StatusConflict, "invalid_state", "")
+	case errors.Is(err, store.ErrDayPublished):
+		problem(w, r, http.StatusConflict, "day_published", "")
+	case errors.Is(err, store.ErrReasonRequired):
+		problem(w, r, http.StatusBadRequest, "reason_required", "")
+	case errors.Is(err, store.ErrUnknownTemplate):
+		problem(w, r, http.StatusNotFound, "unknown_template", "")
+	case errors.Is(err, store.ErrUnknownSwap):
+		problem(w, r, http.StatusNotFound, "unknown_swap", "")
 	default:
 		slog.ErrorContext(r.Context(), "request failed", "error", err)
 		problem(w, r, http.StatusInternalServerError, "internal", "")
@@ -93,7 +108,12 @@ func date(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t} }
 func warningsOut(ws []schedules.Warning) []api.Warning {
 	out := make([]api.Warning, 0, len(ws))
 	for _, w := range ws {
-		d := api.WarningDetail{From: w.From, To: w.To, OtherEmploymentId: w.Other, RestMinutes: w.RestMinutes, LongestRestMinutes: w.LongestRestMinutes}
+		d := api.WarningDetail{From: w.From, To: w.To, OtherEmploymentId: w.Other, RestMinutes: w.RestMinutes, LongestRestMinutes: w.LongestRestMinutes,
+			PlannedMinutes: w.PlannedMinutes, NormMinutes: w.NormMinutes}
+		if w.PeriodTo != nil {
+			t := date(*w.PeriodTo)
+			d.PeriodTo = &t
+		}
 		if w.Week != nil {
 			week := date(*w.Week)
 			d.Week = &week
@@ -127,9 +147,10 @@ func (a API) GetDepartmentSchedule(w http.ResponseWriter, r *http.Request, depar
 	}
 	out := api.DepartmentSchedule{Employments: []api.GridEmployment{}, Months: []api.MonthState{}}
 	for _, e := range g.Employments {
-		ge := api.GridEmployment{EmploymentId: e.Employment, PersonId: e.Person, FirstName: e.FirstName, LastName: e.LastName, Days: []api.GridDay{}}
+		ge := api.GridEmployment{EmploymentId: e.Employment, PersonId: e.Person, FirstName: e.FirstName, LastName: e.LastName, Days: []api.GridDay{},
+			Summary: api.Summary{PlannedMinutes: e.Planned, NormMinutes: e.Norm, Warnings: e.Warnings}}
 		for _, d := range e.Days {
-			gd := api.GridDay{Date: date(d.Date), Warnings: warningsOut(d.Warnings)}
+			gd := api.GridDay{Date: date(d.Date), Warnings: warningsOut(d.Warnings), Absences: absencesOut(d.Absences), Unavailable: availabilityOut(d.Unavailable)}
 			if d.Published != nil {
 				gd.Published = &api.PublishedDay{DayType: api.DayType(d.Published.DayType), Shifts: shiftsOut(d.Published.Shifts), Changed: d.Published.Changed}
 			}
@@ -208,13 +229,19 @@ func (a API) Publish(w http.ResponseWriter, r *http.Request, department api.Depa
 }
 
 func (a API) GetPersonSchedule(w http.ResponseWriter, r *http.Request, person openapi_types.UUID, params api.GetPersonScheduleParams) {
-	employments, err := a.store.PersonSchedule(r.Context(), actor(r), person, params.From.Time, params.To.Time)
+	view, err := a.store.PersonSchedule(r.Context(), actor(r), person, params.From.Time, params.To.Time)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	out := api.PersonSchedule{Employments: []api.PersonEmployment{}}
-	for _, e := range employments {
+	out := api.PersonSchedule{Employments: []api.PersonEmployment{}, Availability: []api.Availability{}, Swaps: []api.Swap{}}
+	for _, u := range view.Availability {
+		out.Availability = append(out.Availability, *availabilityOut(&u))
+	}
+	for _, s := range view.Swaps {
+		out.Swaps = append(out.Swaps, swapOut(s))
+	}
+	for _, e := range view.Employments {
 		pe := api.PersonEmployment{EmploymentId: e.Employment, Days: []api.PersonDay{}}
 		for _, d := range e.Days {
 			pe.Days = append(pe.Days, api.PersonDay{Date: date(d.Date), DayType: api.DayType(d.Day.DayType), Shifts: shiftsOut(d.Day.Shifts), Changed: d.Day.Changed})
@@ -223,3 +250,5 @@ func (a API) GetPersonSchedule(w http.ResponseWriter, r *http.Request, person op
 	}
 	reply(w, http.StatusOK, out)
 }
+
+func jsonDecode(r *http.Request, v any) error { return json.NewDecoder(r.Body).Decode(v) }

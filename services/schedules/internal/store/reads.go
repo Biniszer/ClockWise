@@ -15,10 +15,12 @@ import (
 )
 
 type GridDay struct {
-	Date      time.Time
-	Published *schedules.Day
-	Draft     *schedules.Day
-	Warnings  []schedules.Warning
+	Date        time.Time
+	Published   *schedules.Day
+	Draft       *schedules.Day
+	Warnings    []schedules.Warning
+	Absences    []schedules.AbsenceCopy
+	Unavailable *schedules.Unavailability
 }
 
 type GridEmployment struct {
@@ -27,6 +29,9 @@ type GridEmployment struct {
 	FirstName  string
 	LastName   string
 	Days       []GridDay
+	Planned    int
+	Norm       *int
+	Warnings   int
 }
 
 type MonthState struct {
@@ -113,6 +118,13 @@ func (s *Store) DepartmentSchedule(ctx context.Context, actor, department uuid.U
 			for _, d := range dates {
 				r := p.row(p.employments[e], d)
 				gd := GridDay{Date: d, Warnings: warningsOf(warnings, schedules.Key{Employment: e, Date: d})}
+				gd.Unavailable = p.unavailable(employmentPerson[e], d)
+				abs, err := p.absencesOn(e, d)
+				if err != nil {
+					return err
+				}
+				gd.Absences = abs
+				ge.Warnings += len(gd.Warnings)
 				if pub, ok := r.published[d.Format(time.DateOnly)]; ok {
 					l := pub.Local()
 					gd.Published = &l
@@ -123,6 +135,9 @@ func (s *Store) DepartmentSchedule(ctx context.Context, actor, department uuid.U
 				st := states[schedules.MonthOf(d)]
 				states[schedules.MonthOf(d)] = [2]bool{st[0] || gd.Published != nil, st[1] || gd.Draft != nil}
 				ge.Days = append(ge.Days, gd)
+			}
+			if ge.Planned, ge.Norm, err = p.summary(e, dates[0], dates[len(dates)-1]); err != nil {
+				return err
 			}
 			g.Employments = append(g.Employments, ge)
 		}
@@ -195,12 +210,18 @@ type PersonDay struct {
 	Day  schedules.Day
 }
 
-func (s *Store) PersonSchedule(ctx context.Context, actor, person uuid.UUID, from, to time.Time) ([]PersonEmployment, error) {
+type PersonView struct {
+	Employments  []PersonEmployment
+	Availability []schedules.Unavailability
+	Swaps        []Swap
+}
+
+func (s *Store) PersonSchedule(ctx context.Context, actor, person uuid.UUID, from, to time.Time) (PersonView, error) {
 	dates, err := days(from, to)
 	if err != nil {
-		return nil, err
+		return PersonView{}, err
 	}
-	var out []PersonEmployment
+	var out PersonView
 	err = s.readTx(ctx, func(q *db.Queries) error {
 		w, err := loadWorld(ctx, q)
 		if err != nil {
@@ -226,9 +247,15 @@ func (s *Store) PersonSchedule(ctx context.Context, actor, person uuid.UUID, fro
 					pe.Days = append(pe.Days, PersonDay{Date: d, Day: day.Local()})
 				}
 			}
-			out = append(out, pe)
+			out.Employments = append(out.Employments, pe)
 		}
-		return nil
+		for _, u := range p.extras.Unavailable {
+			if u.Person == person {
+				out.Availability = append(out.Availability, u)
+			}
+		}
+		out.Swaps, err = s.swapsOf(ctx, q, person)
+		return err
 	})
 	return out, err
 }

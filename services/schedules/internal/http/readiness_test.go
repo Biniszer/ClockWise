@@ -70,7 +70,14 @@ func TestSC12ReadinessOutboxAndRepublish(t *testing.T) {
 	}
 	defer producer.Close()
 	for topic := range store.Handlers() {
-		if err := producer.ProduceSync(ctx, &kgo.Record{Topic: topic, Key: []byte(uuid.Must(uuid.NewV7()).String())}).FirstErr(); err != nil {
+		key := uuid.Must(uuid.NewV7()).String()
+		switch topic {
+		case store.TopicNorms:
+			key += ":2026-06-01"
+		case store.TopicHolidays:
+			key = "2026"
+		}
+		if err := producer.ProduceSync(ctx, &kgo.Record{Topic: topic, Key: []byte(key)}).FirstErr(); err != nil {
 			t.Fatal(err)
 		}
 	}

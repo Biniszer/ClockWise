@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,8 +14,10 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/scope"
 	"github.com/Biniszer/clockwise/services/schedules/gen/db"
+	absv1 "github.com/Biniszer/clockwise/services/schedules/gen/proto/clockwise/absences/v1"
 	commonv1 "github.com/Biniszer/clockwise/services/schedules/gen/proto/clockwise/common/v1"
 	orgv1 "github.com/Biniszer/clockwise/services/schedules/gen/proto/clockwise/organization/v1"
+	wtv1 "github.com/Biniszer/clockwise/services/schedules/gen/proto/clockwise/worktime/v1"
 	"github.com/Biniszer/clockwise/services/schedules/internal/schedules"
 )
 
@@ -26,6 +29,9 @@ func Handlers() map[string]events.Handler {
 		TopicEmployments:    each(employment),
 		TopicRoles:          each(role),
 		TopicRoleAssignment: each(roleAssignment),
+		TopicHolidays:       raw(holidays),
+		TopicAbsences:       raw(absenceCopy),
+		TopicNorms:          raw(norm),
 	}
 }
 
@@ -84,7 +90,7 @@ func person(ctx context.Context, tx pgx.Tx, q *db.Queries, id uuid.UUID, payload
 	if err := dropPlans(ctx, tx, q, rows); err != nil {
 		return err
 	}
-	for _, step := range []func(context.Context, uuid.UUID) error{q.DeletePerson, q.DeleteIdentities, q.DeleteEmploymentsOfPerson} {
+	for _, step := range []func(context.Context, uuid.UUID) error{q.DeletePerson, q.DeleteIdentities, q.DeleteEmploymentsOfPerson, q.DeleteAvailabilityOfPerson, q.DeleteSwapsOfPerson} {
 		if err := step(ctx, id); err != nil {
 			return err
 		}
@@ -244,4 +250,106 @@ func roleAssignment(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, 
 	return q.UpsertRoleAssignment(ctx, db.UpsertRoleAssignmentParams{
 		ID: id, EmploymentID: employment, RoleID: roleID, Scope: raw, Version: m.Version,
 	})
+}
+
+func raw(handle func(ctx context.Context, q *db.Queries, key string, payload []byte) error) events.Handler {
+	return func(ctx context.Context, tx pgx.Tx, batch []events.Received) error {
+		q := db.New(tx)
+		for _, r := range batch {
+			if err := handle(ctx, q, string(r.Key), r.Payload); err != nil {
+				return fmt.Errorf("%s %s: %w", r.Topic, r.Key, err)
+			}
+		}
+		return nil
+	}
+}
+
+func holidays(ctx context.Context, q *db.Queries, key string, payload []byte) error {
+	var year int32
+	if _, err := fmt.Sscanf(key, "%d", &year); err != nil {
+		return fmt.Errorf("holidays key: %w", err)
+	}
+	if payload == nil {
+		return q.DeleteHolidays(ctx, year)
+	}
+	var m orgv1.Holidays
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return err
+	}
+	dates := make([]time.Time, 0, len(m.Days))
+	for _, d := range m.Days {
+		dates = append(dates, date(d.Date))
+	}
+	return q.UpsertHolidays(ctx, db.UpsertHolidaysParams{Year: year, Dates: dates, Version: m.Version})
+}
+
+var absenceStates = map[absv1.AbsenceState]string{
+	absv1.AbsenceState_ABSENCE_STATE_SUBMITTED: "submitted",
+	absv1.AbsenceState_ABSENCE_STATE_APPROVED:  "approved",
+}
+
+func absenceCopy(ctx context.Context, q *db.Queries, key string, payload []byte) error {
+	id, err := uuid.Parse(key)
+	if err != nil {
+		return err
+	}
+	var m absv1.Absence
+	if payload != nil {
+		if err := proto.Unmarshal(payload, &m); err != nil {
+			return err
+		}
+	}
+	state, live := absenceStates[m.State]
+	if payload == nil || !live {
+		return q.DeleteAbsence(ctx, id)
+	}
+	params := db.UpsertAbsenceParams{ID: id, Behaviour: strings.ToLower(strings.TrimPrefix(m.Behaviour.String(), "ABSENCE_BEHAVIOUR_")),
+		State: state, Version: m.Version}
+	for _, f := range []struct {
+		s string
+		v *uuid.UUID
+	}{{m.EmploymentId, &params.EmploymentID}, {m.PersonId, &params.PersonID}, {m.TypeId, &params.TypeID}} {
+		if *f.v, err = uuid.Parse(f.s); err != nil {
+			return err
+		}
+	}
+	switch span := m.Span.(type) {
+	case *absv1.Absence_Days:
+		params.FromDate, params.ToDate = date(span.Days.From), date(span.Days.To)
+	case *absv1.Absence_Hours:
+		start, end := span.Hours.Start.AsTime(), span.Hours.End.AsTime()
+		params.StartsAt, params.EndsAt = &start, &end
+		params.FromDate, params.ToDate = schedules.Date(start).AddDate(0, 0, -1), schedules.Date(end).AddDate(0, 0, 1)
+	default:
+		return fmt.Errorf("absence %s without span", id)
+	}
+	return q.UpsertAbsence(ctx, params)
+}
+
+func norm(ctx context.Context, q *db.Queries, key string, payload []byte) error {
+	e, f, ok := strings.Cut(key, ":")
+	if !ok {
+		return fmt.Errorf("period norm key %q", key)
+	}
+	employment, err := uuid.Parse(e)
+	if err != nil {
+		return err
+	}
+	from, err := time.Parse(time.DateOnly, f)
+	if err != nil {
+		return err
+	}
+	if payload == nil {
+		return q.DeleteNorm(ctx, db.DeleteNormParams{EmploymentID: employment, FromDate: from})
+	}
+	var m wtv1.PeriodNorm
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return err
+	}
+	person, err := uuid.Parse(m.PersonId)
+	if err != nil {
+		return err
+	}
+	return q.UpsertNorm(ctx, db.UpsertNormParams{EmploymentID: employment, FromDate: date(m.From), ToDate: date(m.To), PersonID: person,
+		NormMinutes: m.NormMinutes, Version: m.Version})
 }

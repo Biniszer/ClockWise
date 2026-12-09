@@ -71,4 +71,7 @@ UNION SELECT DISTINCT person_id::text FROM plan_months`,
 UNION SELECT DISTINCT employment_id::text FROM plan_months`,
 	TopicRoles:          `SELECT id::text FROM roles_copy`,
 	TopicRoleAssignment: `SELECT id::text FROM role_assignments_copy`,
+	TopicHolidays:       `SELECT year::text FROM holidays_copy`,
+	TopicAbsences:       `SELECT id::text FROM absences_copy`,
+	TopicNorms:          `SELECT employment_id::text || ':' || to_char(from_date, 'YYYY-MM-DD') FROM period_norms_copy`,
 }

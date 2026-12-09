@@ -45,7 +45,7 @@ var (
 	dbSeq   atomic.Int64
 	signing *rsa.PrivateKey
 	jwks    *httptest.Server
-	today   = time.Date(2026, time.June, 1, 10, 0, 0, 0, time.UTC)
+	today   = time.Date(2026, time.May, 20, 10, 0, 0, 0, time.UTC)
 )
 
 func TestMain(m *testing.M) {
@@ -506,8 +506,8 @@ func TestSC08PastDayNeedsEditPast(t *testing.T) {
 	m := e.manager("piotr", organizationScope())
 	past := e.manager("ola", organizationScope(), store.PermissionEditPast)
 	a := e.employment(e.person("anna"), e.a, nil)
-	e.call("PUT", "/v1/drafts", m, map[string]any{"days": []any{draft(a, "2026-05-29", shift{"06:00", "14:00", nil})}}).expect(t, http.StatusForbidden, "past_day")
-	e.save(past, draft(a, "2026-05-29", shift{"06:00", "14:00", nil}))
+	e.call("PUT", "/v1/drafts", m, map[string]any{"days": []any{draft(a, "2026-05-15", shift{"06:00", "14:00", nil})}}).expect(t, http.StatusForbidden, "past_day")
+	e.save(past, draft(a, "2026-05-15", shift{"06:00", "14:00", nil}))
 	e.publish(m, e.a, "2026-05-01", "2026-05-31", false).expect(t, http.StatusForbidden, "past_day")
 	e.publish(past, e.a, "2026-05-01", "2026-05-31", false).expect(t, http.StatusOK)
 	if n := e.count(`SELECT count(*) FROM plan_audit WHERE kind = 'publish_past'`); n != 1 {
@@ -609,4 +609,27 @@ func TestCopiesAcceptEmptyLists(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM roles_copy WHERE permissions = '{}'`); n != 1 {
 		t.Fatalf("roles with no permissions = %d", n)
 	}
+}
+
+func (e env) feedKey(topic, key string, msg proto.Message) {
+	e.t.Helper()
+	ctx := context.Background()
+	payload, err := proto.Marshal(msg)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		return store.Handlers()[topic](ctx, tx, []events.Received{{Topic: topic, Key: []byte(key), Payload: payload}})
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e env) personOf(subject string) uuid.UUID {
+	e.t.Helper()
+	var id uuid.UUID
+	if err := e.pool.QueryRow(context.Background(), `SELECT person_id FROM identities_copy WHERE $1 = ANY(subjects)`, subject).Scan(&id); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
 }

@@ -19,6 +19,11 @@ const (
 	RestDaily         WarningKind = "rest_daily"
 	RestWeekly        WarningKind = "rest_weekly"
 	OutsideEmployment WarningKind = "outside_employment"
+	Unavailable       WarningKind = "unavailable"
+	Absence           WarningKind = "absence"
+	PeriodNorm        WarningKind = "period_norm"
+	LatePublication   WarningKind = "late_publication"
+	HolidayWork       WarningKind = "holiday_work"
 )
 
 type Warning struct {
@@ -31,6 +36,9 @@ type Warning struct {
 	RestMinutes        *int        `json:"restMinutes,omitempty"`
 	Week               *time.Time  `json:"week,omitempty"`
 	LongestRestMinutes *int        `json:"longestRestMinutes,omitempty"`
+	PlannedMinutes     *int        `json:"plannedMinutes,omitempty"`
+	NormMinutes        *int        `json:"normMinutes,omitempty"`
+	PeriodTo           *time.Time  `json:"periodTo,omitempty"`
 }
 
 type Layer map[Key]Day

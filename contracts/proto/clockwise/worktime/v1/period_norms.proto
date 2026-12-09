@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package clockwise.worktime.v1;
+
+import "clockwise/common/v1/types.proto";
+
+message PeriodNorm {
+  string employment_id = 1;
+  string person_id = 2;
+  clockwise.common.v1.Date from = 3;
+  clockwise.common.v1.Date to = 4;
+  int32 norm_minutes = 5;
+  int64 version = 6;
+}
