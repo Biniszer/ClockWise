@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT topic, partition, next_offset FROM consumer_offsets",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "topic",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "consumer_offsets",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "partition",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "consumer_offsets",
+            "name": "partition"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "next_offset",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "consumer_offsets",
+            "name": "next_offset"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a4aaa6ba7390c8888d2af29b0309904cfa52a5958cb5604ecafcea960712abb6"
+}

@@ -228,7 +228,7 @@ impl Handler for Employments {
             .iter()
             .map(|e| uuid(&e.person_id))
             .collect::<Result<Vec<_>, Error>>()?;
-        copies::persons_changed(conn, &persons).await?;
+        copies::persons_changed(conn, &persons, copies::ChangeSource::Organization).await?;
         Ok(())
     }
 
@@ -245,7 +245,7 @@ impl Handler for Employments {
 
 impl Handler for Departments {
     async fn live(&self, conn: &mut PgConnection, _batch: &[Received]) -> Result<(), Error> {
-        copies::all_persons_changed(conn).await?;
+        copies::all_persons_changed(conn, copies::ChangeSource::Organization).await?;
         Ok(())
     }
 
@@ -261,7 +261,7 @@ impl Handler for Departments {
 
 impl Handler for Holidays {
     async fn live(&self, conn: &mut PgConnection, _batch: &[Received]) -> Result<(), Error> {
-        copies::all_persons_changed(conn).await?;
+        copies::all_persons_changed(conn, copies::ChangeSource::Organization).await?;
         Ok(())
     }
 
@@ -591,7 +591,7 @@ impl Handler for AttendanceEvents {
             .iter()
             .map(|e| uuid(&e.person_id))
             .collect::<Result<Vec<_>, Error>>()?;
-        copies::persons_changed(conn, &persons).await?;
+        copies::persons_changed(conn, &persons, copies::ChangeSource::AttendanceEvent).await?;
         Ok(())
     }
 
@@ -685,7 +685,7 @@ impl Handler for Plans {
             .iter()
             .map(|p| uuid(&p.person_id))
             .collect::<Result<Vec<_>, Error>>()?;
-        copies::persons_changed(conn, &persons).await?;
+        copies::persons_changed(conn, &persons, copies::ChangeSource::Plan).await?;
         Ok(())
     }
 
@@ -778,7 +778,7 @@ impl Handler for Absences {
             .iter()
             .map(|a| uuid(&a.person_id))
             .collect::<Result<Vec<_>, Error>>()?;
-        copies::persons_changed(conn, &persons).await?;
+        copies::persons_changed(conn, &persons, copies::ChangeSource::Absence).await?;
         Ok(())
     }
 

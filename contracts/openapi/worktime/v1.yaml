@@ -5,6 +5,81 @@ info:
 servers:
 - url: /worktime
 paths:
+  /v1/closing-jobs/{id}:
+    get:
+      operationId: closing_job
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/closings:
+    post:
+      operationId: request_closing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewClosing'
+        required: true
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosingAccepted'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/correction-requests:
     get:
       operationId: list_requests
@@ -1122,6 +1197,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Segment'
+    ClosingAccepted:
+      type: object
+      required:
+      - jobId
+      properties:
+        jobId:
+          type: string
+          format: uuid
     Correction:
       type: object
       required:
@@ -1562,6 +1645,39 @@ components:
             type: string
             enum:
             - time_zone_conflict
+    Job:
+      type: object
+      required:
+      - id
+      - done
+      - waitingForCopies
+      properties:
+        done:
+          type: boolean
+        id:
+          type: string
+          format: uuid
+        result:
+          oneOf:
+          - $ref: '#/components/schemas/JobResult'
+          - type: 'null'
+        waitingForCopies:
+          type: boolean
+    JobResult:
+      type: object
+      required:
+      - closed
+      - rejected
+      properties:
+        closed:
+          type: array
+          items:
+            type: string
+            format: uuid
+        rejected:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rejected'
     KpViolation:
       type: object
       required:
@@ -1624,6 +1740,26 @@ components:
           $ref: '#/components/schemas/AttendanceEventKind'
         remote:
           type: boolean
+    NewClosing:
+      type: object
+      required:
+      - periodContaining
+      properties:
+        departmentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        employmentIds:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+            format: uuid
+        periodContaining:
+          type: string
+          format: date
     NewCorrection:
       type: object
       required:
@@ -1839,6 +1975,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Blocking'
+        closingJob:
+          type:
+          - string
+          - 'null'
+          format: uuid
         code:
           type:
           - string
@@ -2094,6 +2235,22 @@ components:
           - 'null'
           items:
             $ref: '#/components/schemas/KpViolation'
+    Rejected:
+      type: object
+      required:
+      - employmentId
+      - code
+      - blocking
+      properties:
+        blocking:
+          type: array
+          items:
+            $ref: '#/components/schemas/Blocking'
+        code:
+          type: string
+        employmentId:
+          type: string
+          format: uuid
     Segment:
       type: object
       required:

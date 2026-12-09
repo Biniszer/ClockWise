@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE closing_jobs SET state = 'done', result = $2, done_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2c2f5434721fac4813b34b4edcba4f84e1a756a708dcd4652b4d4fb694df8ff"
+}

@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, requested_by, via_approval, employments,\n                  period_containing AS \"day: jiff_sqlx::Date\", snapshot AS \"snapshot: Json<Snapshot>\"\n           FROM closing_jobs WHERE state = 'pending' ORDER BY requested_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closing_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "requested_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closing_jobs",
+            "name": "requested_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "via_approval",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "closing_jobs",
+            "name": "via_approval"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "employments",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "closing_jobs",
+            "name": "employments"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "day: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "closing_jobs",
+            "name": "period_containing"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "snapshot: Json<Snapshot>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "closing_jobs",
+            "name": "snapshot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bb834ad6f2b3add92d1b846841d35064f79c8ba8379dabd3af11db4ce775bf14"
+}

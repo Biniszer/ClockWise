@@ -41,7 +41,9 @@ async fn anna_with_time_off(pool: &PgPool) {
         },
     };
     copies::upsert_absences(pool, &[v(absence)]).await.unwrap();
-    copies::persons_changed(pool, &[id(ANNA)]).await.unwrap();
+    copies::persons_changed(pool, &[id(ANNA)], copies::ChangeSource::Absence)
+        .await
+        .unwrap();
 }
 
 async fn periods(pool: &PgPool) -> Vec<(Date, i64, i64)> {
@@ -97,7 +99,9 @@ async fn worker_caches_period_balances_and_publishes_the_balance_to_date() {
         .unwrap();
     assert_eq!(dirty, 0);
 
-    copies::persons_changed(&pool, &[id(ANNA)]).await.unwrap();
+    copies::persons_changed(&pool, &[id(ANNA)], copies::ChangeSource::AttendanceEvent)
+        .await
+        .unwrap();
     assert_eq!(settlement::process_next(&pool, TODAY).await.unwrap(), 1);
     assert_eq!(
         outbox(&pool).await.len(),

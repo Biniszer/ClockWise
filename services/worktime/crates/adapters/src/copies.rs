@@ -529,6 +529,7 @@ pub async fn delete_copies(
         }
         CopyTable::Employments => {
             crate::settlement::forget(&mut *conn, &[], ids).await?;
+            crate::closings::forget(&mut *conn, &[], ids).await?;
             sqlx::query!("DELETE FROM employments_copy WHERE id = ANY($1)", ids)
                 .execute(&mut *conn)
                 .await?
@@ -566,6 +567,7 @@ pub async fn forget_persons(conn: &mut sqlx::PgConnection, persons: &[Uuid]) -> 
     if persons.is_empty() {
         return Ok(());
     }
+    crate::closings::forget(&mut *conn, persons, &[]).await?;
     crate::settlement::forget(&mut *conn, persons, &[]).await?;
     sqlx::query!("DELETE FROM role_assignments_copy a USING employments_copy e WHERE e.id = a.employment_id AND e.person_id = ANY($1)", persons).execute(&mut *conn).await?;
     sqlx::query!(
@@ -625,13 +627,32 @@ pub async fn person_by_subject(
 
 pub const PERSON_CHANGED: &str = "person_changed";
 
-pub async fn persons_changed(ex: impl PgExecutor<'_>, persons: &[Uuid]) -> sqlx::Result<()> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeSource {
+    AttendanceEvent,
+    Plan,
+    Absence,
+    Organization,
+    Correction,
+    Policy,
+}
+
+impl ChangeSource {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::AttendanceEvent => "attendance_event",
+            Self::Plan => "plan",
+            Self::Absence => "absence",
+            Self::Organization => "organization",
+            Self::Correction => "correction",
+            Self::Policy => "policy",
+        }
+    }
+}
+
+pub async fn notify_persons(ex: impl PgExecutor<'_>, persons: &[Uuid]) -> sqlx::Result<()> {
     sqlx::query_scalar!(
-        r#"WITH marked AS (
-               INSERT INTO dirty_persons (person_id) SELECT DISTINCT unnest($1::uuid[])
-               ON CONFLICT (person_id) DO UPDATE SET seq = EXCLUDED.seq
-               RETURNING person_id)
-           SELECT count(pg_notify('person_changed', person_id::text)) + count(pg_notify('dirty_persons', '')) FROM marked"#,
+        "SELECT count(pg_notify('person_changed', p::text)) FROM (SELECT DISTINCT unnest($1::uuid[]) AS p) persons",
         persons,
     )
     .fetch_one(ex)
@@ -639,13 +660,38 @@ pub async fn persons_changed(ex: impl PgExecutor<'_>, persons: &[Uuid]) -> sqlx:
     Ok(())
 }
 
-pub async fn all_persons_changed(ex: impl PgExecutor<'_>) -> sqlx::Result<()> {
+pub async fn persons_changed(
+    ex: impl PgExecutor<'_>,
+    persons: &[Uuid],
+    source: ChangeSource,
+) -> sqlx::Result<()> {
+    sqlx::query_scalar!(
+        r#"WITH marked AS (
+               INSERT INTO dirty_persons (person_id, sources) SELECT DISTINCT unnest($1::uuid[]), ARRAY[$2::text]
+               ON CONFLICT (person_id) DO UPDATE SET seq = EXCLUDED.seq,
+                   sources = ARRAY(SELECT DISTINCT unnest(dirty_persons.sources || EXCLUDED.sources))
+               RETURNING person_id)
+           SELECT count(pg_notify('person_changed', person_id::text)) + count(pg_notify('dirty_persons', '')) FROM marked"#,
+        persons,
+        source.code(),
+    )
+    .fetch_one(ex)
+    .await?;
+    Ok(())
+}
+
+pub async fn all_persons_changed(
+    ex: impl PgExecutor<'_>,
+    source: ChangeSource,
+) -> sqlx::Result<()> {
     sqlx::query!(
         r#"WITH marked AS (
-               INSERT INTO dirty_persons (person_id) SELECT id FROM persons_copy
-               ON CONFLICT (person_id) DO UPDATE SET seq = EXCLUDED.seq
+               INSERT INTO dirty_persons (person_id, sources) SELECT id, ARRAY[$1::text] FROM persons_copy
+               ON CONFLICT (person_id) DO UPDATE SET seq = EXCLUDED.seq,
+                   sources = ARRAY(SELECT DISTINCT unnest(dirty_persons.sources || EXCLUDED.sources))
                RETURNING 1)
-           SELECT pg_notify('dirty_persons', '') FROM (SELECT count(*) FROM marked) m"#
+           SELECT pg_notify('dirty_persons', '') FROM (SELECT count(*) FROM marked) m"#,
+        source.code()
     )
     .fetch_one(ex)
     .await?;

@@ -40,6 +40,8 @@ pub enum Error {
     Db(#[from] sqlx::Error),
     #[error("invalid stored measures: {0}")]
     Data(String),
+    #[error("closing request: {0}")]
+    Closing(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -71,10 +73,10 @@ pub enum Warning {
     BreakOverrun,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Blocking {
-    pub code: &'static str,
+    pub code: String,
     pub issue: String,
     #[schema(value_type = String, format = Date)]
     pub date: Date,
@@ -269,7 +271,7 @@ pub async fn views(
                             && i.employment.is_none_or(|e| e == p.employment)
                     })
                     .map(|i| Blocking {
-                        code: refusal(&i.kind),
+                        code: refusal(&i.kind).to_owned(),
                         issue: issue_code(&i.kind),
                         date: i.date,
                     })
@@ -361,6 +363,18 @@ async fn attach(pool: &PgPool, views: &mut [PeriodView], today: Date) -> Result<
     .into_iter()
     .map(|r| (r.employment_id, r.period_start.to_jiff()))
     .collect();
+    let closed: HashMap<(Uuid, Date), String> = sqlx::query!(
+        r#"SELECT c.employment_id, c.period_start AS "period_start: jiff_sqlx::Date", c.state
+           FROM unnest($1::uuid[], $2::date[]) AS w(employment_id, period_start)
+           JOIN closings c ON c.employment_id = w.employment_id AND c.period_start = w.period_start"#,
+        &employments,
+        &starts as _,
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|r| ((r.employment_id, r.period_start.to_jiff()), r.state))
+    .collect();
     let deadline = deadline_days();
     for v in views.iter_mut() {
         let key = (v.employment_id, v.period_start);
@@ -374,10 +388,13 @@ async fn attach(pool: &PgPool, views: &mut [PeriodView], today: Date) -> Result<
             hr.insert(HrReason::ManagerFlag);
         }
         v.hr_required = hr.into_iter().collect();
-        v.state = match active {
-            Some(_) if v.hr_required.is_empty() => SettlementState::Accepted,
-            Some(_) => SettlementState::AwaitingHr,
-            None => SettlementState::Open,
+        v.state = match (closed.get(&key).map(String::as_str), active) {
+            (Some("closed"), _) => SettlementState::Closed,
+            (Some("changed_after_close"), _) => SettlementState::ChangedAfterClose,
+            (_, Some(_)) if v.hr_required.is_empty() => SettlementState::Accepted,
+            (_, Some(_)) => SettlementState::AwaitingHr,
+            (Some(_), None) => SettlementState::Reopened,
+            (None, None) => SettlementState::Open,
         };
         v.overdue = v.state == SettlementState::Open
             && v.period_end.saturating_add(deadline.days()) < today;
@@ -392,8 +409,9 @@ pub struct Outcome {
     #[schema(value_type = String, format = Date)]
     pub period_start: Date,
     pub approved: bool,
-    pub code: Option<&'static str>,
+    pub code: Option<String>,
     pub blocking: Vec<Blocking>,
+    pub closing_job: Option<Uuid>,
 }
 
 pub struct ApprovalRequest<'a> {
@@ -412,12 +430,13 @@ pub async fn approve(pool: &PgPool, req: &ApprovalRequest<'_>) -> Result<Vec<Out
     let single = req.items.len() == 1;
     let mut out = Vec::new();
     for &(employment, start) in req.items {
-        let refuse = |code: &'static str, blocking: Vec<Blocking>| Outcome {
+        let refuse = |code: &str, blocking: Vec<Blocking>| Outcome {
             employment_id: employment,
             period_start: start,
             approved: false,
-            code: Some(code),
+            code: Some(code.to_owned()),
             blocking,
+            closing_job: None,
         };
         let Some(v) = views
             .iter()
@@ -435,8 +454,13 @@ pub async fn approve(pool: &PgPool, req: &ApprovalRequest<'_>) -> Result<Vec<Out
             refuse("forbidden", Vec::new())
         } else if v.period_end >= req.today {
             refuse("period_not_ended", Vec::new())
+        } else if matches!(
+            v.state,
+            SettlementState::Closed | SettlementState::ChangedAfterClose
+        ) {
+            refuse("already_closed", Vec::new())
         } else if let Some(first) = v.blocking.first() {
-            refuse(first.code, v.blocking.clone())
+            refuse(&first.code, v.blocking.clone())
         } else if !v.warnings.is_empty() && !(single && req.accept_warnings) {
             refuse("warnings_not_accepted", Vec::new())
         } else if v.last_approval.as_ref().is_some_and(|a| !a.expired) {
@@ -444,14 +468,24 @@ pub async fn approve(pool: &PgPool, req: &ApprovalRequest<'_>) -> Result<Vec<Out
         } else {
             let mut tx = pool.begin().await?;
             insert(&mut tx, req, v).await?;
-            crate::copies::persons_changed(&mut *tx, &[v.person_id]).await?;
+            crate::copies::notify_persons(&mut *tx, &[v.person_id]).await?;
             tx.commit().await?;
+            let closing_job = if v.hr_required.is_empty() && !req.to_hr {
+                Some(
+                    crate::closings::request(pool, req.actor, &[employment], start, true)
+                        .await
+                        .map_err(|e| Error::Closing(e.to_string()))?,
+                )
+            } else {
+                None
+            };
             Outcome {
                 employment_id: employment,
                 period_start: start,
                 approved: true,
                 code: None,
                 blocking: Vec::new(),
+                closing_job,
             }
         };
         out.push(outcome);
@@ -520,7 +554,7 @@ pub async fn request_verification(
     )
     .execute(&mut *tx)
     .await?;
-    crate::copies::persons_changed(&mut *tx, &[v.person_id]).await?;
+    crate::copies::notify_persons(&mut *tx, &[v.person_id]).await?;
     tx.commit().await?;
     Ok(None)
 }

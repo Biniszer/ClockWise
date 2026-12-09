@@ -807,7 +807,7 @@ async fn save_offset<'e>(
     Ok(())
 }
 
-fn end_offsets(brokers: &str, topic: &str) -> Result<BTreeMap<i32, i64>, Error> {
+pub fn end_offsets(brokers: &str, topic: &str) -> Result<BTreeMap<i32, i64>, Error> {
     let client: BaseConsumer = ClientConfig::new()
         .set("bootstrap.servers", brokers)
         .set("group.id", format!("{topic}-metadata"))

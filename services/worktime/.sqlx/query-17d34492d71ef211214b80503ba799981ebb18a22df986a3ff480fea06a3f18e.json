@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO closing_jobs (id, requested_by, via_approval, employments, period_containing, snapshot, state)\n         VALUES ($1, $2, $3, $4, $5, $6, 'pending')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Date",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "17d34492d71ef211214b80503ba799981ebb18a22df986a3ff480fea06a3f18e"
+}

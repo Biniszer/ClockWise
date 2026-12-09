@@ -121,6 +121,7 @@ async fn api(config: Config) -> anyhow::Result<()> {
         &env[1], &env[2], &env[3], resolve,
     ));
     adapters::approvals::set_deadline_days(approval_deadline_days()?);
+    adapters::closings::set_brokers(&brokers);
     let changes = adapters::changes::Changes::new(sse_max()?, stop.clone());
     tokio::spawn(changes.clone().listen(pool.clone()));
     let api = adapters::http::router(pool)
@@ -167,7 +168,10 @@ async fn migrate(config: Config) -> anyhow::Result<()> {
     Ok(())
 }
 
-const STATE_TOPICS: &[infra::events::Source] = &[adapters::settlement::SOURCE_TIME_BANK];
+const STATE_TOPICS: &[infra::events::Source] = &[
+    adapters::settlement::SOURCE_TIME_BANK,
+    adapters::closings::SOURCE_CLOSINGS,
+];
 
 async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
     let mut topics = Vec::new();
@@ -387,8 +391,14 @@ async fn worker_closing(config: Config) -> anyhow::Result<()> {
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
     let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(4, "120s"))?;
     let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
-    if let Err(e) =
-        infra::events::ensure_topics(&brokers, &[adapters::settlement::TOPIC_TIME_BANK]).await
+    if let Err(e) = infra::events::ensure_topics(
+        &brokers,
+        &[
+            adapters::settlement::TOPIC_TIME_BANK,
+            adapters::closings::TOPIC_CLOSINGS,
+        ],
+    )
+    .await
     {
         tracing::warn!(error = %e, "topics not ensured, relay keeps retrying");
     }

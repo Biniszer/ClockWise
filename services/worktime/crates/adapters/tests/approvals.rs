@@ -17,6 +17,7 @@ use infra::scope::{DepartmentScope, Scope};
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
 use jiff::tz::TimeZone;
+use prost::Message;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -376,7 +377,9 @@ async fn t48_changed_result_expires_the_approval_with_the_difference() {
         ],
     )
     .await;
-    copies::persons_changed(&pool, &[id(ANNA)]).await.unwrap();
+    copies::persons_changed(&pool, &[id(ANNA)], copies::ChangeSource::AttendanceEvent)
+        .await
+        .unwrap();
     adapters::settlement::process_next(&pool, adapters::access::today())
         .await
         .unwrap();
@@ -442,4 +445,200 @@ async fn department_table_shows_states_and_counts_in_scope() {
     assert_eq!(out["counts"]["blocked"], 1);
     let (status, _) = call(&pool, EWA, "GET", &uri, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+async fn run_jobs(pool: &PgPool) {
+    adapters::closings::process_jobs(pool, adapters::access::today())
+        .await
+        .unwrap();
+}
+
+async fn closing_events(pool: &PgPool) -> Vec<(String, Option<Vec<u8>>)> {
+    sqlx::query_as("SELECT convert_from(key, 'UTF8'), payload FROM outbox WHERE topic = 'worktime.closings' ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+async fn job_of(pool: &PgPool, actor: u128, job: &Value) -> Value {
+    let (status, out) = call(
+        pool,
+        actor,
+        "GET",
+        &format!("/v1/closing-jobs/{}", job.as_str().unwrap()),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    out
+}
+
+#[tokio::test]
+async fn t46_approval_without_hr_requirement_closes_with_the_manager_as_author() {
+    let (_pg, pool) = setup().await;
+    let results = approve(&pool, PIOTR, json!({"items": [item(ANNA)]})).await;
+    let job_id = results[0]["closingJob"].clone();
+    assert!(job_id.is_string(), "{results:?}");
+    run_jobs(&pool).await;
+
+    assert_eq!(
+        job_of(&pool, PIOTR, &job_id).await["result"]["closed"],
+        json!([id(job(ANNA))])
+    );
+    let view = period(&pool, PIOTR, ANNA).await;
+    let (author, state): (uuid::Uuid, String) = sqlx::query_as(
+        "SELECT closed_by, state FROM closings WHERE employment_id = $1 AND period_start = '2026-04-01'",
+    )
+    .bind(id(job(ANNA)))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((author, state.as_str()), (id(PIOTR), "closed"));
+    let events = closing_events(&pool).await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].0, format!("{}:2026-04-01", id(job(ANNA))));
+    let closing =
+        adapters::proto::clockwise::worktime::v1::Closing::decode(events[0].1.as_deref().unwrap())
+            .unwrap();
+    assert_eq!(closing.version, 1);
+    assert!(
+        closing.policy_version_id.starts_with(&id(200).to_string()),
+        "{}",
+        closing.policy_version_id
+    );
+    assert_eq!(view["period"]["state"], "closed");
+}
+
+#[tokio::test]
+async fn t50_hr_closes_without_approval_and_refuses_with_a_list() {
+    let (_pg, pool) = setup().await;
+    let body = json!({"employmentIds": [id(job(EWA)), id(job(ZOE)), id(job(HR))], "periodContaining": "2026-04-15"});
+    let (status, _) = call(&pool, PIOTR, "POST", "/v1/closings", Some(body.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "closing needs period.close");
+    let (status, out) = call(&pool, HR, "POST", "/v1/closings", Some(body)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{out}");
+    run_jobs(&pool).await;
+
+    let result = job_of(&pool, HR, &out["jobId"]).await["result"].clone();
+    assert_eq!(result["closed"], json!([id(job(EWA))]));
+    let rejected: Vec<(String, String)> = result["rejected"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["employmentId"].as_str().unwrap().to_owned(),
+                r["code"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rejected,
+        [
+            (id(job(ZOE)).to_string(), "pending_proposals".to_owned()),
+            (id(job(HR)).to_string(), "own_settlement".to_owned()),
+        ]
+    );
+    assert_eq!(result["rejected"][0]["blocking"][0]["date"], "2026-04-09");
+
+    let again = json!({"employmentIds": [id(job(EWA))], "periodContaining": "2026-04-15"});
+    let (_, out) = call(&pool, HR, "POST", "/v1/closings", Some(again)).await;
+    run_jobs(&pool).await;
+    assert_eq!(
+        job_of(&pool, HR, &out["jobId"]).await["result"]["rejected"][0]["code"],
+        "already_closed"
+    );
+}
+
+#[tokio::test]
+async fn approval_with_hr_requirement_waits_for_hr_who_resolves_the_request() {
+    let (_pg, pool) = setup().await;
+    let request =
+        json!({"employmentId": id(job(ANNA)), "periodStart": APRIL, "comment": "do weryfikacji"});
+    call(
+        &pool,
+        HR,
+        "POST",
+        "/v1/verification-requests",
+        Some(request),
+    )
+    .await;
+    let results = approve(&pool, PIOTR, json!({"items": [item(ANNA)]})).await;
+    assert_eq!(results[0]["closingJob"], Value::Null);
+
+    let body = json!({"departmentId": id(PRODUCTION), "periodContaining": "2026-04-15"});
+    let (status, out) = call(&pool, HR, "POST", "/v1/closings", Some(body)).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    run_jobs(&pool).await;
+    let closed = job_of(&pool, HR, &out["jobId"]).await["result"]["closed"].clone();
+    assert!(
+        closed.as_array().unwrap().contains(&json!(id(job(ANNA)))),
+        "{closed}"
+    );
+    let anna = period(&pool, HR, ANNA).await;
+    assert!(
+        anna["verificationRequests"][0]["resolvedAt"].is_string(),
+        "{anna}"
+    );
+}
+
+#[tokio::test]
+async fn t52_closing_waits_for_the_snapshot_not_for_later_events() {
+    let (_pg, pool) = setup().await;
+    let (_, out) = call(
+        &pool,
+        HR,
+        "POST",
+        "/v1/closings",
+        Some(json!({"employmentIds": [id(job(EWA))], "periodContaining": "2026-04-15"})),
+    )
+    .await;
+    let job_id = uuid::Uuid::parse_str(out["jobId"].as_str().unwrap()).unwrap();
+    sqlx::query(
+        "UPDATE closing_jobs SET snapshot = '{\"attendance.events\": {\"0\": 1000}}' WHERE id = $1",
+    )
+    .bind(job_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let offset = |next: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO consumer_offsets (topic, partition, next_offset) VALUES ('attendance.events', 0, $1)
+                 ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset",
+            )
+            .bind(next)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    offset(990).await;
+    run_jobs(&pool).await;
+    let pending = job_of(&pool, HR, &out["jobId"]).await;
+    assert_eq!(
+        (pending["done"].clone(), pending["waitingForCopies"].clone()),
+        (json!(false), json!(true))
+    );
+    offset(1000).await;
+    run_jobs(&pool).await;
+    assert_eq!(
+        job_of(&pool, HR, &out["jobId"]).await["result"]["closed"],
+        json!([id(job(EWA))])
+    );
+}
+
+#[tokio::test]
+async fn deleted_person_leaves_closing_tombstones() {
+    let (_pg, pool) = setup().await;
+    approve(&pool, PIOTR, json!({"items": [item(ANNA)]})).await;
+    run_jobs(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    copies::forget_persons(&mut conn, &[id(ANNA)])
+        .await
+        .unwrap();
+    let events = closing_events(&pool).await;
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[1].1, None);
 }

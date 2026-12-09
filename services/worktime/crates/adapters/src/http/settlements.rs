@@ -312,3 +312,96 @@ pub(super) async fn settlement_history(
         verification_requests,
     }))
 }
+
+impl From<crate::closings::Error> for ApiError {
+    fn from(e: crate::closings::Error) -> Self {
+        match e {
+            crate::closings::Error::Db(e) => Self::Db(e),
+            other => Self::Internal(other.to_string()),
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct NewClosing {
+    employment_ids: Option<Vec<Uuid>>,
+    department_id: Option<Uuid>,
+    #[schema(value_type = String, format = Date)]
+    period_containing: Date,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ClosingAccepted {
+    job_id: Uuid,
+}
+
+#[utoipa::path(post, path = "/v1/closings", request_body = NewClosing, responses(
+    (status = 202, body = ClosingAccepted),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+))]
+pub(super) async fn request_closing(
+    State(pool): State<PgPool>,
+    actor: Actor,
+    Body(body): Body<NewClosing>,
+) -> Result<(StatusCode, Json<ClosingAccepted>), ApiError> {
+    let actor = person(actor)?;
+    let day = body.period_containing;
+    let employments: Vec<Uuid> = match (body.employment_ids, body.department_id) {
+        (Some(ids), None) if !ids.is_empty() && ids.len() <= MAX_ITEMS => ids,
+        (None, Some(department)) => {
+            let Some(departments) = subtree(&pool, department, day).await? else {
+                return Err(ApiError::Rule(
+                    StatusCode::NOT_FOUND,
+                    "department_not_found",
+                ));
+            };
+            sqlx::query!(
+                r#"SELECT id, data AS "data: Jsonb<EmploymentData>" FROM employments_copy"#
+            )
+            .fetch_all(&pool)
+            .await?
+            .into_iter()
+            .filter(|r| {
+                r.data
+                    .0
+                    .department
+                    .at(day)
+                    .is_some_and(|d| departments.contains(d))
+            })
+            .map(|r| r.id)
+            .collect()
+        }
+        _ => {
+            return Err(ApiError::Validation(format!(
+                "either employmentIds (1..{MAX_ITEMS}) or departmentId"
+            )));
+        }
+    };
+    let model = access::model(&pool, actor, &[]).await?;
+    let (all, departments) = model.departments(actor, PERMISSION_CLOSE, access::today());
+    if !all && departments.is_empty() {
+        return Err(ApiError::Forbidden);
+    }
+    let job = crate::closings::request(&pool, actor, &employments, day, false).await?;
+    Ok((StatusCode::ACCEPTED, Json(ClosingAccepted { job_id: job })))
+}
+
+#[utoipa::path(get, path = "/v1/closing-jobs/{id}", params(("id" = Uuid, Path)), responses(
+    (status = 200, body = crate::closings::Job),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+))]
+pub(super) async fn closing_job(
+    State(pool): State<PgPool>,
+    actor: Actor,
+    PathId(id): PathId<Uuid>,
+) -> Result<Json<crate::closings::Job>, ApiError> {
+    let actor = person(actor)?;
+    match crate::closings::job(&pool, id).await? {
+        Some((owner, job)) if owner == actor => Ok(Json(job)),
+        Some(_) => Err(ApiError::Forbidden),
+        None => Err(ApiError::Rule(StatusCode::NOT_FOUND, "job_not_found")),
+    }
+}

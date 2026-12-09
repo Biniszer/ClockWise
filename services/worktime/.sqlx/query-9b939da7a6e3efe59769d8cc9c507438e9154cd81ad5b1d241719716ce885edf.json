@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH e AS (\n               SELECT (v->>'value')::uuid AS department\n               FROM employments_copy, jsonb_array_elements(data->'department') v\n               WHERE id = $1 AND (v->>'from')::date <= $2\n                 AND (v->>'until' IS NULL OR (v->>'until')::date >= $2)),\n           a AS (\n               SELECT policy_id, 1 AS prio FROM policy_assignments\n               WHERE target_kind = 'employment' AND target_id = $1 AND during @> $2::date AND policy_id IS NOT NULL\n               UNION ALL\n               SELECT policy_id, 2 FROM policy_assignments, e\n               WHERE target_kind = 'department' AND target_id = e.department AND during @> $2::date)\n           SELECT v.policy_id, v.valid_from AS \"valid_from: jiff_sqlx::Date\"\n           FROM (SELECT policy_id FROM a ORDER BY prio LIMIT 1) p\n           JOIN policy_versions v ON v.policy_id = p.policy_id AND v.valid_from <= $2\n           ORDER BY v.valid_from DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "policy_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "policy_versions",
+            "name": "policy_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "valid_from: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "policy_versions",
+            "name": "valid_from"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9b939da7a6e3efe59769d8cc9c507438e9154cd81ad5b1d241719716ce885edf"
+}

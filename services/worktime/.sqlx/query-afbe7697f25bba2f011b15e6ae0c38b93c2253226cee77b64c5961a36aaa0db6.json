@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO closings (employment_id, period_start, period_end, person_id, state, job_id, closed_by,\n                               policy_version, result, measures, bank_opening, bank_balance, bank_payout, version)\n         VALUES ($1, $2, $3, $4, 'closed', $5, $6, $7, $8, $9, $10, $11, $12, 1)\n         ON CONFLICT (employment_id, period_start) DO UPDATE\n         SET period_end = EXCLUDED.period_end, state = 'closed', job_id = EXCLUDED.job_id,\n             closed_by = EXCLUDED.closed_by, closed_at = now(), policy_version = EXCLUDED.policy_version,\n             result = EXCLUDED.result, measures = EXCLUDED.measures, bank_opening = EXCLUDED.bank_opening,\n             bank_balance = EXCLUDED.bank_balance, bank_payout = EXCLUDED.bank_payout,\n             version = closings.version + 1, changed_at = now()\n         WHERE closings.state = 'reopened'\n         RETURNING version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "afbe7697f25bba2f011b15e6ae0c38b93c2253226cee77b64c5961a36aaa0db6"
+}

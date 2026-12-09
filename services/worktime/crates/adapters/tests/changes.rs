@@ -168,12 +168,20 @@ async fn s01_s03_stream_sends_ready_then_changes_and_ends_when_the_token_expires
     let mut body = response.into_body().into_data_stream();
     let ready = format!("event: ready\ndata: {{\"personId\":\"{}\"}}\n\n", id(ANNA));
     assert_eq!(next_text(&mut body).await.unwrap(), ready);
-    adapters::copies::persons_changed(&pool, &[id(OTHER)])
-        .await
-        .unwrap();
-    adapters::copies::persons_changed(&pool, &[id(ANNA)])
-        .await
-        .unwrap();
+    adapters::copies::persons_changed(
+        &pool,
+        &[id(OTHER)],
+        adapters::copies::ChangeSource::Correction,
+    )
+    .await
+    .unwrap();
+    adapters::copies::persons_changed(
+        &pool,
+        &[id(ANNA)],
+        adapters::copies::ChangeSource::Correction,
+    )
+    .await
+    .unwrap();
     let event = format!(
         "event: changed\ndata: {{\"personId\":\"{}\"}}\n\n",
         id(ANNA)
@@ -197,9 +205,13 @@ async fn s05_lost_listener_comes_back_and_tells_every_subscriber() {
     assert!(changed(&mut anna).await);
     assert!(changed(&mut other).await);
     wait_for_listeners(&pool, 1).await;
-    adapters::copies::persons_changed(&pool, &[id(ANNA)])
-        .await
-        .unwrap();
+    adapters::copies::persons_changed(
+        &pool,
+        &[id(ANNA)],
+        adapters::copies::ChangeSource::Correction,
+    )
+    .await
+    .unwrap();
     assert!(changed(&mut anna).await);
     assert!(quiet(&mut other).await);
 }

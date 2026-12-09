@@ -1,0 +1,163 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT employment_id, period_start AS \"period_start: jiff_sqlx::Date\",\n                      period_end AS \"period_end: jiff_sqlx::Date\", person_id, state, policy_version,\n                      closed_at AS \"closed_at: jiff_sqlx::Timestamp\", closed_by, measures, bank_balance,\n                      bank_payout, version\n               FROM closings\n               WHERE changed_at >= $1 AND (employment_id, period_start) > ($2, $3)\n               ORDER BY employment_id, period_start LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "employment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "employment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "period_start: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "period_start"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "period_end: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "period_end"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "person_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "policy_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "policy_version"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "closed_at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "closed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "closed_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "closed_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "measures",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "measures"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "bank_balance",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "bank_balance"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "bank_payout",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "bank_payout"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "93fe249e5a0b487323044a2c99c41fe6211fe49a440ba5b789d7c44dd399feb5"
+}

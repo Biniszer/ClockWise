@@ -332,8 +332,11 @@ pub async fn run(
             .to_datetime(jiff::Timestamp::now())
             .date();
         if today != day {
-            crate::copies::all_persons_changed(pool).await?;
+            crate::copies::all_persons_changed(pool, crate::copies::ChangeSource::Absence).await?;
             day = today;
+        }
+        if let Err(e) = crate::closings::process_jobs(pool, today).await {
+            tracing::error!(error = %e, "closing jobs");
         }
         match process_next(pool, today).await {
             Ok(0) => {
