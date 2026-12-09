@@ -871,3 +871,49 @@ async fn allow_reopen(pool: &PgPool) {
     .await
     .unwrap();
 }
+
+async fn report(
+    pool: &PgPool,
+    person: u128,
+    range: engine::DateRange,
+) -> Vec<adapters::proto::clockwise::worktime::v1::EmploymentResult> {
+    let ids = [PersonId(id(person))];
+    let loaded = adapters::load(pool, &ids, range).await.unwrap();
+    let frozen = adapters::reports::frozen_results(pool, &ids, range)
+        .await
+        .unwrap();
+    adapters::reports::person_results(
+        &loaded[0],
+        frozen.get(&id(person)).map_or(&[][..], Vec::as_slice),
+        range,
+    )
+}
+
+#[tokio::test]
+async fn closed_period_report_equals_the_report_before_closing_even_after_late_events() {
+    let (_pg, pool) = setup().await;
+    let april = engine::DateRange {
+        start: date(2026, 4, 1),
+        end: date(2026, 4, 30),
+    };
+    let march_to_april = engine::DateRange {
+        start: date(2026, 3, 1),
+        end: date(2026, 4, 30),
+    };
+    let before = report(&pool, EWA, april).await;
+    let wide_before = report(&pool, EWA, march_to_april).await;
+    close(&pool, EWA, "2026-04-15").await;
+    let late = date(2026, 4, 30);
+    events(
+        &pool,
+        EWA,
+        &[
+            (30, late, 8, AttendanceEventKind::In),
+            (31, late, 12, AttendanceEventKind::Out),
+        ],
+    )
+    .await;
+
+    assert_eq!(report(&pool, EWA, april).await, before);
+    assert_eq!(report(&pool, EWA, march_to_april).await, wide_before);
+}

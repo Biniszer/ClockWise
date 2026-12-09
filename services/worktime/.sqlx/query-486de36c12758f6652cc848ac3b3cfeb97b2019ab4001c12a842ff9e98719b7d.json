@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT employment_id, person_id, period_start AS \"period_start: jiff_sqlx::Date\",\n                  period_end AS \"period_end: jiff_sqlx::Date\", result, bank_balance, bank_payout\n           FROM closings\n           WHERE person_id = ANY($1) AND state <> 'reopened' AND period_end >= $2 AND period_start <= $3\n           ORDER BY period_start",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "employment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "employment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "person_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "period_start: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "period_start"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "period_end: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "period_end"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "result",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "result"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "bank_balance",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "bank_balance"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "bank_payout",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "bank_payout"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "486de36c12758f6652cc848ac3b3cfeb97b2019ab4001c12a842ff9e98719b7d"
+}
