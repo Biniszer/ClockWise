@@ -1,4 +1,5 @@
 pub mod access;
+pub mod approvals;
 pub mod changes;
 pub mod consumers;
 pub mod copies;

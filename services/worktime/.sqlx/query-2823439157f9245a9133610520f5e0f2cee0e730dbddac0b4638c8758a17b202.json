@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, author, at AS \"at: jiff_sqlx::Timestamp\", measures, to_hr, comment, state,\n                  expired_at AS \"expired_at: jiff_sqlx::Timestamp\", diff AS \"diff: Json<Vec<Diff>>\"\n           FROM settlement_approvals WHERE employment_id = $1 AND period_start = $2 ORDER BY at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "author",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "author"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "measures",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "measures"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "to_hr",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "to_hr"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "comment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "comment"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "expired_at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "expired_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "diff: Json<Vec<Diff>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "settlement_approvals",
+            "name": "diff"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "2823439157f9245a9133610520f5e0f2cee0e730dbddac0b4638c8758a17b202"
+}

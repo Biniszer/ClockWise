@@ -358,6 +358,8 @@ pub struct PolicyVersion {
     pub sunday_holiday_start: civil::Time,
     pub unreturned_day_off: UnreturnedDayOff,
     pub managerial: bool,
+    #[serde(default)]
+    pub closing_requires_hr: bool,
 }
 
 impl PolicyVersion {

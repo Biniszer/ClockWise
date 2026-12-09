@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, data AS \"data: Jsonb<DepartmentData>\" FROM departments_copy",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "departments_copy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "data: Jsonb<DepartmentData>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "departments_copy",
+            "name": "data"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9af91e3b3af0c92aef6b838047a0bb859a6f1c6dda947e7e83a60599e4c43450"
+}

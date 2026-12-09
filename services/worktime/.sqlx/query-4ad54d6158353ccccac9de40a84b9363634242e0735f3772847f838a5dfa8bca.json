@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE settlement_approvals SET state = 'expired', expired_at = now(), diff = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ad54d6158353ccccac9de40a84b9363634242e0735f3772847f838a5dfa8bca"
+}

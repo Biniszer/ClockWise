@@ -24,6 +24,8 @@ pub enum Error {
     Load(#[from] LoadError),
     #[error(transparent)]
     Db(#[from] sqlx::Error),
+    #[error(transparent)]
+    Approvals(#[from] crate::approvals::Error),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,9 +64,15 @@ pub async fn process_next(pool: &PgPool, today: civil::Date) -> Result<usize, Er
     let range = DateRange { start, end: today };
     let loaded = load(pool, &ids, range).await?;
     let mut banks = Vec::new();
+    let mut results = Vec::new();
     for person in &loaded {
         let calculation = person.calculate(range, None);
         for p in &calculation.periods {
+            results.push((
+                p.employment,
+                p.period,
+                crate::approvals::measures_of(&p.measures),
+            ));
             let balance = p.measures.get(Measure::TimeBankBalance).0;
             banks.push(PeriodBank {
                 employment: p.employment.0,
@@ -78,6 +86,13 @@ pub async fn process_next(pool: &PgPool, today: civil::Date) -> Result<usize, Er
     }
     let mut tx = pool.begin().await?;
     save(&mut tx, &persons, start, &banks, today).await?;
+    let expired = crate::approvals::expire_changed(&mut tx, &results).await?;
+    sqlx::query!(
+        "SELECT count(pg_notify('person_changed', p::text)) FROM (SELECT DISTINCT unnest($1::uuid[]) AS p) persons",
+        &expired
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     sqlx::query!(
         "DELETE FROM dirty_persons d USING unnest($1::uuid[], $2::bigint[]) AS c(person_id, seq)
          WHERE d.person_id = c.person_id AND d.seq = c.seq",

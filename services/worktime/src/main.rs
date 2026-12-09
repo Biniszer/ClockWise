@@ -120,6 +120,7 @@ async fn api(config: Config) -> anyhow::Result<()> {
     let auth = std::sync::Arc::new(infra::auth::Authenticator::new(
         &env[1], &env[2], &env[3], resolve,
     ));
+    adapters::approvals::set_deadline_days(approval_deadline_days()?);
     let changes = adapters::changes::Changes::new(sse_max()?, stop.clone());
     tokio::spawn(changes.clone().listen(pool.clone()));
     let api = adapters::http::router(pool)
@@ -434,4 +435,16 @@ async fn worker_closing(config: Config) -> anyhow::Result<()> {
     tracing::info!("stopped");
     telemetry.shutdown();
     result.context("serve")
+}
+
+fn approval_deadline_days() -> anyhow::Result<i64> {
+    match std::env::var("WORKTIME_APPROVAL_DEADLINE_DAYS") {
+        Err(_) => Ok(adapters::approvals::DEFAULT_DEADLINE_DAYS),
+        Ok(v) => match v.trim().parse::<i64>() {
+            Ok(n) if n >= 0 => Ok(n),
+            _ => anyhow::bail!(
+                "invalid configuration:\nWORKTIME_APPROVAL_DEADLINE_DAYS: {v:?} is not a number >= 0"
+            ),
+        },
+    }
 }

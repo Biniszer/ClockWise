@@ -303,6 +303,53 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/departments/{id}/settlements:
+    get:
+      operationId: department_settlements
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: periodContaining
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentSettlements'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/employments/{id}/policy:
     put:
       operationId: assign_employment
@@ -385,6 +432,53 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '403':
           description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/employments/{id}/settlements/{periodStart}:
+    get:
+      operationId: settlement_history
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: periodStart
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementHistory'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
           content:
             application/problem+json:
               schema:
@@ -816,11 +910,134 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/settlement-approvals:
+    post:
+      operationId: approve
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewApprovals'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalResults'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/verification-requests:
+    post:
+      operationId: request_verification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewVerificationRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
   schemas:
     AbsenceId:
       type: string
       format: uuid
+    Approval:
+      type: object
+      required:
+      - id
+      - author
+      - at
+      - toHr
+      - expired
+      - diff
+      - measures
+      properties:
+        at:
+          type: string
+          format: date-time
+        author:
+          type: string
+          format: uuid
+        comment:
+          type:
+          - string
+          - 'null'
+        diff:
+          type: array
+          items:
+            $ref: '#/components/schemas/Diff'
+        expired:
+          type: boolean
+        expiredAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        measures:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+          propertyNames:
+            type: string
+        toHr:
+          type: boolean
+    ApprovalResults:
+      type: object
+      required:
+      - results
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Outcome'
     AssignPolicy:
       type: object
       required:
@@ -867,6 +1084,20 @@ components:
       enum:
       - carry_over
       - payout
+    Blocking:
+      type: object
+      required:
+      - code
+      - issue
+      - date
+      properties:
+        code:
+          type: string
+        date:
+          type: string
+          format: date
+        issue:
+          type: string
     Calculation:
       type: object
       required:
@@ -989,6 +1220,42 @@ components:
           type:
           - string
           - 'null'
+    Counts:
+      type: object
+      required:
+      - open
+      - accepted
+      - awaitingHr
+      - closed
+      - changedAfterClose
+      - reopened
+      - blocked
+      - overdue
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+        awaitingHr:
+          type: integer
+          minimum: 0
+        blocked:
+          type: integer
+          minimum: 0
+        changedAfterClose:
+          type: integer
+          minimum: 0
+        closed:
+          type: integer
+          minimum: 0
+        open:
+          type: integer
+          minimum: 0
+        overdue:
+          type: integer
+          minimum: 0
+        reopened:
+          type: integer
+          minimum: 0
     DateRange:
       type: object
       required:
@@ -1033,9 +1300,43 @@ components:
       - approve
       - reject
       - withdraw
+    DepartmentSettlements:
+      type: object
+      required:
+      - items
+      - counts
+      properties:
+        counts:
+          $ref: '#/components/schemas/Counts'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeriodView'
+    Diff:
+      type: object
+      required:
+      - measure
+      - before
+      - after
+      properties:
+        after:
+          type: integer
+          format: int64
+        before:
+          type: integer
+          format: int64
+        measure:
+          type: string
     EmploymentId:
       type: string
       format: uuid
+    HrReason:
+      type: string
+      enum:
+      - policy
+      - verification_request
+      - manager_flag
+      - department_change
     Interruption:
       type: object
       required:
@@ -1287,6 +1588,23 @@ components:
     Minutes:
       type: integer
       format: int64
+    NewApprovals:
+      type: object
+      required:
+      - items
+      properties:
+        acceptWarnings:
+          type: boolean
+        comment:
+          type:
+          - string
+          - 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeriodItem'
+        toHr:
+          type: boolean
     NewAttendanceEvent:
       type: object
       required:
@@ -1344,6 +1662,21 @@ components:
           $ref: '#/components/schemas/NewVersion'
         name:
           type: string
+    NewVerificationRequest:
+      type: object
+      required:
+      - employmentId
+      - periodStart
+      - comment
+      properties:
+        comment:
+          type: string
+        employmentId:
+          type: string
+          format: uuid
+        periodStart:
+          type: string
+          format: date
     NewVersion:
       type: object
       required:
@@ -1492,6 +1825,30 @@ components:
             type: string
             enum:
             - confirm_attendance_event
+    Outcome:
+      type: object
+      required:
+      - employmentId
+      - periodStart
+      - approved
+      - blocking
+      properties:
+        approved:
+          type: boolean
+        blocking:
+          type: array
+          items:
+            $ref: '#/components/schemas/Blocking'
+        code:
+          type:
+          - string
+          - 'null'
+        employmentId:
+          type: string
+          format: uuid
+        periodStart:
+          type: string
+          format: date
     OvertimeDestination:
       type: string
       enum:
@@ -1515,6 +1872,18 @@ components:
           type: integer
           format: int32
           minimum: 0
+    PeriodItem:
+      type: object
+      required:
+      - employmentId
+      - periodStart
+      properties:
+        employmentId:
+          type: string
+          format: uuid
+        periodStart:
+          type: string
+          format: date
     PeriodResult:
       allOf:
       - $ref: '#/components/schemas/DateRange'
@@ -1535,6 +1904,62 @@ components:
               type: string
           partial:
             type: boolean
+    PeriodView:
+      type: object
+      required:
+      - employmentId
+      - personId
+      - periodStart
+      - periodEnd
+      - partial
+      - state
+      - overdue
+      - measures
+      - blocking
+      - warnings
+      - hrRequired
+      properties:
+        blocking:
+          type: array
+          items:
+            $ref: '#/components/schemas/Blocking'
+        employmentId:
+          type: string
+          format: uuid
+        hrRequired:
+          type: array
+          items:
+            $ref: '#/components/schemas/HrReason'
+        lastApproval:
+          oneOf:
+          - $ref: '#/components/schemas/Approval'
+          - type: 'null'
+        measures:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+          propertyNames:
+            type: string
+        overdue:
+          type: boolean
+        partial:
+          type: boolean
+        periodEnd:
+          type: string
+          format: date
+        periodStart:
+          type: string
+          format: date
+        personId:
+          type: string
+          format: uuid
+        state:
+          $ref: '#/components/schemas/SettlementState'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Warning'
     PersonId:
       type: string
       format: uuid
@@ -1600,6 +2025,8 @@ components:
       properties:
         bankAtPeriodEnd:
           $ref: '#/components/schemas/BankAtPeriodEnd'
+        closingRequiresHr:
+          type: boolean
         duplicateMergeThreshold:
           $ref: '#/components/schemas/Minutes'
         flexibleTime:
@@ -1703,6 +2130,32 @@ components:
           format: date
     SegmentKey:
       $ref: '#/components/schemas/AttendanceEventId'
+    SettlementHistory:
+      type: object
+      required:
+      - period
+      - approvals
+      - verificationRequests
+      properties:
+        approvals:
+          type: array
+          items:
+            $ref: '#/components/schemas/Approval'
+        period:
+          $ref: '#/components/schemas/PeriodView'
+        verificationRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationRequest'
+    SettlementState:
+      type: string
+      enum:
+      - open
+      - accepted
+      - awaiting_hr
+      - closed
+      - changed_after_close
+      - reopened
     State:
       type: string
       enum:
@@ -1747,6 +2200,30 @@ components:
       type: string
       enum:
       - higher_supplement
+    VerificationRequest:
+      type: object
+      required:
+      - id
+      - author
+      - at
+      - comment
+      properties:
+        at:
+          type: string
+          format: date-time
+        author:
+          type: string
+          format: uuid
+        comment:
+          type: string
+        id:
+          type: string
+          format: uuid
+        resolvedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
     VersionView:
       type: object
       required:
@@ -1758,6 +2235,13 @@ components:
         validFrom:
           type: string
           format: date
+    Warning:
+      type: string
+      enum:
+      - off_plan_unapproved
+      - compensatory_days_due
+      - rest
+      - break_overrun
     WorkingTimeSystem:
       oneOf:
       - type: string

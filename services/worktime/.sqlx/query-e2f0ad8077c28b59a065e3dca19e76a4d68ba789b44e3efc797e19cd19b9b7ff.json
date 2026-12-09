@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO settlement_approvals\n           (id, employment_id, person_id, period_start, period_end, author, measures, to_hr, comment, state)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active')\n         ON CONFLICT (employment_id, period_start) WHERE state = 'active' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Date",
+        "Uuid",
+        "Bytea",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e2f0ad8077c28b59a065e3dca19e76a4d68ba789b44e3efc797e19cd19b9b7ff"
+}
