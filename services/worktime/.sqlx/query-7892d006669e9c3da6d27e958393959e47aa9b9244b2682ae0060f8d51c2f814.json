@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT min((v->>'from')::date) AS \"start: jiff_sqlx::Date\"\n           FROM employments_copy e, jsonb_array_elements(e.data->'department') v\n           WHERE e.person_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "start: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7892d006669e9c3da6d27e958393959e47aa9b9244b2682ae0060f8d51c2f814"
+}

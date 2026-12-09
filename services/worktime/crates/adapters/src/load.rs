@@ -88,6 +88,21 @@ pub async fn load(
             .or_default()
             .push((employment, data.department));
     }
+    let wanted: Vec<(Uuid, civil::Date)> = by_person
+        .values()
+        .flatten()
+        .filter_map(|(e, _)| {
+            engine::settlement_periods(e, range)
+                .first()
+                .map(|p| (e.id.0, p.start.saturating_sub(1.day())))
+        })
+        .collect();
+    let openings = crate::settlement::openings(pool, &wanted).await?;
+    for (e, _) in by_person.values_mut().flatten() {
+        if let Some(&carried) = openings.get(&e.id.0) {
+            e.time_bank_opening = Minutes(carried);
+        }
+    }
 
     let windows: HashMap<Uuid, DateRange> = ids
         .iter()

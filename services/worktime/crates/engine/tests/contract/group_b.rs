@@ -176,3 +176,64 @@ fn t09_time_off_at_employer_initiative() {
         Minutes(60)
     );
 }
+
+fn march_and_april(s: &Scenario) -> engine::Calculation {
+    engine::calculate(
+        &s.input(),
+        engine::DateRange {
+            start: civil::date(2026, 3, 1),
+            end: civil::date(2026, 4, 30),
+        },
+        None,
+    )
+}
+
+fn bank(r: &engine::Calculation) -> Vec<(Minutes, Minutes)> {
+    r.periods
+        .iter()
+        .map(|p| {
+            (
+                p.measures.get(Measure::TimeBankBalance),
+                p.measures.get(Measure::TimeBankPayout),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn bank_paid_out_at_period_end_starts_the_next_period_at_zero() {
+    let s = scenario().bank_opening(90);
+    assert_eq!(
+        bank(&march_and_april(&s)),
+        [(Minutes(90), Minutes(90)), (Minutes(0), Minutes(0))]
+    );
+}
+
+#[test]
+fn bank_carried_over_opens_the_next_period() {
+    let s = scenario()
+        .bank_opening(90)
+        .policy(|p| p.bank_at_period_end = engine::BankAtPeriodEnd::CarryOver);
+    assert_eq!(
+        bank(&march_and_april(&s)),
+        [(Minutes(90), Minutes(0)), (Minutes(90), Minutes(0))]
+    );
+}
+
+#[test]
+fn negative_bank_is_carried_over_even_when_paid_out() {
+    let s = scenario()
+        .plan("08:00", "16:00")
+        .absence_hours(
+            engine::AbsenceBehaviour::TimeOffOvertime1To1,
+            0,
+            "14:00",
+            0,
+            "16:00",
+        )
+        .attendance_events(["IN 08:00", "OUT 14:00"]);
+    assert_eq!(
+        bank(&march_and_april(&s)),
+        [(Minutes(-120), Minutes(0)), (Minutes(-120), Minutes(0))]
+    );
+}

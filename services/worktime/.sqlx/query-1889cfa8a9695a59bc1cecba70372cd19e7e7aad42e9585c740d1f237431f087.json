@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM dirty_persons d USING unnest($1::uuid[], $2::bigint[]) AS c(person_id, seq)\n         WHERE d.person_id = c.person_id AND d.seq = c.seq",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1889cfa8a9695a59bc1cecba70372cd19e7e7aad42e9585c740d1f237431f087"
+}

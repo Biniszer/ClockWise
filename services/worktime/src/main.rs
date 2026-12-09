@@ -8,7 +8,7 @@ use infra::config::Config;
 use infra::db::PoolSettings;
 
 const SERVICE: &str = "worktime";
-const USAGE: &str = "usage: worktime api|migrate|worker-reports|openapi|republish [--topic <t>]… [--since <time>|auto]|reset-offsets [--window] <topic>…|offsets";
+const USAGE: &str = "usage: worktime api|migrate|worker-reports|worker-closing|openapi|republish [--topic <t>]… [--since <time>|auto]|reset-offsets [--window] <topic>…|offsets";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -37,7 +37,13 @@ fn main() -> ExitCode {
         };
     }
     let role = match args.as_slice() {
-        [r] if matches!(r.as_str(), "api" | "migrate" | "worker-reports" | "offsets") => r.clone(),
+        [r] if matches!(
+            r.as_str(),
+            "api" | "migrate" | "worker-reports" | "worker-closing" | "offsets"
+        ) =>
+        {
+            r.clone()
+        }
         [r, ..] if matches!(r.as_str(), "republish" | "reset-offsets") => r.clone(),
         _ => {
             eprintln!("{USAGE}");
@@ -61,6 +67,7 @@ fn main() -> ExitCode {
                     "reset-offsets" => reset_offsets(config, &args[1..]).await,
                     "offsets" => offsets(config).await,
                     "worker-reports" => worker_reports(config).await,
+                    "worker-closing" => worker_closing(config).await,
                     _ => api(config).await,
                 }
             })
@@ -159,7 +166,7 @@ async fn migrate(config: Config) -> anyhow::Result<()> {
     Ok(())
 }
 
-const STATE_TOPICS: &[infra::events::Source] = &[];
+const STATE_TOPICS: &[infra::events::Source] = &[adapters::settlement::SOURCE_TIME_BANK];
 
 async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
     let mut topics = Vec::new();
@@ -197,6 +204,10 @@ async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
             .map_err(|e| anyhow::anyhow!(e))?,
         Some(t) => Some(t.parse::<jiff::Timestamp>().context("--since")?),
     };
+    let names: Vec<&str> = chosen.iter().map(|s| s.topic).collect();
+    infra::events::ensure_topics(&brokers, &names)
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
     infra::events::republish(&pool, &brokers, &chosen, since)
         .await
         .map_err(|e| anyhow::anyhow!(e))
@@ -367,4 +378,60 @@ fn sse_max() -> anyhow::Result<usize> {
             ),
         },
     }
+}
+
+async fn worker_closing(config: Config) -> anyhow::Result<()> {
+    let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
+    let telemetry =
+        infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
+    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(4, "120s"))?;
+    let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
+    if let Err(e) =
+        infra::events::ensure_topics(&brokers, &[adapters::settlement::TOPIC_TIME_BANK]).await
+    {
+        tracing::warn!(error = %e, "topics not ensured, relay keeps retrying");
+    }
+    let relay = infra::events::Relay {
+        pool: pool.clone(),
+        producer: infra::events::producer(&brokers).context("kafka producer")?,
+    };
+    let health = infra::server::layers(infra::health::router(vec![infra::health::database(
+        pool.clone(),
+    )]));
+    let listener = tokio::net::TcpListener::bind(config.http_addr)
+        .await
+        .with_context(|| format!("listen {}", config.http_addr))?;
+    let (stop_tx, mut stop) = tokio::sync::watch::channel(false);
+    let server = tokio::spawn(infra::server::serve(
+        listener,
+        health,
+        async move {
+            infra::server::shutdown_signal().await;
+            let _ = stop_tx.send(true);
+        },
+        config.shutdown_timeout,
+    ));
+    let mut relay_stop = stop.clone();
+    let relayed = tokio::spawn(async move {
+        relay
+            .run(async move {
+                let _ = relay_stop.wait_for(|s| *s).await;
+            })
+            .await;
+    });
+    tracing::info!(addr = %config.http_addr, instance = %config.instance, "worker-closing started");
+    while !*stop.borrow() {
+        if let Err(e) = adapters::settlement::run(&pool, &mut stop).await {
+            tracing::error!(error = %e, "worker-closing");
+            tokio::select! {
+                () = tokio::time::sleep(IDLE_POLL) => {}
+                _ = stop.changed() => {}
+            }
+        }
+    }
+    let _ = relayed.await;
+    let result = server.await.context("health server")?;
+    tracing::info!("stopped");
+    telemetry.shutdown();
+    result.context("serve")
 }

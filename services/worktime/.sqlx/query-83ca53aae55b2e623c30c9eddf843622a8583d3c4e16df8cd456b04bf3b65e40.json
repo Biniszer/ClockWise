@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM time_bank WHERE person_id = ANY($1) OR employment_id = ANY($2) RETURNING employment_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "employment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "time_bank",
+            "name": "employment_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "83ca53aae55b2e623c30c9eddf843622a8583d3c4e16df8cd456b04bf3b65e40"
+}

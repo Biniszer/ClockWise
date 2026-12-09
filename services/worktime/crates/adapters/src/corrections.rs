@@ -512,7 +512,7 @@ pub async fn insert_correction(conn: &mut PgConnection, c: &Correction) -> sqlx:
     .await?
     .rows_affected();
     if inserted == 1 {
-        crate::copies::notify_person_changed(conn, &[c.person_id.0]).await?;
+        crate::copies::persons_changed(conn, &[c.person_id.0]).await?;
     }
     Ok(inserted == 1)
 }
@@ -666,7 +666,7 @@ pub async fn decide(
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(person) = decided {
-        crate::copies::notify_person_changed(conn, &[person]).await?;
+        crate::copies::persons_changed(conn, &[person]).await?;
     }
     Ok(decided.is_some())
 }

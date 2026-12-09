@@ -172,6 +172,7 @@ pub async fn add_version(
     if inserted == 0 {
         return Ok(Err(Refusal::VersionExists));
     }
+    crate::copies::all_persons_changed(&mut *tx).await?;
     tx.commit().await?;
     Ok(Ok(()))
 }
@@ -259,6 +260,7 @@ pub async fn assign(
     .execute(&mut *tx)
     .await?;
     let out = timeline_in(&mut tx, target).await?;
+    crate::copies::all_persons_changed(&mut *tx).await?;
     tx.commit().await?;
     Ok(Ok(out))
 }

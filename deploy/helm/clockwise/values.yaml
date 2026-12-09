@@ -173,5 +173,11 @@ services:
     command: [worker-reports]
     port: 8105
     memory: 2Gi
+  worktime-closing:
+    placement: {}
+    image: worktime
+    command: [worker-closing]
+    port: 8105
+    memory: 512Mi
 secrets: {}
 hostAliases: []

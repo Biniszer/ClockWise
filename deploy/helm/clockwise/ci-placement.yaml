@@ -21,6 +21,8 @@ services:
     placement: { clockwise/role: worktime }
   worktime-reports:
     placement: { clockwise/role: worktime-reports }
+  worktime-closing:
+    placement: { clockwise/role: worktime-closing }
 redpanda:
   statefulset:
     podTemplate:

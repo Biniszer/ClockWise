@@ -650,10 +650,12 @@ fn periods(
                 Minutes(compensation.max(0)),
             );
             m.0.insert(Measure::TimeBankBalance, balance);
-            if e.policy
-                .at(period.end)
-                .is_some_and(|p| p.bank_at_period_end == BankAtPeriodEnd::Payout)
+            if balance.0 > 0
+                && e.policy
+                    .at(period.end)
+                    .is_some_and(|p| p.bank_at_period_end == BankAtPeriodEnd::Payout)
             {
+                m.0.insert(Measure::TimeBankPayout, balance);
                 balance = Minutes::ZERO;
             }
             out.push(PeriodResult {
