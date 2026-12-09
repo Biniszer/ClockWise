@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE closings SET state = 'closed', version = version + 1, changed_at = now()\n                     WHERE employment_id = $1 AND period_start = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35c44f247db9d66050bb6ddcd56dd012e072ab41c4f9fe2ef9bef86ff81b780e"
+}

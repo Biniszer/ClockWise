@@ -309,6 +309,12 @@ pub enum CorrectionOp {
         working_day_start: Timestamp,
     },
     ConfirmAttendanceEvent(AttendanceEventId),
+    AdjustPeriod {
+        employment: EmploymentId,
+        date: civil::Date,
+        measure: crate::Measure,
+        minutes: Minutes,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

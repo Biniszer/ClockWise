@@ -638,6 +638,24 @@ fn periods(
                     balance = Minutes(balance.0 + v.0);
                 }
             }
+            for c in ctx.corrections {
+                if let CorrectionOp::AdjustPeriod {
+                    employment,
+                    date,
+                    measure,
+                    minutes,
+                } = c.op
+                    && employment == e.id
+                    && period.start <= date
+                    && date <= period.end
+                {
+                    if measure == Measure::TimeBankBalance {
+                        balance = Minutes(balance.0 + minutes.0);
+                    } else {
+                        add(&mut m, measure, minutes);
+                    }
+                }
+            }
             let norm = period_norm(ctx, e, period, days);
             add(&mut m, Measure::PeriodNorm, norm);
             let daily =

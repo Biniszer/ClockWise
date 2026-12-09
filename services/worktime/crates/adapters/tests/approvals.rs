@@ -642,3 +642,232 @@ async fn deleted_person_leaves_closing_tombstones() {
     assert_eq!(events.len(), 2);
     assert_eq!(events[1].1, None);
 }
+
+async fn close(pool: &PgPool, person: u128, day: &str) {
+    let body = json!({"employmentIds": [id(job(person))], "periodContaining": day});
+    let (status, out) = call(pool, HR, "POST", "/v1/closings", Some(body)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{out}");
+    run_jobs(pool).await;
+    assert_eq!(
+        job_of(pool, HR, &out["jobId"]).await["result"]["closed"],
+        json!([id(job(person))])
+    );
+}
+
+async fn recalculate(pool: &PgPool) {
+    while adapters::settlement::process_next(pool, adapters::access::today())
+        .await
+        .unwrap()
+        > 0
+    {}
+}
+
+async fn closing_state(pool: &PgPool, person: u128, start: &str) -> (String, i64) {
+    sqlx::query_as(
+        "SELECT state, version FROM closings WHERE employment_id = $1 AND period_start = $2::date",
+    )
+    .bind(id(job(person)))
+    .bind(start)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn history_uri(person: u128, start: &str) -> String {
+    format!("/v1/employments/{}/settlements/{start}", id(job(person)))
+}
+
+#[tokio::test]
+async fn t52_late_event_marks_the_closing_changed_and_carry_over_moves_the_difference() {
+    let (_pg, pool) = setup().await;
+    close(&pool, EWA, "2026-04-15").await;
+    recalculate(&pool).await;
+    assert_eq!(
+        closing_state(&pool, EWA, APRIL).await,
+        ("closed".to_owned(), 1)
+    );
+
+    let late = date(2026, 4, 30);
+    events(
+        &pool,
+        EWA,
+        &[
+            (20, late, 8, AttendanceEventKind::In),
+            (21, late, 12, AttendanceEventKind::Out),
+        ],
+    )
+    .await;
+    copies::persons_changed(&pool, &[id(EWA)], copies::ChangeSource::AttendanceEvent)
+        .await
+        .unwrap();
+    recalculate(&pool).await;
+    assert_eq!(
+        closing_state(&pool, EWA, APRIL).await,
+        ("changed_after_close".to_owned(), 2)
+    );
+    let (_, history) = call(&pool, HR, "GET", &history_uri(EWA, APRIL), None).await;
+    assert_eq!(history["period"]["state"], "changed_after_close");
+    let diff = history["closingDiffs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["measure"] == "presence_net")
+        .unwrap_or_else(|| panic!("{history}"));
+    assert_eq!(
+        diff["after"].as_i64().unwrap() - diff["before"].as_i64().unwrap(),
+        240
+    );
+    assert_eq!(diff["sources"], json!(["attendance_event"]));
+
+    let uri = format!(
+        "/v1/employments/{}/closings/{APRIL}/carry-over",
+        id(job(EWA))
+    );
+    let (status, out) = call(
+        &pool,
+        HR,
+        "POST",
+        &uri,
+        Some(json!({"reason": "spóźnione odbicie"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{out}");
+    recalculate(&pool).await;
+    assert_eq!(
+        closing_state(&pool, EWA, APRIL).await,
+        ("closed".to_owned(), 3)
+    );
+    let moved: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM corrections WHERE person_id = $1 AND op->>'kind' = 'adjust_period' AND reason LIKE 'przeniesienie z okresu 2026-04-01%'",
+    )
+    .bind(id(EWA))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(moved > 0);
+    let (status, _) = call(
+        &pool,
+        HR,
+        "POST",
+        &uri,
+        Some(json!({"reason": "jeszcze raz"})),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "only a changed closing can be carried over"
+    );
+}
+
+#[tokio::test]
+async fn reopened_closing_can_be_closed_again() {
+    let (_pg, pool) = setup().await;
+    close(&pool, EWA, "2026-04-15").await;
+    let uri = format!("/v1/employments/{}/closings/{APRIL}/reopen", id(job(EWA)));
+    let (status, _) = call(&pool, PIOTR, "POST", &uri, Some(json!({"reason": "błąd"}))).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "reopening needs period.reopen"
+    );
+    let (status, out) = call(&pool, HR, "POST", &uri, Some(json!({"reason": ""}))).await;
+    assert_eq!(
+        (status, out["code"].clone()),
+        (StatusCode::BAD_REQUEST, json!("reason_required"))
+    );
+    allow_reopen(&pool).await;
+    let (status, out) = call(&pool, HR, "POST", &uri, Some(json!({"reason": "błąd"}))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{out}");
+    assert_eq!(
+        closing_state(&pool, EWA, APRIL).await,
+        ("reopened".to_owned(), 2)
+    );
+    assert_eq!(period(&pool, HR, EWA).await["period"]["state"], "reopened");
+    close(&pool, EWA, "2026-04-15").await;
+    assert_eq!(
+        closing_state(&pool, EWA, APRIL).await,
+        ("closed".to_owned(), 3)
+    );
+}
+
+#[tokio::test]
+async fn frozen_balance_opens_the_next_period_until_the_earlier_one_is_reopened() {
+    let (_pg, pool) = setup().await;
+    allow_reopen(&pool).await;
+    close(&pool, ANNA, "2026-03-15").await;
+    close(&pool, ANNA, APRIL).await;
+    recalculate(&pool).await;
+
+    let uri = format!("/v1/employments/{}/bank-opening", id(job(ANNA)));
+    let (status, out) = call(
+        &pool,
+        HR,
+        "POST",
+        &uri,
+        Some(json!({"date": "2026-03-10", "minutes": -60, "reason": "z poprzedniego systemu"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{out}");
+    recalculate(&pool).await;
+    assert_eq!(
+        closing_state(&pool, ANNA, "2026-03-01").await.0,
+        "changed_after_close"
+    );
+    assert_eq!(
+        closing_state(&pool, ANNA, APRIL).await.0,
+        "closed",
+        "F2: April opens with the frozen March balance"
+    );
+
+    let reopen = format!(
+        "/v1/employments/{}/closings/2026-03-01/reopen",
+        id(job(ANNA))
+    );
+    let (status, _) = call(
+        &pool,
+        HR,
+        "POST",
+        &reopen,
+        Some(json!({"reason": "saldo startowe"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    recalculate(&pool).await;
+    assert_eq!(
+        closing_state(&pool, ANNA, APRIL).await.0,
+        "changed_after_close",
+        "F3: the new March balance opens April"
+    );
+    let (_, history) = call(&pool, HR, "GET", &history_uri(ANNA, APRIL), None).await;
+    let bank = history["closingDiffs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["measure"] == "time_bank_balance")
+        .unwrap_or_else(|| panic!("{history}"));
+    assert_eq!(
+        (bank["before"].as_i64(), bank["after"].as_i64()),
+        (Some(0), Some(-60))
+    );
+}
+
+async fn allow_reopen(pool: &PgPool) {
+    let mut conn = pool.acquire().await.unwrap();
+    copies::upsert_roles(
+        &mut conn,
+        &[Versioned {
+            version: 2,
+            value: Role {
+                id: id(HR_ROLE),
+                permissions: vec![
+                    "settlement.approve".to_owned(),
+                    "period.close".to_owned(),
+                    "period.reopen".to_owned(),
+                ],
+            },
+        }],
+    )
+    .await
+    .unwrap();
+}

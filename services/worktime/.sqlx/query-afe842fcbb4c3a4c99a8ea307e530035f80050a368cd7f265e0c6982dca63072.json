@@ -1,0 +1,137 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT person_id, period_end AS \"period_end: jiff_sqlx::Date\", state, policy_version,\n                  closed_at AS \"closed_at: jiff_sqlx::Timestamp\", closed_by, measures, bank_balance,\n                  bank_payout, version\n           FROM closings WHERE employment_id = $1 AND period_start = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "period_end: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "period_end"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "policy_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "policy_version"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "closed_at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "closed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "closed_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "closed_by"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "measures",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "measures"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "bank_balance",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "bank_balance"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "bank_payout",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "bank_payout"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "afe842fcbb4c3a4c99a8ea307e530035f80050a368cd7f265e0c6982dca63072"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT person_id, seq FROM dirty_persons ORDER BY seq LIMIT $1",
+  "query": "SELECT person_id, seq, sources FROM dirty_persons ORDER BY seq LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "seq"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "sources",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "dirty_persons",
+            "name": "sources"
+          }
+        }
       }
     ],
     "parameters": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "4db481888c641c284e98d1e86445f1a49130239e279ceede9ce8fe3f7909ec54"
+  "hash": "786efa219d3d557f237c771e52fbb2b7197ae642ad489872865364de03091e06"
 }

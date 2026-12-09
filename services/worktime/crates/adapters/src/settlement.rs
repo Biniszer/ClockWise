@@ -26,6 +26,8 @@ pub enum Error {
     Db(#[from] sqlx::Error),
     #[error(transparent)]
     Approvals(#[from] crate::approvals::Error),
+    #[error("closings: {0}")]
+    Closings(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +42,7 @@ pub struct PeriodBank {
 
 pub async fn process_next(pool: &PgPool, today: civil::Date) -> Result<usize, Error> {
     let claimed = sqlx::query!(
-        "SELECT person_id, seq FROM dirty_persons ORDER BY seq LIMIT $1",
+        "SELECT person_id, seq, sources FROM dirty_persons ORDER BY seq LIMIT $1",
         BATCH
     )
     .fetch_all(pool)
@@ -63,29 +65,32 @@ pub async fn process_next(pool: &PgPool, today: civil::Date) -> Result<usize, Er
     let ids: Vec<PersonId> = persons.iter().copied().map(PersonId).collect();
     let range = DateRange { start, end: today };
     let loaded = load(pool, &ids, range).await?;
+    let frozen = crate::closings::frozen(pool, &persons)
+        .await
+        .map_err(|e| Error::Closings(e.to_string()))?;
     let mut banks = Vec::new();
     let mut results = Vec::new();
+    let mut checks = Vec::new();
     for person in &loaded {
-        let calculation = person.calculate(range, None);
-        for p in &calculation.periods {
-            results.push((
-                p.employment,
-                p.period,
-                crate::approvals::measures_of(&p.measures),
-            ));
-            let balance = p.measures.get(Measure::TimeBankBalance).0;
-            banks.push(PeriodBank {
-                employment: p.employment.0,
-                person: person.person.0,
-                start: p.period.start,
-                end: p.period.end,
-                balance,
-                carried: balance - p.measures.get(Measure::TimeBankPayout).0,
-            });
+        for e in &person.input.employments {
+            chain(
+                person,
+                e,
+                range,
+                &frozen,
+                &mut banks,
+                &mut results,
+                &mut checks,
+            );
         }
     }
+    let sources: std::collections::HashMap<Uuid, Vec<String>> = claimed
+        .iter()
+        .map(|c| (c.person_id, c.sources.clone()))
+        .collect();
     let mut tx = pool.begin().await?;
     save(&mut tx, &persons, start, &banks, today).await?;
+    crate::closings::detect(&mut tx, &checks, &sources).await?;
     let expired = crate::approvals::expire_changed(&mut tx, &results).await?;
     sqlx::query!(
         "SELECT count(pg_notify('person_changed', p::text)) FROM (SELECT DISTINCT unnest($1::uuid[]) AS p) persons",
@@ -357,4 +362,95 @@ pub async fn run(
         }
     }
     Ok(())
+}
+
+fn with_opening(
+    person: &crate::Loaded,
+    employment: engine::EmploymentId,
+    opening: i64,
+) -> crate::Loaded {
+    let mut out = person.clone();
+    for e in &mut out.input.employments {
+        if e.id == employment {
+            e.time_bank_opening = engine::Minutes(opening);
+        }
+    }
+    out
+}
+
+fn chain(
+    person: &crate::Loaded,
+    e: &engine::Employment,
+    range: DateRange,
+    frozen: &std::collections::HashMap<(Uuid, civil::Date), crate::closings::Frozen>,
+    banks: &mut Vec<PeriodBank>,
+    results: &mut Vec<(engine::EmploymentId, DateRange, BTreeMap<String, i64>)>,
+    checks: &mut Vec<crate::closings::Check>,
+) {
+    let periods = engine::settlement_periods(e, range);
+    let closed = |p: &DateRange| {
+        frozen
+            .get(&(e.id.0, p.start))
+            .filter(|f| f.state != "reopened")
+    };
+    let mut carried = e.time_bank_opening.0;
+    let mut i = 0;
+    while i < periods.len() {
+        let p = periods[i];
+        if let Some(f) = closed(&p) {
+            let calculation = with_opening(person, e.id, carried).calculate(p, None);
+            if let Some(r) = calculation
+                .periods
+                .iter()
+                .find(|r| r.employment == e.id && r.period.start == p.start)
+            {
+                checks.push(crate::closings::Check {
+                    employment: e.id.0,
+                    person: person.person.0,
+                    start: p.start,
+                    now: crate::approvals::measures_of(&r.measures),
+                    frozen: f.clone(),
+                });
+            }
+            banks.push(PeriodBank {
+                employment: e.id.0,
+                person: person.person.0,
+                start: p.start,
+                end: f.end,
+                balance: f.balance,
+                carried: f.carried,
+            });
+            carried = f.carried;
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < periods.len() && closed(&periods[j]).is_none() {
+            j += 1;
+        }
+        let segment = DateRange {
+            start: periods[i].start.max(range.start),
+            end: periods[j - 1].end.min(range.end),
+        };
+        let calculation = with_opening(person, e.id, carried).calculate(segment, None);
+        for r in calculation.periods.iter().filter(|r| r.employment == e.id) {
+            let balance = r.measures.get(Measure::TimeBankBalance).0;
+            let after = balance - r.measures.get(Measure::TimeBankPayout).0;
+            banks.push(PeriodBank {
+                employment: e.id.0,
+                person: person.person.0,
+                start: r.period.start,
+                end: r.period.end,
+                balance,
+                carried: after,
+            });
+            results.push((
+                r.employment,
+                r.period,
+                crate::approvals::measures_of(&r.measures),
+            ));
+            carried = after;
+        }
+        i = j;
+    }
 }

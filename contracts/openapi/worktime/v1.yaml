@@ -425,6 +425,159 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/employments/{id}/bank-opening:
+    post:
+      operationId: bank_opening
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankOpening'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/employments/{id}/closings/{periodStart}/carry-over:
+    post:
+      operationId: carry_over
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: periodStart
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/employments/{id}/closings/{periodStart}/reopen:
+    post:
+      operationId: reopen
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: periodStart
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/employments/{id}/policy:
     put:
       operationId: assign_employment
@@ -1159,6 +1312,21 @@ components:
       enum:
       - carry_over
       - payout
+    BankOpening:
+      type: object
+      required:
+      - date
+      - minutes
+      - reason
+      properties:
+        date:
+          type: string
+          format: date
+        minutes:
+          type: integer
+          format: int64
+        reason:
+          type: string
     Blocking:
       type: object
       required:
@@ -1205,6 +1373,26 @@ components:
         jobId:
           type: string
           format: uuid
+    ClosingDiff:
+      type: object
+      required:
+      - measure
+      - before
+      - after
+      - sources
+      properties:
+        after:
+          type: integer
+          format: int64
+        before:
+          type: integer
+          format: int64
+        measure:
+          type: string
+        sources:
+          type: array
+          items:
+            type: string
     Correction:
       type: object
       required:
@@ -1961,6 +2149,28 @@ components:
             type: string
             enum:
             - confirm_attendance_event
+      - type: object
+        required:
+        - employmentId
+        - date
+        - measure
+        - minutes
+        - kind
+        properties:
+          date:
+            type: string
+            format: date
+          employmentId:
+            $ref: '#/components/schemas/EmploymentId'
+          kind:
+            type: string
+            enum:
+            - adjust_period
+          measure:
+            type: string
+          minutes:
+            type: integer
+            format: int64
     Outcome:
       type: object
       required:
@@ -2235,6 +2445,13 @@ components:
           - 'null'
           items:
             $ref: '#/components/schemas/KpViolation'
+    Reason:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
     Rejected:
       type: object
       required:
@@ -2293,11 +2510,16 @@ components:
       - period
       - approvals
       - verificationRequests
+      - closingDiffs
       properties:
         approvals:
           type: array
           items:
             $ref: '#/components/schemas/Approval'
+        closingDiffs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClosingDiff'
         period:
           $ref: '#/components/schemas/PeriodView'
         verificationRequests:

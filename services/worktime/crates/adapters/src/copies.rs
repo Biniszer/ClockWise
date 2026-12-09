@@ -635,6 +635,7 @@ pub enum ChangeSource {
     Organization,
     Correction,
     Policy,
+    Closing,
 }
 
 impl ChangeSource {
@@ -646,6 +647,7 @@ impl ChangeSource {
             Self::Organization => "organization",
             Self::Correction => "correction",
             Self::Policy => "policy",
+            Self::Closing => "closing",
         }
     }
 }

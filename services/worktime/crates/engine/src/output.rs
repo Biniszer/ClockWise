@@ -277,3 +277,63 @@ pub enum IssueKind {
     OverlappingPlans,
     TimeZoneConflict,
 }
+
+impl Measure {
+    pub const ALL: [Self; 37] = [
+        Self::PresenceGross,
+        Self::PrivateExits,
+        Self::BusinessExits,
+        Self::PresenceNet,
+        Self::Worked,
+        Self::DayNorm,
+        Self::PeriodNorm,
+        Self::OffPlanUnapproved,
+        Self::OvertimeDailyLower,
+        Self::OvertimeDailyHigher,
+        Self::OvertimeWeeklyAvg,
+        Self::MakeUp,
+        Self::AdditionalHours,
+        Self::Night,
+        Self::SundayHolidayWork,
+        Self::DayOffWork,
+        Self::CompensatoryDaysDue,
+        Self::Lateness,
+        Self::EarlyLeave,
+        Self::PaidBreaks,
+        Self::BreakOverrun,
+        Self::InterruptedGap,
+        Self::Absence(AbsenceKind::AnnualLeave),
+        Self::Absence(AbsenceKind::PaidAbsence),
+        Self::Absence(AbsenceKind::Sick),
+        Self::Absence(AbsenceKind::UnpaidAbsence),
+        Self::Absence(AbsenceKind::Unexcused),
+        Self::Absence(AbsenceKind::TimeOffOvertime1To1),
+        Self::Absence(AbsenceKind::TimeOffOvertime1To1_5),
+        Self::Absence(AbsenceKind::DayOffCompensation),
+        Self::Absence(AbsenceKind::WorkEquivalent),
+        Self::TimeBankBalance,
+        Self::TimeBankPayout,
+        Self::PresenceDays,
+        Self::DailyRestViolation,
+        Self::WeeklyRestViolation,
+        Self::RemoteDays,
+    ];
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.code() == code)
+    }
+}
+
+impl Serialize for Measure {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.code())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Measure {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let code = String::deserialize(d)?;
+        Self::from_code(&code)
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown measure {code}")))
+    }
+}

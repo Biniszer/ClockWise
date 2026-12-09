@@ -1,0 +1,8 @@
+GET /v1/correction-requests added `subschema #10` to the `items/items/op` response property `oneOf` list for the response status `200`
+POST /v1/correction-requests added `subschema #10` to the `op` response property `oneOf` list for the response status `200`
+POST /v1/correction-requests added `subschema #10` to the `op` response property `oneOf` list for the response status `201`
+GET /v1/correction-requests/{id} added `subschema #10` to the `op` response property `oneOf` list for the response status `200`
+PATCH /v1/correction-requests/{id} added `subschema #10` to the `op` response property `oneOf` list for the response status `200`
+GET /v1/persons/{id}/corrections added `subschema #10` to the `items/items/op` response property `oneOf` list for the response status `200`
+POST /v1/persons/{id}/corrections added `subschema #10` to the `op` response property `oneOf` list for the response status `200`
+POST /v1/persons/{id}/corrections added `subschema #10` to the `op` response property `oneOf` list for the response status `201`

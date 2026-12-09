@@ -278,6 +278,7 @@ pub(super) struct SettlementHistory {
     period: PeriodView,
     approvals: Vec<Approval>,
     verification_requests: Vec<VerificationRequest>,
+    closing_diffs: Vec<ClosingDiff>,
 }
 
 #[utoipa::path(get, path = "/v1/employments/{id}/settlements/{periodStart}",
@@ -306,11 +307,32 @@ pub(super) async fn settlement_history(
         }
     }
     let (approvals, verification_requests) = approvals::history(&pool, employment, start).await?;
+    let mut conn = pool.acquire().await?;
+    let closing_diffs = crate::closings::current_diffs(&mut conn, employment, start)
+        .await?
+        .into_iter()
+        .map(|(d, sources)| ClosingDiff {
+            measure: d.measure,
+            before: d.before,
+            after: d.after,
+            sources,
+        })
+        .collect();
     Ok(Json(SettlementHistory {
         period,
         approvals,
         verification_requests,
+        closing_diffs,
     }))
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ClosingDiff {
+    measure: String,
+    before: i64,
+    after: i64,
+    sources: Vec<String>,
 }
 
 impl From<crate::closings::Error> for ApiError {
@@ -403,5 +425,111 @@ pub(super) async fn closing_job(
         Some((owner, job)) if owner == actor => Ok(Json(job)),
         Some(_) => Err(ApiError::Forbidden),
         None => Err(ApiError::Rule(StatusCode::NOT_FOUND, "job_not_found")),
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Reason {
+    reason: String,
+}
+
+fn closing_refusal(code: &'static str) -> ApiError {
+    let status = match code {
+        "closing_not_found" | "unknown_employment" => StatusCode::NOT_FOUND,
+        "forbidden" => StatusCode::FORBIDDEN,
+        _ => StatusCode::CONFLICT,
+    };
+    ApiError::Rule(status, code)
+}
+
+fn reason(r: &Reason) -> Result<&str, ApiError> {
+    let r = r.reason.trim();
+    if r.is_empty() {
+        return Err(ApiError::Rule(StatusCode::BAD_REQUEST, "reason_required"));
+    }
+    Ok(r)
+}
+
+#[utoipa::path(post, path = "/v1/employments/{id}/closings/{periodStart}/reopen",
+    params(("id" = Uuid, Path), ("periodStart" = String, Path, format = Date)), request_body = Reason, responses(
+    (status = 204),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+    (status = 409, body = Problem, content_type = "application/problem+json"),
+))]
+pub(super) async fn reopen(
+    State(pool): State<PgPool>,
+    actor: Actor,
+    PathId((employment, start)): PathId<(Uuid, Date)>,
+    Body(body): Body<Reason>,
+) -> Result<StatusCode, ApiError> {
+    let actor = person(actor)?;
+    match crate::closings::reopen(&pool, actor, employment, start, reason(&body)?).await? {
+        None => Ok(StatusCode::NO_CONTENT),
+        Some(code) => Err(closing_refusal(code)),
+    }
+}
+
+#[utoipa::path(post, path = "/v1/employments/{id}/closings/{periodStart}/carry-over",
+    params(("id" = Uuid, Path), ("periodStart" = String, Path, format = Date)), request_body = Reason, responses(
+    (status = 204),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+    (status = 409, body = Problem, content_type = "application/problem+json"),
+))]
+pub(super) async fn carry_over(
+    State(pool): State<PgPool>,
+    actor: Actor,
+    PathId((employment, start)): PathId<(Uuid, Date)>,
+    Body(body): Body<Reason>,
+) -> Result<StatusCode, ApiError> {
+    let actor = person(actor)?;
+    match crate::closings::carry_over(
+        &pool,
+        actor,
+        employment,
+        start,
+        reason(&body)?,
+        access::today(),
+    )
+    .await?
+    {
+        None => Ok(StatusCode::NO_CONTENT),
+        Some(code) => Err(closing_refusal(code)),
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct BankOpening {
+    #[schema(value_type = String, format = Date)]
+    date: Date,
+    minutes: i64,
+    reason: String,
+}
+
+#[utoipa::path(post, path = "/v1/employments/{id}/bank-opening", params(("id" = Uuid, Path)),
+    request_body = BankOpening, responses(
+    (status = 204),
+    (status = 400, body = Problem, content_type = "application/problem+json"),
+    (status = 404, body = Problem, content_type = "application/problem+json"),
+))]
+pub(super) async fn bank_opening(
+    State(pool): State<PgPool>,
+    actor: Actor,
+    PathId(employment): PathId<Uuid>,
+    Body(body): Body<BankOpening>,
+) -> Result<StatusCode, ApiError> {
+    let actor = person(actor)?;
+    let note = reason(&Reason {
+        reason: body.reason.clone(),
+    })?
+    .to_owned();
+    match crate::closings::bank_opening(&pool, actor, employment, body.date, body.minutes, &note)
+        .await?
+    {
+        None => Ok(StatusCode::NO_CONTENT),
+        Some(code) => Err(closing_refusal(code)),
     }
 }

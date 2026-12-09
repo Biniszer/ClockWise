@@ -237,3 +237,35 @@ fn negative_bank_is_carried_over_even_when_paid_out() {
         [(Minutes(-120), Minutes(0)), (Minutes(-120), Minutes(0))]
     );
 }
+
+#[test]
+fn every_measure_code_maps_back_to_its_measure() {
+    for m in Measure::ALL {
+        assert_eq!(Measure::from_code(m.code()), Some(m));
+    }
+}
+
+#[test]
+fn period_adjustments_add_to_measures_and_the_bank() {
+    let s = scenario()
+        .bank_opening(30)
+        .correction(engine::CorrectionOp::AdjustPeriod {
+            employment: employment('A'),
+            date: civil::date(2026, 3, 10),
+            measure: Measure::TimeBankBalance,
+            minutes: Minutes(60),
+        })
+        .correction(engine::CorrectionOp::AdjustPeriod {
+            employment: employment('A'),
+            date: civil::date(2026, 3, 10),
+            measure: Measure::Night,
+            minutes: Minutes(45),
+        });
+    let r = march_and_april(&s);
+    assert_eq!(
+        r.periods[0].measures.get(Measure::TimeBankBalance),
+        Minutes(90)
+    );
+    assert_eq!(r.periods[0].measures.get(Measure::Night), Minutes(45));
+    assert_eq!(r.periods[1].measures.get(Measure::Night), Minutes(0));
+}

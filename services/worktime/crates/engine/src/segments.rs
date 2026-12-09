@@ -87,7 +87,8 @@ pub(crate) fn apply_corrections(
             | CorrectionOp::AcceptSuggestion(_)
             | CorrectionOp::ApproveOffPlan { .. }
             | CorrectionOp::SetOvertimeDestination { .. }
-            | CorrectionOp::AcceptDstWarning { .. } => {}
+            | CorrectionOp::AcceptDstWarning { .. }
+            | CorrectionOp::AdjustPeriod { .. } => {}
         }
     }
     attendance_events.extend_from_slice(accepted);

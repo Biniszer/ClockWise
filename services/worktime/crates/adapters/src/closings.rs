@@ -541,3 +541,403 @@ fn closings_page<'c>(
         Ok((page, last))
     })
 }
+
+#[derive(Debug, Clone)]
+pub struct Frozen {
+    pub end: Date,
+    pub state: String,
+    pub measures: BTreeMap<String, i64>,
+    pub balance: i64,
+    pub carried: i64,
+}
+
+pub async fn frozen(
+    pool: &PgPool,
+    persons: &[Uuid],
+) -> Result<HashMap<(Uuid, Date), Frozen>, Error> {
+    let rows = sqlx::query!(
+        r#"SELECT employment_id, period_start AS "period_start: jiff_sqlx::Date",
+                  period_end AS "period_end: jiff_sqlx::Date", state, measures, bank_balance, bank_payout
+           FROM closings WHERE person_id = ANY($1)"#,
+        persons
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut out = HashMap::new();
+    for r in rows {
+        let measures =
+            crate::proto::clockwise::worktime::v1::PeriodMeasures::decode(r.measures.as_slice())
+                .map_err(|e| Error::Other(e.to_string()))?
+                .measures
+                .into_iter()
+                .collect();
+        out.insert(
+            (r.employment_id, r.period_start.to_jiff()),
+            Frozen {
+                end: r.period_end.to_jiff(),
+                state: r.state,
+                measures,
+                balance: r.bank_balance,
+                carried: r.bank_balance - r.bank_payout,
+            },
+        );
+    }
+    Ok(out)
+}
+
+pub struct Check {
+    pub employment: Uuid,
+    pub person: Uuid,
+    pub start: Date,
+    pub now: BTreeMap<String, i64>,
+    pub frozen: Frozen,
+}
+
+async fn publish(conn: &mut PgConnection, employment: Uuid, start: Date) -> sqlx::Result<()> {
+    let r = sqlx::query!(
+        r#"SELECT person_id, period_end AS "period_end: jiff_sqlx::Date", state, policy_version,
+                  closed_at AS "closed_at: jiff_sqlx::Timestamp", closed_by, measures, bank_balance,
+                  bank_payout, version
+           FROM closings WHERE employment_id = $1 AND period_start = $2"#,
+        employment,
+        start.to_sqlx() as _,
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    let measures =
+        crate::proto::clockwise::worktime::v1::PeriodMeasures::decode(r.measures.as_slice())
+            .map(|m| m.measures.into_iter().collect())
+            .unwrap_or_default();
+    let stored = Stored {
+        employment,
+        person: r.person_id,
+        start,
+        end: r.period_end.to_jiff(),
+        state: state_of(&r.state),
+        policy_version: r.policy_version.unwrap_or_default(),
+        closed_at: r.closed_at.to_jiff(),
+        closed_by: r.closed_by,
+        measures,
+        balance: r.bank_balance,
+        payout: r.bank_payout,
+        version: r.version,
+    };
+    infra::events::enqueue(&mut *conn, &event(&stored)).await?;
+    crate::copies::notify_persons(&mut *conn, &[r.person_id]).await
+}
+
+pub async fn detect(
+    conn: &mut PgConnection,
+    checks: &[Check],
+    sources: &HashMap<Uuid, Vec<String>>,
+) -> sqlx::Result<()> {
+    for c in checks {
+        let diffs = approvals::diff(&c.frozen.measures, &c.now);
+        let from = sources.get(&c.person).cloned().unwrap_or_default();
+        match (c.frozen.state.as_str(), diffs.is_empty()) {
+            ("closed", false) => {
+                let version = sqlx::query_scalar!(
+                    "UPDATE closings SET state = 'changed_after_close', version = version + 1, changed_at = now()
+                     WHERE employment_id = $1 AND period_start = $2 RETURNING version",
+                    c.employment,
+                    c.start.to_sqlx() as _,
+                )
+                .fetch_one(&mut *conn)
+                .await?;
+                insert_diffs(conn, c, version, &diffs, &from).await?;
+                publish(conn, c.employment, c.start).await?;
+            }
+            ("changed_after_close", true) => {
+                sqlx::query!(
+                    "UPDATE closings SET state = 'closed', version = version + 1, changed_at = now()
+                     WHERE employment_id = $1 AND period_start = $2",
+                    c.employment,
+                    c.start.to_sqlx() as _,
+                )
+                .execute(&mut *conn)
+                .await?;
+                publish(conn, c.employment, c.start).await?;
+            }
+            ("changed_after_close", false) => {
+                let current = current_diffs(conn, c.employment, c.start).await?;
+                let same = current.len() == diffs.len()
+                    && diffs.iter().all(|d| {
+                        current.iter().any(|(x, _)| {
+                            x.measure == d.measure && x.before == d.before && x.after == d.after
+                        })
+                    });
+                if !same {
+                    let version = current_version(conn, c.employment, c.start).await?;
+                    let mut all: Vec<String> =
+                        current.iter().flat_map(|(_, s)| s.clone()).collect();
+                    all.extend(from.iter().cloned());
+                    all.sort();
+                    all.dedup();
+                    sqlx::query!(
+                        "DELETE FROM closing_diffs WHERE employment_id = $1 AND period_start = $2 AND closing_version = $3",
+                        c.employment,
+                        c.start.to_sqlx() as _,
+                        version,
+                    )
+                    .execute(&mut *conn)
+                    .await?;
+                    insert_diffs(conn, c, version, &diffs, &all).await?;
+                    crate::copies::notify_persons(&mut *conn, &[c.person]).await?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+async fn current_version(
+    conn: &mut PgConnection,
+    employment: Uuid,
+    start: Date,
+) -> sqlx::Result<i64> {
+    sqlx::query_scalar!(
+        "SELECT version FROM closings WHERE employment_id = $1 AND period_start = $2",
+        employment,
+        start.to_sqlx() as _,
+    )
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn current_diffs(
+    conn: &mut PgConnection,
+    employment: Uuid,
+    start: Date,
+) -> sqlx::Result<Vec<(approvals::Diff, Vec<String>)>> {
+    Ok(sqlx::query!(
+        "SELECT d.measure, d.before, d.after, d.sources FROM closing_diffs d
+         JOIN closings c ON c.employment_id = d.employment_id AND c.period_start = d.period_start
+                        AND c.version = d.closing_version
+         WHERE d.employment_id = $1 AND d.period_start = $2 ORDER BY d.measure",
+        employment,
+        start.to_sqlx() as _,
+    )
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .map(|r| {
+        (
+            approvals::Diff {
+                measure: r.measure,
+                before: r.before,
+                after: r.after,
+            },
+            r.sources,
+        )
+    })
+    .collect())
+}
+
+async fn insert_diffs(
+    conn: &mut PgConnection,
+    c: &Check,
+    version: i64,
+    diffs: &[approvals::Diff],
+    sources: &[String],
+) -> sqlx::Result<()> {
+    for d in diffs {
+        sqlx::query!(
+            "INSERT INTO closing_diffs (employment_id, period_start, closing_version, measure, before, after, sources)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            c.employment,
+            c.start.to_sqlx() as _,
+            version,
+            d.measure,
+            d.before,
+            d.after,
+            sources,
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn reopen(
+    pool: &PgPool,
+    actor: Uuid,
+    employment: Uuid,
+    start: Date,
+    reason: &str,
+) -> Result<Option<&'static str>, Error> {
+    let Some((person, end, state)) = closing_head(pool, employment, start).await? else {
+        return Ok(Some("closing_not_found"));
+    };
+    if !may(pool, actor, person, "period.reopen", employment, end).await? {
+        return Ok(Some("forbidden"));
+    }
+    if state == "reopened" {
+        return Ok(Some("already_reopened"));
+    }
+    let mut tx = pool.begin().await?;
+    sqlx::query!(
+        "UPDATE closings SET state = 'reopened', version = version + 1, changed_at = now(),
+                reopened_by = $3, reopened_at = now(), reopen_reason = $4
+         WHERE employment_id = $1 AND period_start = $2",
+        employment,
+        start.to_sqlx() as _,
+        actor,
+        reason,
+    )
+    .execute(&mut *tx)
+    .await?;
+    publish(&mut tx, employment, start).await?;
+    crate::copies::persons_changed(&mut *tx, &[person], crate::copies::ChangeSource::Closing)
+        .await?;
+    tx.commit().await?;
+    Ok(None)
+}
+
+async fn closing_head(
+    pool: &PgPool,
+    employment: Uuid,
+    start: Date,
+) -> sqlx::Result<Option<(Uuid, Date, String)>> {
+    Ok(sqlx::query!(
+        r#"SELECT person_id, period_end AS "period_end: jiff_sqlx::Date", state
+           FROM closings WHERE employment_id = $1 AND period_start = $2"#,
+        employment,
+        start.to_sqlx() as _,
+    )
+    .fetch_optional(pool)
+    .await?
+    .map(|r| (r.person_id, r.period_end.to_jiff(), r.state)))
+}
+
+async fn may(
+    pool: &PgPool,
+    actor: Uuid,
+    person: Uuid,
+    permission: &str,
+    employment: Uuid,
+    day: Date,
+) -> sqlx::Result<bool> {
+    if actor == person {
+        return Ok(false);
+    }
+    let model = crate::access::model(pool, actor, &[person]).await?;
+    Ok(model.covers_day(actor, permission, employment, day))
+}
+
+pub async fn carry_over(
+    pool: &PgPool,
+    actor: Uuid,
+    employment: Uuid,
+    start: Date,
+    reason: &str,
+    today: Date,
+) -> Result<Option<&'static str>, Error> {
+    let Some((person, end, state)) = closing_head(pool, employment, start).await? else {
+        return Ok(Some("closing_not_found"));
+    };
+    if !may(pool, actor, person, PERMISSION_CLOSE, employment, end).await? {
+        return Ok(Some("forbidden"));
+    }
+    if state != "changed_after_close" {
+        return Ok(Some("not_changed_after_close"));
+    }
+    let mut tx = pool.begin().await?;
+    let diffs = current_diffs(&mut tx, employment, start).await?;
+    let mut measures = sqlx::query_scalar!(
+        "SELECT measures FROM closings WHERE employment_id = $1 AND period_start = $2 FOR UPDATE",
+        employment,
+        start.to_sqlx() as _,
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map(|raw| {
+        crate::proto::clockwise::worktime::v1::PeriodMeasures::decode(raw.as_slice())
+            .unwrap_or_default()
+    })?;
+    let note = format!("przeniesienie z okresu {start}: {reason}");
+    for (d, _) in &diffs {
+        let Some(measure) = engine::Measure::from_code(&d.measure) else {
+            continue;
+        };
+        measures.measures.insert(d.measure.clone(), d.after);
+        if matches!(measure, Measure::TimeBankPayout) {
+            continue;
+        }
+        let correction = crate::corrections::Correction {
+            id: engine::CorrectionId(Uuid::now_v7()),
+            person_id: PersonId(person),
+            op: crate::corrections::Op::AdjustPeriod {
+                employment: engine::EmploymentId(employment),
+                date: today,
+                measure,
+                minutes: engine::Minutes(d.after - d.before),
+            },
+            reason: note.clone(),
+            author_person_id: PersonId(actor),
+            request_id: None,
+            created_at: jiff::Timestamp::now(),
+            days: crate::corrections::Days {
+                first: today,
+                last: today,
+            },
+        };
+        crate::corrections::insert_correction(&mut tx, &correction).await?;
+    }
+    sqlx::query!(
+        "UPDATE closings SET state = 'closed', measures = $3, version = version + 1, changed_at = now()
+         WHERE employment_id = $1 AND period_start = $2",
+        employment,
+        start.to_sqlx() as _,
+        measures.encode_to_vec(),
+    )
+    .execute(&mut *tx)
+    .await?;
+    publish(&mut tx, employment, start).await?;
+    tx.commit().await?;
+    Ok(None)
+}
+
+pub async fn bank_opening(
+    pool: &PgPool,
+    actor: Uuid,
+    employment: Uuid,
+    date: Date,
+    minutes: i64,
+    reason: &str,
+) -> Result<Option<&'static str>, Error> {
+    let Some(person) = sqlx::query_scalar!(
+        "SELECT person_id FROM employments_copy WHERE id = $1",
+        employment
+    )
+    .fetch_optional(pool)
+    .await?
+    else {
+        return Ok(Some("unknown_employment"));
+    };
+    if !may(pool, actor, person, PERMISSION_CLOSE, employment, date).await? {
+        return Ok(Some("forbidden"));
+    }
+    let correction = crate::corrections::Correction {
+        id: engine::CorrectionId(Uuid::now_v7()),
+        person_id: PersonId(person),
+        op: crate::corrections::Op::AdjustPeriod {
+            employment: engine::EmploymentId(employment),
+            date,
+            measure: Measure::TimeBankBalance,
+            minutes: engine::Minutes(minutes),
+        },
+        reason: format!("saldo początkowe banku: {reason}"),
+        author_person_id: PersonId(actor),
+        request_id: None,
+        created_at: jiff::Timestamp::now(),
+        days: crate::corrections::Days {
+            first: date,
+            last: date,
+        },
+    };
+    let mut tx = pool.begin().await?;
+    crate::corrections::insert_correction(&mut tx, &correction).await?;
+    tx.commit().await?;
+    Ok(None)
+}

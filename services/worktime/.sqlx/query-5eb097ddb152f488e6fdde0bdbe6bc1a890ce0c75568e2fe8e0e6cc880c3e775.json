@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE closings SET state = 'changed_after_close', version = version + 1, changed_at = now()\n                     WHERE employment_id = $1 AND period_start = $2 RETURNING version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5eb097ddb152f488e6fdde0bdbe6bc1a890ce0c75568e2fe8e0e6cc880c3e775"
+}

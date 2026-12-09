@@ -131,6 +131,9 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
         .routes(routes!(settlements::settlement_history))
         .routes(routes!(settlements::request_closing))
         .routes(routes!(settlements::closing_job))
+        .routes(routes!(settlements::reopen))
+        .routes(routes!(settlements::carry_over))
+        .routes(routes!(settlements::bank_opening))
         .split_for_parts()
 }
 
