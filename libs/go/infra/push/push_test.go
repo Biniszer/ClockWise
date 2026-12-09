@@ -272,7 +272,9 @@ func TestStopClosesStreamsWithoutWaitingForPing(t *testing.T) {
 }
 
 func TestMaxStreams(t *testing.T) {
-	env := func(v string, ok bool) func(string) (string, bool) { return func(string) (string, bool) { return v, ok } }
+	env := func(v string, ok bool) func(string) (string, bool) {
+		return func(string) (string, bool) { return v, ok }
+	}
 	for _, c := range []struct {
 		value string
 		set   bool
