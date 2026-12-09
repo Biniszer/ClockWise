@@ -124,3 +124,7 @@ opt-level = 3
 
 [profile.release]
 overflow-checks = true
+
+[[bench]]
+name = "closing"
+harness = false

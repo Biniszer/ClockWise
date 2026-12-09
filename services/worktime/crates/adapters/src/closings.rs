@@ -12,8 +12,8 @@ use sqlx::{PgConnection, PgPool};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::approvals::{self, Blocking, PERMISSION_CLOSE, PeriodView, SettlementState};
-use crate::load::{LoadError, load};
+use crate::approvals::{self, Blocking, PERMISSION_CLOSE, SettlementState};
+use crate::load::LoadError;
 use crate::proto::clockwise::common::v1::Date as ProtoDate;
 use crate::proto::clockwise::worktime::v1::{Closing, ClosingState};
 
@@ -183,6 +183,8 @@ pub async fn process_jobs(pool: &PgPool, today: Date) -> Result<usize, Error> {
     Ok(done)
 }
 
+const CHUNK: usize = 1_000;
+
 async fn execute(
     pool: &PgPool,
     actor: Uuid,
@@ -192,41 +194,63 @@ async fn execute(
     job: Uuid,
     today: Date,
 ) -> Result<JobResult, Error> {
-    let items: Vec<(Uuid, Date)> = employments.iter().map(|e| (*e, day)).collect();
-    let views = approvals::views(pool, &items, today).await?;
-    let persons: Vec<Uuid> = views.iter().map(|v| v.person_id).collect();
-    let model = crate::access::model(pool, actor, &persons).await?;
-    let closed: HashMap<(Uuid, Date), String> = sqlx::query!(
-        r#"SELECT employment_id, period_start AS "period_start: jiff_sqlx::Date", state
-           FROM closings WHERE employment_id = ANY($1)"#,
-        employments
-    )
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .map(|r| ((r.employment_id, r.period_start.to_jiff()), r.state))
-    .collect();
     let mut result = JobResult::default();
+    for chunk in employments.chunks(CHUNK) {
+        execute_chunk(
+            pool,
+            actor,
+            via_approval,
+            chunk,
+            day,
+            job,
+            today,
+            &mut result,
+        )
+        .await?;
+    }
+    Ok(result)
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one call site, all inputs of a closing job"
+)]
+async fn execute_chunk(
+    pool: &PgPool,
+    actor: Uuid,
+    via_approval: bool,
+    employments: &[Uuid],
+    day: Date,
+    job: Uuid,
+    today: Date,
+    result: &mut JobResult,
+) -> Result<(), Error> {
+    let items: Vec<(Uuid, Date)> = employments.iter().map(|e| (*e, day)).collect();
+    let evaluated = approvals::evaluate(pool, &items, today, true).await?;
+    let persons: Vec<Uuid> = evaluated.iter().map(|e| e.view.person_id).collect();
+    let model = crate::access::model(pool, actor, &persons).await?;
+    let mut ready = Vec::new();
     for e in employments {
         let refuse = |code: &str, blocking: Vec<Blocking>| Rejected {
             employment_id: *e,
             code: code.to_owned(),
             blocking,
         };
-        let Some(v) = views.iter().find(|v| v.employment_id == *e) else {
+        let Some(ev) = evaluated.iter().find(|x| x.view.employment_id == *e) else {
             result.rejected.push(refuse("unknown_period", Vec::new()));
             continue;
         };
+        let v = &ev.view;
         let refusal = if v.person_id == actor {
             Some(refuse("own_settlement", Vec::new()))
         } else if !via_approval && !model.covers_day(actor, PERMISSION_CLOSE, *e, v.period_end) {
             Some(refuse("forbidden", Vec::new()))
         } else if v.period_end >= today {
             Some(refuse("period_not_ended", Vec::new()))
-        } else if closed
-            .get(&(*e, v.period_start))
-            .is_some_and(|s| s != "reopened")
-        {
+        } else if matches!(
+            v.state,
+            SettlementState::Closed | SettlementState::ChangedAfterClose
+        ) {
             Some(refuse("already_closed", Vec::new()))
         } else if let Some(first) = v.blocking.first() {
             Some(refuse(&first.code, v.blocking.clone()))
@@ -237,54 +261,41 @@ async fn execute(
         } else {
             None
         };
-        if let Some(r) = refusal {
-            result.rejected.push(r);
-            continue;
+        match refusal {
+            Some(r) => result.rejected.push(r),
+            None => ready.push(ev),
         }
-        close(pool, v, actor, job).await?;
-        result.closed.push(*e);
     }
-    Ok(result)
+    let mut tx = pool.begin().await?;
+    for ev in ready {
+        if close(&mut tx, ev, actor, job).await? {
+            result.closed.push(ev.view.employment_id);
+        } else {
+            result.rejected.push(Rejected {
+                employment_id: ev.view.employment_id,
+                code: "already_closed".to_owned(),
+                blocking: Vec::new(),
+            });
+        }
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
-async fn close(pool: &PgPool, v: &PeriodView, actor: Uuid, job: Uuid) -> Result<(), Error> {
+async fn close(
+    conn: &mut PgConnection,
+    ev: &approvals::Evaluated,
+    actor: Uuid,
+    job: Uuid,
+) -> Result<bool, Error> {
+    let v = &ev.view;
     let range = DateRange {
         start: v.period_start,
         end: v.period_end,
     };
-    let loaded = load(pool, &[PersonId(v.person_id)], range).await?;
-    let Some(person) = loaded.first() else {
-        return Err(Error::Other(format!("person {} not loaded", v.person_id)));
-    };
-    let opening = person
-        .input
-        .employments
-        .iter()
-        .find(|e| e.id.0 == v.employment_id)
-        .map_or(0, |e| e.time_bank_opening.0);
-    let calculation = person.calculate(range, None);
-    let Some(period) = calculation
-        .periods
-        .iter()
-        .find(|p| p.employment.0 == v.employment_id && p.period.start == v.period_start)
-    else {
-        return Err(Error::Other(format!(
-            "period of {} not calculated",
-            v.employment_id
-        )));
-    };
-    let full = crate::reports::to_proto(PersonId(v.person_id), &calculation)
-        .into_iter()
-        .find(|r| r.employment_id == v.employment_id.to_string())
-        .unwrap_or_default()
-        .encode_to_vec();
-    let compressed =
-        zstd::encode_all(full.as_slice(), 3).map_err(|e| Error::Other(e.to_string()))?;
-    let measures = approvals::measures_of(&period.measures);
-    let balance = period.measures.get(Measure::TimeBankBalance).0;
-    let payout = period.measures.get(Measure::TimeBankPayout).0;
-    let mut tx = pool.begin().await?;
-    let policy = policy_version(&mut tx, v.employment_id, v.period_end).await?;
+    let compressed = zstd::encode_all(ev.result.encode_to_vec().as_slice(), 3)
+        .map_err(|e| Error::Other(e.to_string()))?;
+    let policy = policy_version(&mut *conn, v.employment_id, v.period_end).await?;
     let version = sqlx::query_scalar!(
         "INSERT INTO closings (employment_id, period_start, period_end, person_id, state, job_id, closed_by,
                                policy_version, result, measures, bank_opening, bank_balance, bank_payout, version)
@@ -305,15 +316,15 @@ async fn close(pool: &PgPool, v: &PeriodView, actor: Uuid, job: Uuid) -> Result<
         actor,
         policy,
         compressed,
-        approvals::encode(range, period.partial, &measures),
-        opening,
-        balance,
-        payout,
+        approvals::encode(range, v.partial, &v.measures),
+        ev.opening,
+        ev.balance,
+        ev.payout,
     )
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await?;
     let Some(version) = version else {
-        return Ok(());
+        return Ok(false);
     };
     sqlx::query!(
         "UPDATE verification_requests SET resolved_at = now()
@@ -321,7 +332,7 @@ async fn close(pool: &PgPool, v: &PeriodView, actor: Uuid, job: Uuid) -> Result<
         v.employment_id,
         v.period_start.to_sqlx() as _,
     )
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
     let stored = Stored {
         employment: v.employment_id,
@@ -332,15 +343,14 @@ async fn close(pool: &PgPool, v: &PeriodView, actor: Uuid, job: Uuid) -> Result<
         policy_version: policy.unwrap_or_default(),
         closed_at: jiff::Timestamp::now(),
         closed_by: actor,
-        measures,
-        balance,
-        payout,
+        measures: v.measures.clone(),
+        balance: ev.balance,
+        payout: ev.payout,
         version,
     };
-    infra::events::enqueue(&mut tx, &event(&stored)).await?;
-    crate::copies::notify_persons(&mut *tx, &[v.person_id]).await?;
-    tx.commit().await?;
-    Ok(())
+    infra::events::enqueue(&mut *conn, &event(&stored)).await?;
+    crate::copies::notify_persons(&mut *conn, &[v.person_id]).await?;
+    Ok(true)
 }
 
 async fn policy_version(

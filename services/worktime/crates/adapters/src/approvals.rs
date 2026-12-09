@@ -208,11 +208,32 @@ pub fn diff(before: &BTreeMap<String, i64>, after: &BTreeMap<String, i64>) -> Ve
         .collect()
 }
 
+pub struct Evaluated {
+    pub view: PeriodView,
+    pub result: crate::proto::clockwise::worktime::v1::EmploymentResult,
+    pub opening: i64,
+    pub balance: i64,
+    pub payout: i64,
+}
+
 pub async fn views(
     pool: &PgPool,
     items: &[(Uuid, Date)],
     today: Date,
 ) -> Result<Vec<PeriodView>, Error> {
+    Ok(evaluate(pool, items, today, false)
+        .await?
+        .into_iter()
+        .map(|e| e.view)
+        .collect())
+}
+
+pub async fn evaluate(
+    pool: &PgPool,
+    items: &[(Uuid, Date)],
+    today: Date,
+    with_results: bool,
+) -> Result<Vec<Evaluated>, Error> {
     let employment_ids: Vec<Uuid> = items.iter().map(|i| i.0).collect();
     let rows = sqlx::query!(
         r#"SELECT id, person_id, data AS "data: Json<crate::copies::EmploymentData>"
@@ -255,6 +276,11 @@ pub async fn views(
                     end: r.end.max(p.end),
                 });
             let calculation = loaded.calculate(full, None);
+            let protos = if with_results {
+                crate::reports::to_proto(loaded.person, &calculation)
+            } else {
+                Vec::new()
+            };
             for p in &calculation.periods {
                 if !wanted.contains(&p.employment.0)
                     || !(p.period.start <= date && date <= p.period.end)
@@ -296,7 +322,7 @@ pub async fn views(
                 {
                     hr.insert(HrReason::DepartmentChange);
                 }
-                out.push(PeriodView {
+                let view = PeriodView {
                     employment_id: p.employment.0,
                     person_id: loaded.person.0,
                     period_start: p.period.start,
@@ -309,12 +335,78 @@ pub async fn views(
                     warnings: warnings_of(&p.measures),
                     hr_required: hr.into_iter().collect(),
                     last_approval: None,
+                };
+                let in_period = |d: Option<&crate::proto::clockwise::common::v1::Date>| {
+                    d.and_then(civil)
+                        .is_some_and(|d| p.period.start <= d && d <= p.period.end)
+                };
+                let result = protos
+                    .iter()
+                    .find(|r| r.employment_id == p.employment.0.to_string())
+                    .map(
+                        |r| crate::proto::clockwise::worktime::v1::EmploymentResult {
+                            employment_id: r.employment_id.clone(),
+                            person_id: r.person_id.clone(),
+                            days: r
+                                .days
+                                .iter()
+                                .filter(|d| in_period(d.date.as_ref()))
+                                .cloned()
+                                .collect(),
+                            periods: r
+                                .periods
+                                .iter()
+                                .filter(|x| {
+                                    x.start.as_ref().and_then(civil) == Some(p.period.start)
+                                })
+                                .cloned()
+                                .collect(),
+                            issues: r
+                                .issues
+                                .iter()
+                                .filter(|i| in_period(i.date.as_ref()))
+                                .cloned()
+                                .collect(),
+                        },
+                    )
+                    .unwrap_or_default();
+                let opening = calculation
+                    .periods
+                    .iter()
+                    .filter(|x| x.employment == p.employment && x.period.end < p.period.start)
+                    .max_by_key(|x| x.period.end)
+                    .map_or_else(
+                        || input.map_or(0, |e| e.time_bank_opening.0),
+                        |x| {
+                            x.measures.get(Measure::TimeBankBalance).0
+                                - x.measures.get(Measure::TimeBankPayout).0
+                        },
+                    );
+                out.push(Evaluated {
+                    view,
+                    result,
+                    opening,
+                    balance: p.measures.get(Measure::TimeBankBalance).0,
+                    payout: p.measures.get(Measure::TimeBankPayout).0,
                 });
             }
         }
     }
-    attach(pool, &mut out, today).await?;
+    let mut views: Vec<PeriodView> = out.iter().map(|e| e.view.clone()).collect();
+    attach(pool, &mut views, today).await?;
+    for (e, v) in out.iter_mut().zip(views) {
+        e.view = v;
+    }
     Ok(out)
+}
+
+fn civil(d: &crate::proto::clockwise::common::v1::Date) -> Option<Date> {
+    Date::new(
+        i16::try_from(d.year).ok()?,
+        i8::try_from(d.month).ok()?,
+        i8::try_from(d.day).ok()?,
+    )
+    .ok()
 }
 
 async fn attach(pool: &PgPool, views: &mut [PeriodView], today: Date) -> Result<(), Error> {
