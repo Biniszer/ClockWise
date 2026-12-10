@@ -162,6 +162,11 @@ services:
     command: [serve]
     port: 8104
     memory: 256Mi
+  reports:
+    placement: {}
+    command: [serve]
+    port: 8106
+    memory: 256Mi
   worktime:
     placement: {}
     command: [api]
