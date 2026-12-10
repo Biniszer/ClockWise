@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -119,13 +120,10 @@ impl Relay {
     pub async fn run(&self, shutdown: impl Future<Output = ()>) {
         tokio::pin!(shutdown);
         loop {
-            tokio::select! {
-                () = &mut shutdown => return,
-                result = self.lead() => {
-                    if let Err(e) = result {
-                        tracing::error!(error = %e, "outbox relay");
-                    }
-                }
+            match self.lead(shutdown.as_mut()).await {
+                Ok(true) => return,
+                Ok(false) => {}
+                Err(e) => tracing::error!(error = %e, "outbox relay"),
             }
             tokio::select! {
                 () = &mut shutdown => return,
@@ -134,23 +132,41 @@ impl Relay {
         }
     }
 
-    async fn lead(&self) -> Result<(), Error> {
-        let mut lock = self.pool.acquire().await?.detach();
-        let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
-            .bind(RELAY_LOCK)
-            .fetch_one(&mut lock)
-            .await?;
-        if !locked {
-            return Ok(());
-        }
-        let mut listener = PgListener::connect_with(&self.pool).await?;
-        listener.listen(CHANNEL).await?;
-        loop {
-            if self.drain().await? == RELAY_BATCH {
-                continue;
+    async fn lead<F: Future<Output = ()>>(&self, mut shutdown: Pin<&mut F>) -> Result<bool, Error> {
+        let claim = async {
+            let mut lock = self.pool.acquire().await?.detach();
+            let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
+                .bind(RELAY_LOCK)
+                .fetch_one(&mut lock)
+                .await?;
+            if !locked {
+                return Ok::<_, Error>(None);
             }
-            if let Ok(Err(e)) = tokio::time::timeout(POLL, listener.recv()).await {
-                return Err(e.into());
+            let mut listener = PgListener::connect_with(&self.pool).await?;
+            listener.listen(CHANNEL).await?;
+            Ok(Some((lock, listener)))
+        };
+        let claimed = tokio::select! {
+            () = &mut shutdown => return Ok(true),
+            claimed = claim => claimed?,
+        };
+        let Some((_lock, mut listener)) = claimed else {
+            return Ok(false);
+        };
+        loop {
+            let wait = if self.drain().await? == RELAY_BATCH {
+                Duration::ZERO
+            } else {
+                POLL
+            };
+            tokio::select! {
+                biased;
+                () = &mut shutdown => return Ok(true),
+                woken = tokio::time::timeout(wait, listener.recv()) => {
+                    if let Ok(Err(e)) = woken {
+                        return Err(e.into());
+                    }
+                }
             }
         }
     }

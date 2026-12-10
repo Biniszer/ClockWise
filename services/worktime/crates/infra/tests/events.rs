@@ -9,7 +9,7 @@ use rdkafka::Message;
 use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
 use rdkafka::client::DefaultClientContext;
 use rdkafka::config::ClientConfig;
-use rdkafka::consumer::{Consumer as _, StreamConsumer};
+use rdkafka::consumer::{BaseConsumer, Consumer as _, StreamConsumer};
 use rdkafka::message::Headers;
 use sqlx::{PgConnection, PgPool};
 use testcontainers_modules::postgres::Postgres;
@@ -315,6 +315,48 @@ async fn second_relay_takes_over_when_the_first_stops() {
         count(&env.pool, "SELECT count(*) FROM seen").await == 2
     })
     .await;
+}
+
+#[tokio::test]
+async fn relay_stopped_mid_backlog_hands_over_without_duplicates() {
+    const EVENTS: i64 = 100_000;
+    let env = env().await;
+    topic(&env.brokers, "handover", 1).await;
+    sqlx::query(
+        "INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload)
+         SELECT 'handover', convert_to('k' || i, 'UTF8'), gen_random_uuid(), 'clockwise.test.v1', 'test',
+                convert_to(i::text, 'UTF8')
+         FROM generate_series(1, $1) i",
+    )
+    .bind(EVENTS)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let first = relay(&env);
+    while count(&env.pool, "SELECT count(*) FROM outbox").await == EVENTS {
+        tokio::task::yield_now().await;
+    }
+
+    first.send(()).unwrap();
+    let _second = relay(&env);
+
+    eventually("an empty outbox", async || {
+        count(&env.pool, "SELECT count(*) FROM outbox").await == 0
+    })
+    .await;
+    let brokers = env.brokers.clone();
+    let (_, high) = tokio::task::spawn_blocking(move || {
+        let client: BaseConsumer = ClientConfig::new()
+            .set("bootstrap.servers", &brokers)
+            .create()
+            .unwrap();
+        client
+            .fetch_watermarks("handover", 0, Duration::from_secs(10))
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert_eq!(high, EVENTS);
 }
 
 #[tokio::test]
