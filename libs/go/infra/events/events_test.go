@@ -272,6 +272,48 @@ func TestSecondRelayTakesOverWhenTheFirstStops(t *testing.T) {
 	eventually(t, "event after takeover", func() bool { return count(t, pool, `SELECT count(*) FROM seen`) == 2 })
 }
 
+type cancelAfterAcks struct {
+	left   atomic.Int64
+	cancel context.CancelFunc
+}
+
+func (c *cancelAfterAcks) OnProduceRecordUnbuffered(_ *kgo.Record, err error) {
+	if err == nil && c.left.Add(-1) == 0 {
+		c.cancel()
+	}
+}
+
+func TestRelayStoppedAfterTheBrokerAckHandsOverWithoutDuplicates(t *testing.T) {
+	t.Parallel()
+	const events = 1000
+	pool, name := database(t), topic(t, 1)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload)
+		SELECT $1, convert_to('k' || i, 'UTF8'), gen_random_uuid(), 'clockwise.test.v1', 'test', convert_to(i::text, 'UTF8')
+		FROM generate_series(1, $2) i`, name, events); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	hook := &cancelAfterAcks{cancel: cancel}
+	hook.left.Store(events)
+	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.WithHooks(hook))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_ = (&Relay{Pool: pool, Client: client}).Run(ctx)
+
+	relay(t, pool)
+
+	eventually(t, "an empty outbox", func() bool { return count(t, pool, `SELECT count(*) FROM outbox`) == 0 })
+	ends, err := kadm.NewClient(kafka(t)).ListEndOffsets(context.Background(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end, _ := ends.Lookup(name, 0); end.Offset != events {
+		t.Fatalf("%d records on the topic, want %d", end.Offset, events)
+	}
+}
+
 func TestConsumerResumesFromTheStoredOffset(t *testing.T) {
 	t.Parallel()
 	pool, name := database(t), topic(t, 1)
