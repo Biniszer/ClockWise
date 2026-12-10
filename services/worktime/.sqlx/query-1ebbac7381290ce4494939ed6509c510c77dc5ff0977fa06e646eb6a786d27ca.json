@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, person_id, op AS \"op: Json<Op>\", reason, state, version, decided_by,\n                  decided_at AS \"decided_at: jiff_sqlx::Timestamp\", correction_id,\n                  first_day AS \"first_day: jiff_sqlx::Date\", last_day AS \"last_day: jiff_sqlx::Date\",\n                  created_at AS \"created_at: jiff_sqlx::Timestamp\"\n           FROM correction_requests\n           WHERE ($1::uuid IS NULL OR id = $1)\n             AND ($2::boolean IS NULL\n                  OR (state <> 'submitted') > $2\n                  OR ((state <> 'submitted') = $2 AND (created_at, id) < ($3, $4)))\n           ORDER BY (state <> 'submitted'), created_at DESC, id DESC\n           LIMIT $5",
+  "query": "SELECT id, person_id, op AS \"op: Json<Op>\", reason, state, version, decided_by,\n                  decided_at AS \"decided_at: jiff_sqlx::Timestamp\", correction_id, rejection_reason,\n                  first_day AS \"first_day: jiff_sqlx::Date\", last_day AS \"last_day: jiff_sqlx::Date\",\n                  created_at AS \"created_at: jiff_sqlx::Timestamp\"\n           FROM correction_requests\n           WHERE ($1::uuid IS NULL OR id = $1)\n             AND ($2::boolean IS NULL\n                  OR (state <> 'submitted') > $2\n                  OR ((state <> 'submitted') = $2 AND (created_at, id) < ($3, $4)))\n           ORDER BY (state <> 'submitted'), created_at DESC, id DESC\n           LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -104,6 +104,17 @@
       },
       {
         "ordinal": 9,
+        "name": "rejection_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "correction_requests",
+            "name": "rejection_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "first_day: jiff_sqlx::Date",
         "type_info": "Date",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "last_day: jiff_sqlx::Date",
         "type_info": "Date",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "created_at: jiff_sqlx::Timestamp",
         "type_info": "Timestamptz",
         "origin": {
@@ -155,10 +166,11 @@
       true,
       true,
       true,
+      true,
       false,
       false,
       false
     ]
   },
-  "hash": "d2b82dadf0d5808a4e0f3c4ec4f43b39cdfc012dcf355910da367336377dc80d"
+  "hash": "1ebbac7381290ce4494939ed6509c510c77dc5ff0977fa06e646eb6a786d27ca"
 }

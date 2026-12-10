@@ -478,6 +478,7 @@ pub struct CorrectionRequest {
     #[schema(value_type = Option<String>, format = DateTime)]
     pub decided_at: Option<Timestamp>,
     pub correction_id: Option<CorrectionId>,
+    pub rejection_reason: Option<String>,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
     #[serde(skip)]
@@ -615,7 +616,7 @@ async fn requests(
     };
     Ok(sqlx::query!(
         r#"SELECT id, person_id, op AS "op: Json<Op>", reason, state, version, decided_by,
-                  decided_at AS "decided_at: jiff_sqlx::Timestamp", correction_id,
+                  decided_at AS "decided_at: jiff_sqlx::Timestamp", correction_id, rejection_reason,
                   first_day AS "first_day: jiff_sqlx::Date", last_day AS "last_day: jiff_sqlx::Date",
                   created_at AS "created_at: jiff_sqlx::Timestamp"
            FROM correction_requests
@@ -644,6 +645,7 @@ async fn requests(
         decided_by: r.decided_by.map(PersonId),
         decided_at: r.decided_at.map(|t| t.to_jiff()),
         correction_id: r.correction_id.map(CorrectionId),
+        rejection_reason: r.rejection_reason,
         created_at: r.created_at.to_jiff(),
         days: Days {
             first: r.first_day.to_jiff(),
@@ -673,18 +675,31 @@ pub async fn insert_request(ex: impl PgExecutor<'_>, r: &CorrectionRequest) -> s
     Ok(inserted == 1)
 }
 
+pub struct Verdict<'a> {
+    pub state: State,
+    pub by: PersonId,
+    pub at: Timestamp,
+    pub correction: Option<CorrectionId>,
+    pub rejection_reason: Option<&'a str>,
+}
+
 pub async fn decide(
     conn: &mut PgConnection,
     id: Uuid,
     version: i64,
-    state: State,
-    by: PersonId,
-    at: Timestamp,
-    correction: Option<CorrectionId>,
+    verdict: Verdict<'_>,
 ) -> sqlx::Result<bool> {
+    let Verdict {
+        state,
+        by,
+        at,
+        correction,
+        rejection_reason,
+    } = verdict;
     let decided = sqlx::query_scalar!(
         "UPDATE correction_requests
-         SET state = $3, version = version + 1, decided_by = $4, decided_at = $5, correction_id = $6
+         SET state = $3, version = version + 1, decided_by = $4, decided_at = $5, correction_id = $6,
+             rejection_reason = $7
          WHERE id = $1 AND version = $2 AND state = 'submitted'
          RETURNING person_id",
         id,
@@ -693,6 +708,7 @@ pub async fn decide(
         by.0,
         at.to_sqlx() as _,
         correction.map(|c| c.0),
+        rejection_reason,
     )
     .fetch_optional(&mut *conn)
     .await?;

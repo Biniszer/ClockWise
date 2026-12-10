@@ -292,6 +292,58 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/departments/{id}/overview:
+    get:
+      operationId: department_overview
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: periodContaining
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: subtree
+        in: query
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/departments/{id}/policy:
     put:
       operationId: assign_department
@@ -302,6 +354,11 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: dryRun
+        in: query
+        required: false
+        schema:
+          type: boolean
       requestBody:
         content:
           application/json:
@@ -314,9 +371,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TimelineEntry'
+                $ref: '#/components/schemas/AssignResult'
         '400':
           description: Bad Request
           content:
@@ -588,6 +643,11 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: dryRun
+        in: query
+        required: false
+        schema:
+          type: boolean
       requestBody:
         content:
           application/json:
@@ -600,9 +660,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TimelineEntry'
+                $ref: '#/components/schemas/AssignResult'
         '400':
           description: Bad Request
           content:
@@ -707,6 +765,53 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '404':
           description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/persons/{id}/attendance-events:
+    get:
+      operationId: original_events
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OriginalEvents'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
           content:
             application/problem+json:
               schema:
@@ -1089,6 +1194,11 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: dryRun
+        in: query
+        required: false
+        schema:
+          type: boolean
       requestBody:
         content:
           application/json:
@@ -1096,6 +1206,12 @@ paths:
               $ref: '#/components/schemas/NewVersion'
         required: true
       responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyImpact'
         '201':
           description: Created
           content:
@@ -1271,6 +1387,10 @@ components:
       required:
       - from
       properties:
+        acknowledgedImpact:
+          oneOf:
+          - $ref: '#/components/schemas/PolicyImpact'
+          - type: 'null'
         from:
           type: string
           format: date
@@ -1279,6 +1399,12 @@ components:
           - string
           - 'null'
           format: uuid
+    AssignResult:
+      oneOf:
+      - type: array
+        items:
+          $ref: '#/components/schemas/TimelineEntry'
+      - $ref: '#/components/schemas/PolicyImpact'
     AttendanceEventId:
       type: string
       format: uuid
@@ -1473,6 +1599,10 @@ components:
           $ref: '#/components/schemas/PersonId'
         reason:
           type: string
+        rejectionReason:
+          type:
+          - string
+          - 'null'
         state:
           $ref: '#/components/schemas/State'
         version:
@@ -1565,6 +1695,10 @@ components:
       properties:
         decision:
           $ref: '#/components/schemas/DecisionKind'
+        reason:
+          type:
+          - string
+          - 'null'
     DecisionKind:
       type: string
       enum:
@@ -2007,6 +2141,10 @@ components:
       - validFrom
       - content
       properties:
+        acknowledgedImpact:
+          oneOf:
+          - $ref: '#/components/schemas/PolicyImpact'
+          - type: 'null'
         content:
           $ref: '#/components/schemas/PolicyVersion'
         validFrom:
@@ -2171,6 +2309,46 @@ components:
           minutes:
             type: integer
             format: int64
+    OriginalEvent:
+      type: object
+      required:
+      - id
+      - at
+      - kind
+      - uncertain
+      - remote
+      properties:
+        at:
+          type: string
+          format: date-time
+        cancelledBy:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        remote:
+          type: boolean
+        replacedBy:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        uncertain:
+          type: boolean
+    OriginalEvents:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OriginalEvent'
     Outcome:
       type: object
       required:
@@ -2205,10 +2383,67 @@ components:
       enum:
       - bank
       - payout
+    Overview:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OverviewItem'
+    OverviewItem:
+      type: object
+      required:
+      - employmentId
+      - personId
+      - period
+      - problems
+      - pendingRequests
+      - today
+      properties:
+        employmentId:
+          type: string
+          format: uuid
+        oldestProblem:
+          type:
+          - string
+          - 'null'
+          format: date
+        pendingRequests:
+          type: integer
+          format: int64
+        period:
+          $ref: '#/components/schemas/Period'
+        personId:
+          type: string
+          format: uuid
+        problems:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+            minimum: 0
+          propertyNames:
+            type: string
+        today:
+          $ref: '#/components/schemas/Today'
     Percent:
       type: integer
       format: int32
       minimum: 0
+    Period:
+      type: object
+      required:
+      - start
+      - end
+      properties:
+        end:
+          type: string
+          format: date
+        start:
+          type: string
+          format: date
     PeriodDefinition:
       type: object
       required:
@@ -2333,6 +2568,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VersionView'
+    PolicyImpact:
+      type: object
+      required:
+      - affectedEmployments
+      - closedPeriods
+      properties:
+        affectedEmployments:
+          type: integer
+          format: int64
+        closedPeriods:
+          type: integer
+          format: int64
     PolicyStatus:
       type: string
       enum:
@@ -2570,6 +2817,28 @@ components:
           - string
           - 'null'
           format: date
+    Today:
+      type: object
+      required:
+      - state
+      properties:
+        since:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        state:
+          $ref: '#/components/schemas/TodayState'
+    TodayState:
+      type: string
+      enum:
+      - at_work
+      - on_break
+      - late
+      - absent
+      - on_absence
+      - off_plan
+      - off_duty
     UnpaidBreakWithoutAttendanceEvent:
       type: string
       enum:

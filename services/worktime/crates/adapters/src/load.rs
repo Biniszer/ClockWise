@@ -432,6 +432,57 @@ impl Policies {
         })
     }
 
+    fn policy_at(
+        &self,
+        own: &[Assignment],
+        department: &Temporal<Uuid>,
+        date: civil::Date,
+    ) -> Option<Uuid> {
+        if let Some(a) = own.iter().find(|a| a.covers(date))
+            && let Some(p) = a.policy
+        {
+            return Some(p);
+        }
+        let dept = department.at(date)?;
+        self.departments
+            .get(dept)?
+            .iter()
+            .find(|a| a.covers(date))?
+            .policy
+    }
+
+    fn bounds(
+        &self,
+        employment: Uuid,
+        department: &Temporal<Uuid>,
+        from: civil::Date,
+        until: civil::Date,
+    ) -> BTreeSet<civil::Date> {
+        let mut out = BTreeSet::from([from]);
+        for v in &department.0 {
+            out.insert(v.from);
+            out.extend(v.until.map(|u| u.saturating_add(1.day())));
+            for a in self
+                .departments
+                .get(&v.value)
+                .map_or(&[][..], Vec::as_slice)
+            {
+                out.insert(a.from);
+                out.extend(a.until);
+            }
+        }
+        for a in self
+            .employments
+            .get(&employment)
+            .map_or(&[][..], Vec::as_slice)
+        {
+            out.insert(a.from);
+            out.extend(a.until);
+        }
+        out.retain(|d| *d >= from && *d < until);
+        out
+    }
+
     fn resolve(&self, employment: Uuid, department: &Temporal<Uuid>) -> Temporal<PolicyVersion> {
         let own = self
             .employments
@@ -454,19 +505,7 @@ impl Policies {
             bounds.insert(a.from);
             bounds.extend(a.until);
         }
-        let policy_at = |date: civil::Date| -> Option<Uuid> {
-            if let Some(a) = own.iter().find(|a| a.covers(date))
-                && let Some(p) = a.policy
-            {
-                return Some(p);
-            }
-            let dept = department.at(date)?;
-            self.departments
-                .get(dept)?
-                .iter()
-                .find(|a| a.covers(date))?
-                .policy
-        };
+        let policy_at = |date: civil::Date| self.policy_at(own, department, date);
         for policy in bounds
             .iter()
             .filter_map(|d| policy_at(*d))
@@ -510,4 +549,67 @@ impl Policies {
 
 fn data_error(e: impl std::fmt::Display) -> LoadError {
     LoadError::Data(e.to_string())
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum PolicyChange {
+    Version(Uuid),
+    Department(Uuid),
+    Employment(Uuid),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Impact {
+    pub employments: i64,
+    pub closed_periods: i64,
+}
+
+pub async fn policy_impact(
+    pool: &PgPool,
+    change: PolicyChange,
+    from: civil::Date,
+    today: civil::Date,
+) -> Result<Impact, LoadError> {
+    if from >= today {
+        return Ok(Impact {
+            employments: 0,
+            closed_periods: 0,
+        });
+    }
+    let rows =
+        sqlx::query!(r#"SELECT id, data AS "data: Json<EmploymentData>" FROM employments_copy"#)
+            .fetch_all(pool)
+            .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let policies = Policies::load(pool, &ids).await?;
+    let affected: Vec<Uuid> = rows
+        .iter()
+        .filter(|r| {
+            let department = &r.data.0.department;
+            let own = policies
+                .employments
+                .get(&r.id)
+                .map_or(&[][..], Vec::as_slice);
+            policies
+                .bounds(r.id, department, from, today)
+                .into_iter()
+                .any(|d| match change {
+                    PolicyChange::Version(p) => policies.policy_at(own, department, d) == Some(p),
+                    PolicyChange::Department(x) => department.at(d) == Some(&x),
+                    PolicyChange::Employment(e) => r.id == e,
+                })
+        })
+        .map(|r| r.id)
+        .collect();
+    let closed_periods = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM closings WHERE state = 'closed' AND employment_id = ANY($1) AND period_end >= $2"#,
+        &affected,
+        from.to_sqlx() as _,
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(Impact {
+        employments: i64::try_from(affected.len()).unwrap_or(i64::MAX),
+        closed_periods,
+    })
 }

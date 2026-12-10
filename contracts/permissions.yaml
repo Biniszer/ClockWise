@@ -20,6 +20,9 @@ permissions:
   - name: policy.configure
     service: worktime
     description: Manage policies and their versions.
+  - name: policy.edit_past
+    service: worktime
+    description: Add policy versions and assignments dated in the past, after seeing the affected employments and closed periods.
   - name: time_bank.assign
     service: worktime
     description: Switch overtime between time bank and payout.

@@ -50,6 +50,7 @@ pub(super) enum DecisionKind {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Decision {
     decision: DecisionKind,
+    reason: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -392,6 +393,7 @@ pub(super) async fn create_request(
         decided_by: None,
         decided_at: None,
         correction_id: None,
+        rejection_reason: None,
         created_at: now(),
         days,
     };
@@ -559,6 +561,16 @@ pub(super) async fn decide(
     if request.state != RequestState::Submitted {
         return Err(rule(StatusCode::CONFLICT, "request_decided"));
     }
+    let rejection = match body.decision {
+        DecisionKind::Reject => {
+            let reason = body.reason.as_deref().map(str::trim).unwrap_or_default();
+            if reason.is_empty() || reason.chars().count() > 1000 {
+                return Err(rule(StatusCode::BAD_REQUEST, "reason_required"));
+            }
+            Some(reason.to_owned())
+        }
+        DecisionKind::Approve | DecisionKind::Withdraw => None,
+    };
     let at = now();
     let correction = match body.decision {
         DecisionKind::Approve => {
@@ -591,10 +603,13 @@ pub(super) async fn decide(
         &mut tx,
         id,
         expected,
-        state,
-        PersonId(actor),
-        at,
-        correction.as_ref().map(|c| c.id),
+        corrections::Verdict {
+            state,
+            by: PersonId(actor),
+            at,
+            correction: correction.as_ref().map(|c| c.id),
+            rejection_reason: rejection.as_deref(),
+        },
     )
     .await?
     {

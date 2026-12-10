@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE correction_requests\n         SET state = $3, version = version + 1, decided_by = $4, decided_at = $5, correction_id = $6\n         WHERE id = $1 AND version = $2 AND state = 'submitted'\n         RETURNING person_id",
+  "query": "UPDATE correction_requests\n         SET state = $3, version = version + 1, decided_by = $4, decided_at = $5, correction_id = $6,\n             rejection_reason = $7\n         WHERE id = $1 AND version = $2 AND state = 'submitted'\n         RETURNING person_id",
   "describe": {
     "columns": [
       {
@@ -22,12 +22,13 @@
         "Text",
         "Uuid",
         "Timestamptz",
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "2f2a27a795cd9850d3dd610214c04fb8b0dd9dbe401d57301a12762e91926d52"
+  "hash": "10a9ed0a91fd6a8493504fd04470d68515913de269503e39e2e01d33ca9f1135"
 }
