@@ -17,6 +17,7 @@ import (
 	absv1 "github.com/Biniszer/clockwise/services/reports/gen/proto/clockwise/absences/v1"
 	commonv1 "github.com/Biniszer/clockwise/services/reports/gen/proto/clockwise/common/v1"
 	orgv1 "github.com/Biniszer/clockwise/services/reports/gen/proto/clockwise/organization/v1"
+	worktimev1 "github.com/Biniszer/clockwise/services/reports/gen/proto/clockwise/worktime/v1"
 )
 
 type Entry[T any] struct {
@@ -41,6 +42,7 @@ func Handlers() map[string]events.Handler {
 		TopicRoleAssignment: each(roleAssignment),
 		TopicAbsences:       each(absence),
 		TopicResults:        Outcomes(),
+		TopicClosings:       closings,
 	}
 }
 
@@ -54,6 +56,7 @@ UNION SELECT person_id::text FROM employments_copy`,
 	TopicRoles:          `SELECT id::text FROM roles_copy`,
 	TopicRoleAssignment: `SELECT id::text FROM role_assignments_copy`,
 	TopicAbsences:       `SELECT id::text FROM absences_copy`,
+	TopicClosings:       `SELECT employment_id::text || ':' || to_char(period_from, 'YYYY-MM-DD') FROM closings_copy`,
 }
 
 func each(handle handler) events.Handler {
@@ -271,4 +274,51 @@ func absence(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payload
 	behaviour := strings.ToLower(strings.TrimPrefix(m.Behaviour.String(), "ABSENCE_BEHAVIOUR_"))
 	return q.UpsertAbsence(ctx, db.UpsertAbsenceParams{ID: id, EmploymentID: employment, Behaviour: behaviour,
 		FromDate: from, ToDate: to, Version: m.Version})
+}
+
+func closings(ctx context.Context, tx pgx.Tx, batch []events.Received) error {
+	q := db.New(tx)
+	for _, r := range batch {
+		e, day, ok := strings.Cut(string(r.Key), ":")
+		if !ok {
+			return fmt.Errorf("closing key %q", r.Key)
+		}
+		employment, err := uuid.Parse(e)
+		if err != nil {
+			return fmt.Errorf("closing key %q: %w", r.Key, err)
+		}
+		from, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			return fmt.Errorf("closing key %q: %w", r.Key, err)
+		}
+		if r.Payload == nil {
+			if err := q.DeleteClosing(ctx, db.DeleteClosingParams{EmploymentID: employment, PeriodFrom: from}); err != nil {
+				return err
+			}
+			continue
+		}
+		var m worktimev1.Closing
+		if err := proto.Unmarshal(r.Payload, &m); err != nil {
+			return err
+		}
+		person, err := uuid.Parse(m.PersonId)
+		if err != nil {
+			return err
+		}
+		measures, err := json.Marshal(m.Measures)
+		if err != nil {
+			return err
+		}
+		var closedAt *time.Time
+		if m.ClosedAt != nil {
+			t := m.ClosedAt.AsTime()
+			closedAt = &t
+		}
+		if err := q.UpsertClosing(ctx, db.UpsertClosingParams{EmploymentID: employment, PeriodFrom: from, PeriodTo: date(m.PeriodTo),
+			PersonID: person, State: strings.ToLower(strings.TrimPrefix(m.State.String(), "CLOSING_STATE_")), Measures: measures,
+			BankBalance: m.BankBalanceMinutes, BankPayout: m.BankPayoutMinutes, ClosedAt: closedAt, Version: m.Version}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

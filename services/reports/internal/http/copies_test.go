@@ -4,9 +4,11 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 
 	absv1 "github.com/Biniszer/clockwise/services/reports/gen/proto/clockwise/absences/v1"
 	orgv1 "github.com/Biniszer/clockwise/services/reports/gen/proto/clockwise/organization/v1"
+	worktimev1 "github.com/Biniszer/clockwise/services/reports/gen/proto/clockwise/worktime/v1"
 	"github.com/Biniszer/clockwise/services/reports/internal/store"
 )
 
@@ -59,5 +61,31 @@ func TestACancelledAbsenceLeavesTheCopy(t *testing.T) {
 	e.feed(store.TopicAbsences, absence, approved(absence, employment, absv1.AbsenceState_ABSENCE_STATE_CANCELLED, 3))
 	if n := e.count(`SELECT count(*) FROM absences_copy`); n != 0 {
 		t.Fatal("cancelled absence kept")
+	}
+}
+
+func TestClosingsCopyKeepsTheNewestVersionAndDropsOnTombstone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	employment, person := uuid.New(), uuid.New()
+	key := employment.String() + ":2026-03-01"
+	closing := func(state worktimev1.ClosingState, worked, version int64) []byte {
+		raw, err := proto.Marshal(&worktimev1.Closing{EmploymentId: employment.String(), PersonId: person.String(),
+			PeriodFrom: pdate(2026, 3, 1), PeriodTo: pdate(2026, 3, 31), State: state, Measures: map[string]int64{"worked": worked},
+			BankBalanceMinutes: 30, Version: version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	e.feedKey(store.TopicClosings, key, closing(worktimev1.ClosingState_CLOSING_STATE_CHANGED_AFTER_CLOSE, 9000, 2))
+	e.feedKey(store.TopicClosings, key, closing(worktimev1.ClosingState_CLOSING_STATE_CLOSED, 9600, 1))
+	if n := e.count(`SELECT count(*) FROM closings_copy WHERE state = 'changed_after_close' AND (measures->>'worked')::int = 9000
+		AND period_to = '2026-03-31' AND bank_balance = 30`); n != 1 {
+		t.Fatal("closing copy not at the newest version")
+	}
+	e.feedKey(store.TopicClosings, key, nil)
+	if n := e.count(`SELECT count(*) FROM closings_copy`); n != 0 {
+		t.Fatal("closing kept after its tombstone")
 	}
 }

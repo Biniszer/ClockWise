@@ -4,7 +4,7 @@
   "implicitDependencies": ["go-infra", "contracts"],
   "targets": {
     "generate": {
-      "command": "mkdir -p gen/api gen/catalog && cp ../../contracts/measures.yaml gen/catalog/ && printf 'package catalog\n\nimport _ \"embed\"\n\n//go:embed measures.yaml\nvar Measures string\n' > gen/catalog/catalog.go && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/reports/v1.yaml && ../../tools/run buf generate ../../contracts/proto --template buf.gen.yaml --path ../../contracts/proto/clockwise/reports --path ../../contracts/proto/clockwise/absences --path ../../contracts/proto/clockwise/organization --path ../../contracts/proto/clockwise/common --path ../../contracts/proto/clockwise/worktime/v1/report_result.proto && ../../tools/run sqlc generate",
+      "command": "mkdir -p gen/api gen/catalog && cp ../../contracts/measures.yaml gen/catalog/ && printf 'package catalog\n\nimport _ \"embed\"\n\n//go:embed measures.yaml\nvar Measures string\n' > gen/catalog/catalog.go && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/reports/v1.yaml && ../../tools/run buf generate ../../contracts/proto --template buf.gen.yaml --path ../../contracts/proto/clockwise/reports --path ../../contracts/proto/clockwise/absences --path ../../contracts/proto/clockwise/organization --path ../../contracts/proto/clockwise/common --path ../../contracts/proto/clockwise/worktime/v1/report_result.proto --path ../../contracts/proto/clockwise/worktime/v1/closings.proto && ../../tools/run sqlc generate",
       "options": { "cwd": "{projectRoot}" },
       "inputs": [
         "{workspaceRoot}/contracts/openapi/reports/v1.yaml",

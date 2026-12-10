@@ -339,3 +339,14 @@ func (e env) feedRaw(topic string, key uuid.UUID, payload []byte) {
 		e.t.Fatal(err)
 	}
 }
+
+func (e env) feedKey(topic, key string, payload []byte) {
+	e.t.Helper()
+	ctx := context.Background()
+	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		return store.Handlers()[topic](ctx, tx, []events.Received{{Topic: topic, Key: []byte(key), Payload: payload}})
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}

@@ -21,6 +21,7 @@ const (
 	TopicRoles          = "organization.roles"
 	TopicRoleAssignment = "organization.role-assignments"
 	TopicAbsences       = "absences.absences"
+	TopicClosings       = "worktime.closings"
 )
 
 func EnsureTopics(ctx context.Context, client *kgo.Client) error {

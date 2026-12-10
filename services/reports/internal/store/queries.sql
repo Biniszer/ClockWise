@@ -146,3 +146,15 @@ SELECT * FROM employments_copy;
 
 -- name: AbsencesBetween :many
 SELECT * FROM absences_copy WHERE from_date <= sqlc.arg(to_date)::date AND to_date >= sqlc.arg(from_date)::date;
+
+-- name: UpsertClosing :exec
+INSERT INTO closings_copy (employment_id, period_from, period_to, person_id, state, measures, bank_balance, bank_payout,
+    closed_at, version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (employment_id, period_from) DO UPDATE SET period_to = EXCLUDED.period_to, person_id = EXCLUDED.person_id,
+    state = EXCLUDED.state, measures = EXCLUDED.measures, bank_balance = EXCLUDED.bank_balance,
+    bank_payout = EXCLUDED.bank_payout, closed_at = EXCLUDED.closed_at, version = EXCLUDED.version
+WHERE closings_copy.version < EXCLUDED.version;
+
+-- name: DeleteClosing :exec
+DELETE FROM closings_copy WHERE employment_id = $1 AND period_from = $2;
