@@ -37,6 +37,7 @@ export const MyDayStore = signalStore(
       const c = store.calculation();
       return c ? issueCodes(c, store.day()) : [];
     }),
+    dayIssues: computed(() => store.calculation()?.issues.filter((i) => i.date === store.day()) ?? []),
     segments: computed(() => store.calculation()?.segments.filter((s) => s.workDate === store.day()) ?? []),
   })),
   withComputed((store) => ({

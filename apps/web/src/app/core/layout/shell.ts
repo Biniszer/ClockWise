@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
@@ -7,12 +7,14 @@ import { MessageModule } from 'primeng/message';
 import { MyDayStore } from '../../features/my-day/my-day.store';
 import { Mark, MarkStatus } from '../../shared/ui/mark';
 import { UnexpectedErrors } from '../errors';
+import { InboxStore, REFRESH_MS, badge } from '../inbox.store';
 import { SessionStore } from '../session.store';
+import { sectionLabels, visibleMenu } from './menu';
 
 @Component({
   selector: 'cw-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, ButtonModule, MessageModule, Mark],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ButtonModule, MessageModule, Mark],
   template: `
     @if (session.auth() === 'in') {
       <header class="bar">
@@ -40,7 +42,25 @@ import { SessionStore } from '../session.store';
         </main>
       }
       @default {
-        <router-outlet />
+        <div class="frame">
+          <nav class="menu" data-test="menu">
+            @for (section of sections(); track section.section) {
+              <h2>{{ labels[section.section] }}</h2>
+              @for (item of section.items; track item.screen) {
+                <a
+                  [routerLink]="item.path"
+                  routerLinkActive="active"
+                  [routerLinkActiveOptions]="{ exact: item.path === '/' }"
+                  >{{ item.label }}
+                  @if (item.screen === 9 && inboxBadge()) {
+                    <span class="badge" data-test="inbox-badge">{{ inboxBadge() }}</span>
+                  }
+                </a>
+              }
+            }
+          </nav>
+          <main class="content"><router-outlet /></main>
+        </div>
       }
     }
   `,
@@ -58,6 +78,32 @@ import { SessionStore } from '../session.store';
     .person {
       margin-left: auto;
     }
+    .frame {
+      display: grid;
+      grid-template-columns: 14rem 1fr;
+    }
+    .menu {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      padding: 1rem;
+      border-right: 1px solid var(--cw-track);
+    }
+    .menu h2 {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      margin: 0.75rem 0 0.25rem;
+    }
+    .menu a.active {
+      font-weight: 600;
+    }
+    .badge {
+      margin-left: 0.25rem;
+      padding: 0 0.4rem;
+      border-radius: 1rem;
+      background: var(--p-primary-color);
+      color: var(--p-primary-contrast-color);
+    }
     .notice {
       display: grid;
       justify-items: center;
@@ -71,6 +117,24 @@ export class Shell {
   protected readonly errors = inject(UnexpectedErrors);
   private readonly day = inject(MyDayStore);
   private readonly oidc = inject(OidcSecurityService);
+  private readonly inbox = inject(InboxStore);
+  protected readonly labels = sectionLabels;
+  protected readonly sections = computed(() => visibleMenu(this.session.person()?.permissions ?? []));
+  protected readonly inboxBadge = computed(() => badge(this.inbox.total()));
+
+  constructor() {
+    effect(() => {
+      if (this.session.status() === 'ready') {
+        void this.inbox.refresh();
+      }
+    });
+    const timer = setInterval(() => {
+      if (this.session.status() === 'ready') {
+        void this.inbox.refresh();
+      }
+    }, REFRESH_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
 
   protected readonly status = computed<MarkStatus>(() => this.day.presence().kind);
   protected readonly person = computed(() => {
