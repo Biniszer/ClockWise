@@ -246,3 +246,48 @@ async fn s06_stream_limit_and_shutdown_end_streams_at_once() {
     }
     assert!(started.elapsed() < Duration::from_secs(1));
 }
+
+async fn open_group(router: Router, actor: u128, query: &str) -> axum::response::Response {
+    let mut request = Request::get(format!("/v1/changes?{query}"))
+        .body(Body::empty())
+        .unwrap();
+    request
+        .extensions_mut()
+        .insert(infra::auth::Person(id(actor)));
+    router.oneshot(request).await.unwrap()
+}
+
+#[tokio::test]
+async fn s08_one_stream_for_many_persons_checks_each_of_them() {
+    let (_pg, pool) = db().await;
+    known(&pool, &[ANNA, OTHER]).await;
+    let (changes, _stop) = hub(&pool, 10).await;
+    let api = router(&pool, &changes);
+
+    let response = open_group(api.clone(), ANNA, "").await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let both = format!("person={}&person={}", id(ANNA), id(OTHER));
+    let response = open_group(api.clone(), ANNA, &both).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let response = open_group(api, ANNA, &format!("person={}", id(ANNA))).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut body = response.into_body().into_data_stream();
+    let ready = format!(
+        "event: ready\ndata: {{\"personIds\":[\"{}\"]}}\n\n",
+        id(ANNA)
+    );
+    assert_eq!(next_text(&mut body).await.unwrap(), ready);
+    adapters::copies::persons_changed(
+        &pool,
+        &[id(ANNA)],
+        adapters::copies::ChangeSource::Correction,
+    )
+    .await
+    .unwrap();
+    let event = format!(
+        "event: changed\ndata: {{\"personId\":\"{}\"}}\n\n",
+        id(ANNA)
+    );
+    assert_eq!(next_text(&mut body).await.unwrap(), event);
+}

@@ -216,8 +216,8 @@ func (s *Store) UpdatePerson(ctx context.Context, id uuid.UUID, version int64, d
 	return p, err
 }
 
-func (s *Store) ListPersons(ctx context.Context, v Visibility, query string, page Page) ([]organization.Person, string, error) {
-	params := db.ListPersonsParams{
+func (s *Store) ListPersons(ctx context.Context, v Visibility, query string, ids []uuid.UUID, page Page) ([]organization.Person, string, error) {
+	params := db.ListPersonsParams{Ids: ids,
 		VisibleAll: v.All, Actor: v.Actor, IncludeUnemployed: v.IncludeUnemployed, Today: v.Today, Departments: v.Departments,
 		MaxRows: int32(page.Limit + 1), //nolint:gosec
 	}

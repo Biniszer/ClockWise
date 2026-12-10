@@ -36,3 +36,18 @@ describe('requests', () => {
     expect(atOn('2026-07-10', '14:00', 'Europe/Warsaw')).toBe('2026-07-10T12:00:00.000Z');
   });
 });
+
+describe('manager operations', () => {
+  it('accepts a clock change and describes the overtime destination', () => {
+    const op = opForIssue({
+      code: 'dst_working_day',
+      date: '2026-10-25',
+      employmentId: 'e1',
+      workingDayStart: '2026-10-25T05:00:00Z',
+    } as unknown as Issue);
+    expect(op).toEqual({ kind: 'accept_dst_warning', employmentId: 'e1', workingDayStart: '2026-10-25T05:00:00Z' });
+    expect(
+      text({ kind: 'set_overtime_destination', date: '2026-03-02', destination: 'bank', employmentId: 'e1' } as never),
+    ).toBe('Overtime of 2026-03-02 to the time bank');
+  });
+});

@@ -118,6 +118,7 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
         .routes(routes!(employment_timeline))
         .routes(routes!(calculation))
         .routes(routes!(changes::person_changes))
+        .routes(routes!(changes::group_changes))
         .routes(routes!(events::original_events))
         .routes(routes!(overview::department_overview))
         .routes(routes!(

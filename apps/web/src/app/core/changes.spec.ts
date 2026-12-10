@@ -35,7 +35,7 @@ describe('ChangesService', () => {
   });
 
   it('builds the stream address of each service', () => {
-    expect(streamUrl('worktime', ['p'])).toBe('/worktime/v1/persons/p/changes');
+    expect(streamUrl('worktime', ['p', 'q'])).toBe('/worktime/v1/changes?person=p&person=q');
     expect(streamUrl('schedules', ['a', 'b'])).toBe('/schedules/v1/changes?person=a&person=b');
     expect(streamUrl('reports', [])).toBe('/reports/v1/changes');
   });

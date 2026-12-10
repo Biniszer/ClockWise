@@ -702,6 +702,306 @@
         <source>Submit request</source>
         <target state="translated">Złóż wniosek</target>
       </trans-unit>
+      <trans-unit id="today.atWork" datatype="html">
+        <source>At work</source>
+        <target state="translated">W pracy</target>
+      </trans-unit>
+      <trans-unit id="today.onBreak" datatype="html">
+        <source>On a break</source>
+        <target state="translated">Na przerwie</target>
+      </trans-unit>
+      <trans-unit id="today.late" datatype="html">
+        <source>Late</source>
+        <target state="translated">Spóźniony</target>
+      </trans-unit>
+      <trans-unit id="today.absent" datatype="html">
+        <source>Absent</source>
+        <target state="translated">Nieobecny</target>
+      </trans-unit>
+      <trans-unit id="today.onAbsence" datatype="html">
+        <source>On leave</source>
+        <target state="translated">Na absencji</target>
+      </trans-unit>
+      <trans-unit id="today.offPlan" datatype="html">
+        <source>Off the schedule</source>
+        <target state="translated">Poza grafikiem</target>
+      </trans-unit>
+      <trans-unit id="today.offDuty" datatype="html">
+        <source>Off work</source>
+        <target state="translated">Poza pracą</target>
+      </trans-unit>
+      <trans-unit id="department.title" datatype="html">
+        <source>Department</source>
+        <target state="translated">Dział</target>
+      </trans-unit>
+      <trans-unit id="department.period" datatype="html">
+        <source>Period containing</source>
+        <target state="translated">Okres zawierający</target>
+      </trans-unit>
+      <trans-unit id="department.subtree" datatype="html">
+        <source>With sub-departments</source>
+        <target state="translated">Z poddziałami</target>
+      </trans-unit>
+      <trans-unit id="department.problems" datatype="html">
+        <source> Problems </source>
+        <target state="translated"> Problemy </target>
+      </trans-unit>
+      <trans-unit id="department.today" datatype="html">
+        <source> Today </source>
+        <target state="translated"> Dzisiaj </target>
+      </trans-unit>
+      <trans-unit id="department.error" datatype="html">
+        <source>The department cannot be shown.</source>
+        <target state="translated">Nie można pokazać działu.</target>
+      </trans-unit>
+      <trans-unit id="department.onlyProblems" datatype="html">
+        <source>Only with problems</source>
+        <target state="translated">Tylko z problemami</target>
+      </trans-unit>
+      <trans-unit id="department.anyKind" datatype="html">
+        <source>Any problem</source>
+        <target state="translated">Dowolny problem</target>
+      </trans-unit>
+      <trans-unit id="department.person" datatype="html">
+        <source>Person</source>
+        <target state="translated">Osoba</target>
+      </trans-unit>
+      <trans-unit id="department.problemsCol" datatype="html">
+        <source>Problems</source>
+        <target state="translated">Problemy</target>
+      </trans-unit>
+      <trans-unit id="department.oldest" datatype="html">
+        <source>Oldest</source>
+        <target state="translated">Najstarszy</target>
+      </trans-unit>
+      <trans-unit id="department.pending" datatype="html">
+        <source>Pending requests</source>
+        <target state="translated">Oczekujące wnioski</target>
+      </trans-unit>
+      <trans-unit id="department.empty" datatype="html">
+        <source>Nobody to show.</source>
+        <target state="translated">Brak osób do pokazania.</target>
+      </trans-unit>
+      <trans-unit id="op.offPlan" datatype="html">
+        <source>Approve time outside the plan <x id="start" equiv-text="clock(op.start, zone)"/> – <x id="end" equiv-text="clock(op.end, zone)"/></source>
+        <target state="translated">Zatwierdź czas poza planem <x id="start" equiv-text="clock(op.start, zone)"/> – <x id="end" equiv-text="clock(op.end, zone)"/></target>
+      </trans-unit>
+      <trans-unit id="op.toBank" datatype="html">
+        <source>Overtime of <x id="date" equiv-text="op.date"/> to the time bank</source>
+        <target state="translated">Nadgodziny z <x id="date" equiv-text="op.date"/> do banku czasu</target>
+      </trans-unit>
+      <trans-unit id="op.toPayout" datatype="html">
+        <source>Overtime of <x id="date" equiv-text="op.date"/> paid out</source>
+        <target state="translated">Nadgodziny z <x id="date" equiv-text="op.date"/> do wypłaty</target>
+      </trans-unit>
+      <trans-unit id="op.dst" datatype="html">
+        <source>Accept the clock change on the working day</source>
+        <target state="translated">Zaakceptuj zmianę czasu w dniu pracy</target>
+      </trans-unit>
+      <trans-unit id="record.period" datatype="html">
+        <source>Period</source>
+        <target state="translated">Okres</target>
+      </trans-unit>
+      <trans-unit id="record.previous" datatype="html">
+        <source>Previous</source>
+        <target state="translated">Poprzedni</target>
+      </trans-unit>
+      <trans-unit id="record.next" datatype="html">
+        <source>Next</source>
+        <target state="translated">Następny</target>
+      </trans-unit>
+      <trans-unit id="record.week" datatype="html">
+        <source>Week</source>
+        <target state="translated">Tydzień</target>
+      </trans-unit>
+      <trans-unit id="record.record" datatype="html">
+        <source> Record </source>
+        <target state="translated"> Ewidencja </target>
+      </trans-unit>
+      <trans-unit id="record.history" datatype="html">
+        <source> Correction history </source>
+        <target state="translated"> Historia korekt </target>
+      </trans-unit>
+      <trans-unit id="record.correct" datatype="html">
+        <source>Correct</source>
+        <target state="translated">Skoryguj</target>
+      </trans-unit>
+      <trans-unit id="record.unassigned" datatype="html">
+        <source>Work period without an employment</source>
+        <target state="translated">Odcinek bez zatrudnienia</target>
+      </trans-unit>
+      <trans-unit id="record.assign" datatype="html">
+        <source>Assign</source>
+        <target state="translated">Przypisz</target>
+      </trans-unit>
+      <trans-unit id="record.offPlan" datatype="html">
+        <source>Time outside the plan to approve</source>
+        <target state="translated">Czas poza planem do zatwierdzenia</target>
+      </trans-unit>
+      <trans-unit id="record.approveOffPlan" datatype="html">
+        <source>Approve</source>
+        <target state="translated">Zatwierdź</target>
+      </trans-unit>
+      <trans-unit id="record.overtime" datatype="html">
+        <source>Overtime</source>
+        <target state="translated">Nadgodziny</target>
+      </trans-unit>
+      <trans-unit id="record.destination" datatype="html">
+        <source>Bank or payout</source>
+        <target state="translated">Bank czy wypłata</target>
+      </trans-unit>
+      <trans-unit id="record.pending" datatype="html">
+        <source>Pending requests</source>
+        <target state="translated">Oczekujące wnioski</target>
+      </trans-unit>
+      <trans-unit id="record.approve" datatype="html">
+        <source>Approve</source>
+        <target state="translated">Zatwierdź</target>
+      </trans-unit>
+      <trans-unit id="record.reject" datatype="html">
+        <source>Reject</source>
+        <target state="translated">Odrzuć</target>
+      </trans-unit>
+      <trans-unit id="record.noPending" datatype="html">
+        <source>No pending requests.</source>
+        <target state="translated">Brak oczekujących wniosków.</target>
+      </trans-unit>
+      <trans-unit id="record.fromRequest" datatype="html">
+        <source>from a request</source>
+        <target state="translated">z wniosku</target>
+      </trans-unit>
+      <trans-unit id="record.directly" datatype="html">
+        <source>directly</source>
+        <target state="translated">bezpośrednio</target>
+      </trans-unit>
+      <trans-unit id="record.noCorrections" datatype="html">
+        <source>No corrections in this period.</source>
+        <target state="translated">Brak korekt w tym okresie.</target>
+      </trans-unit>
+      <trans-unit id="record.correctTitle" datatype="html">
+        <source>Correction</source>
+        <target state="translated">Korekta</target>
+      </trans-unit>
+      <trans-unit id="record.assignTitle" datatype="html">
+        <source>Assign the work period</source>
+        <target state="translated">Przypisanie odcinka</target>
+      </trans-unit>
+      <trans-unit id="record.employmentN" datatype="html">
+        <source>Employment <x id="n" equiv-text="i + 1"/></source>
+        <target state="translated">Zatrudnienie <x id="n" equiv-text="i + 1"/></target>
+      </trans-unit>
+      <trans-unit id="record.employment" datatype="html">
+        <source>Employment</source>
+        <target state="translated">Zatrudnienie</target>
+      </trans-unit>
+      <trans-unit id="record.offPlanTitle" datatype="html">
+        <source>Approve time outside the plan</source>
+        <target state="translated">Zatwierdzenie czasu poza planem</target>
+      </trans-unit>
+      <trans-unit id="record.categoryOvertime" datatype="html">
+        <source>Overtime</source>
+        <target state="translated">Nadgodziny</target>
+      </trans-unit>
+      <trans-unit id="record.categoryMakeUp" datatype="html">
+        <source>Making up time</source>
+        <target state="translated">Odpracowanie</target>
+      </trans-unit>
+      <trans-unit id="record.category" datatype="html">
+        <source>Category</source>
+        <target state="translated">Rodzaj</target>
+      </trans-unit>
+      <trans-unit id="record.destinationTitle" datatype="html">
+        <source>Overtime: bank or payout</source>
+        <target state="translated">Nadgodziny: bank czy wypłata</target>
+      </trans-unit>
+      <trans-unit id="record.toBank" datatype="html">
+        <source>Time bank</source>
+        <target state="translated">Bank czasu</target>
+      </trans-unit>
+      <trans-unit id="record.toPayout" datatype="html">
+        <source>Payout</source>
+        <target state="translated">Wypłata</target>
+      </trans-unit>
+      <trans-unit id="record.destinationLabel" datatype="html">
+        <source>Destination</source>
+        <target state="translated">Przeznaczenie</target>
+      </trans-unit>
+      <trans-unit id="record.rejectTitle" datatype="html">
+        <source>Reject the request</source>
+        <target state="translated">Odrzucenie wniosku</target>
+      </trans-unit>
+      <trans-unit id="warning.offPlan" datatype="html">
+        <source>Unapproved time outside the plan</source>
+        <target state="translated">Niezatwierdzony czas poza planem</target>
+      </trans-unit>
+      <trans-unit id="warning.compensatory" datatype="html">
+        <source>Days off not given</source>
+        <target state="translated">Nieoddane dni wolne</target>
+      </trans-unit>
+      <trans-unit id="warning.rest" datatype="html">
+        <source>Rest too short</source>
+        <target state="translated">Za krótki odpoczynek</target>
+      </trans-unit>
+      <trans-unit id="warning.breakOverrun" datatype="html">
+        <source>Break overrun</source>
+        <target state="translated">Przekroczona przerwa</target>
+      </trans-unit>
+      <trans-unit id="hr.policy" datatype="html">
+        <source>Policy requires HR</source>
+        <target state="translated">Polityka wymaga kadr</target>
+      </trans-unit>
+      <trans-unit id="hr.verification" datatype="html">
+        <source>HR asked to verify</source>
+        <target state="translated">Kadry żądają weryfikacji</target>
+      </trans-unit>
+      <trans-unit id="hr.managerFlag" datatype="html">
+        <source>Passed to HR</source>
+        <target state="translated">Przekazane do kadr</target>
+      </trans-unit>
+      <trans-unit id="hr.departmentChange" datatype="html">
+        <source>Department changed in the period</source>
+        <target state="translated">Zmiana działu w okresie</target>
+      </trans-unit>
+      <trans-unit id="settlement.title" datatype="html">
+        <source>Settlement approval</source>
+        <target state="translated">Akceptacja rozliczenia</target>
+      </trans-unit>
+      <trans-unit id="settlement.approveSelected" datatype="html">
+        <source>Approve selected</source>
+        <target state="translated">Zaakceptuj zaznaczone</target>
+      </trans-unit>
+      <trans-unit id="settlement.state" datatype="html">
+        <source>State</source>
+        <target state="translated">Stan</target>
+      </trans-unit>
+      <trans-unit id="settlement.toExplain" datatype="html">
+        <source>To explain</source>
+        <target state="translated">Do wyjaśnienia</target>
+      </trans-unit>
+      <trans-unit id="settlement.expired" datatype="html">
+        <source>Approval expired</source>
+        <target state="translated">Akceptacja wygasła</target>
+      </trans-unit>
+      <trans-unit id="settlement.overdue" datatype="html">
+        <source>overdue</source>
+        <target state="translated">po terminie</target>
+      </trans-unit>
+      <trans-unit id="settlement.history" datatype="html">
+        <source>Last approval</source>
+        <target state="translated">Ostatnia akceptacja</target>
+      </trans-unit>
+      <trans-unit id="settlement.toHr" datatype="html">
+        <source>Approve, pass to HR</source>
+        <target state="translated">Zaakceptuj, przekaż do kadr</target>
+      </trans-unit>
+      <trans-unit id="settlement.toHrTitle" datatype="html">
+        <source>Approve and pass to HR</source>
+        <target state="translated">Akceptacja z przekazaniem do kadr</target>
+      </trans-unit>
+      <trans-unit id="request.until" datatype="html">
+        <source>Until</source>
+        <target state="translated">Do</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

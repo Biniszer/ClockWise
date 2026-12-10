@@ -249,6 +249,8 @@ func (a API) UpdatePerson(w http.ResponseWriter, r *http.Request, id api.Id, par
 	reply(w, http.StatusOK, p.Version, toPerson(p))
 }
 
+const maxIDs = 500
+
 func (a API) ListPersons(w http.ResponseWriter, r *http.Request, params api.ListPersonsParams) {
 	pg, err := page(params.Limit, params.Cursor)
 	if err != nil {
@@ -264,7 +266,16 @@ func (a API) ListPersons(w http.ResponseWriter, r *http.Request, params api.List
 		fail(w, r, err)
 		return
 	}
-	persons, cursor, err := a.store.ListPersons(r.Context(), acc.Visibility(acc.Today(), readPerson...), q, pg)
+	var ids []uuid.UUID
+	if params.Id != nil {
+		if q != "" || params.Cursor != nil || len(*params.Id) == 0 || len(*params.Id) > maxIDs {
+			fail(w, r, &organization.InvalidError{Reason: fmt.Sprintf("id takes 1 to %d persons, without q and cursor", maxIDs)})
+			return
+		}
+		ids = *params.Id
+		pg.Limit = len(ids)
+	}
+	persons, cursor, err := a.store.ListPersons(r.Context(), acc.Visibility(acc.Today(), readPerson...), q, ids, pg)
 	if err != nil {
 		fail(w, r, err)
 		return
