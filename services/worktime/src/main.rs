@@ -288,9 +288,26 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
             .num_threads(report_threads)
             .build()?,
     );
-    let health = infra::server::layers(infra::health::router(vec![infra::health::database(
+    let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
+    if let Err(e) =
+        infra::events::ensure_topics(&brokers, &[adapters::report_requests::TOPIC_RESULTS]).await
+    {
+        tracing::warn!(error = %e, "topics not ensured, relay keeps retrying");
+    }
+    let relay = infra::events::Relay {
+        pool: pool.clone(),
+        producer: infra::events::producer(&brokers).context("kafka producer")?,
+    };
+    let requests = std::sync::Arc::new(infra::events::Consumer::new(
         pool.clone(),
-    )]));
+        &brokers,
+        adapters::report_requests::TOPIC_REQUESTS,
+        adapters::report_requests::Requests,
+    ));
+    let health = infra::server::layers(infra::health::router(vec![
+        infra::health::database(pool.clone()),
+        requests.readiness(),
+    ]));
     let listener = tokio::net::TcpListener::bind(config.http_addr)
         .await
         .with_context(|| format!("listen {}", config.http_addr))?;
@@ -304,6 +321,23 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
         },
         config.shutdown_timeout,
     ));
+    let mut relay_stop = stop.clone();
+    let relayed = tokio::spawn(async move {
+        relay
+            .run(async move {
+                let _ = relay_stop.wait_for(|s| *s).await;
+            })
+            .await;
+    });
+    let mut consumer_stop = stop.clone();
+    let consumer = requests.clone();
+    let consumed = tokio::spawn(async move {
+        consumer
+            .run(async move {
+                let _ = consumer_stop.wait_for(|s| *s).await;
+            })
+            .await;
+    });
     let mut jobs = adapters::reports::listen(&pool)
         .await
         .context("listen for report jobs")?;
@@ -334,6 +368,8 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
             }
         }
     }
+    let _ = relayed.await;
+    let _ = consumed.await;
     let result = server.await.context("health server")?;
     tracing::info!("stopped");
     telemetry.shutdown();

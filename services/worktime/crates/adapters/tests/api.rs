@@ -320,7 +320,11 @@ fn spec_from_code_matches_the_contract() {
 fn measure_catalog_matches_the_contract() {
     let contract = include_str!("../../../../../contracts/measures.yaml");
     let catalog: String = std::iter::once("measures:\n".to_owned())
-        .chain(engine::Measure::ALL.iter().map(|m| format!("  - {}\n", m.code())))
+        .chain(
+            engine::Measure::ALL
+                .iter()
+                .map(|m| format!("  - {}\n", m.code())),
+        )
         .collect();
     assert_eq!(catalog, contract);
 }

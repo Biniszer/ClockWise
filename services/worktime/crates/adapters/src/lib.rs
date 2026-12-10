@@ -9,6 +9,7 @@ pub mod fixtures;
 pub mod http;
 mod load;
 pub mod policies;
+pub mod report_requests;
 pub mod reports;
 pub mod settlement;
 
@@ -33,6 +34,11 @@ pub mod proto {
         pub mod organization {
             pub mod v1 {
                 include!(concat!(env!("OUT_DIR"), "/clockwise.organization.v1.rs"));
+            }
+        }
+        pub mod reports {
+            pub mod v1 {
+                include!(concat!(env!("OUT_DIR"), "/clockwise.reports.v1.rs"));
             }
         }
         pub mod schedules {
