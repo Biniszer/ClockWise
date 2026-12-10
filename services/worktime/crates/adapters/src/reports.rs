@@ -295,6 +295,7 @@ pub fn to_proto(person: PersonId, calculation: &Calculation) -> Vec<EmploymentRe
             .push(DayMeasures {
                 date: Some(date(day.date)),
                 measures: measures(&day.measures),
+                values: Default::default(),
             });
     }
     for period in &calculation.periods {
@@ -305,6 +306,7 @@ pub fn to_proto(person: PersonId, calculation: &Calculation) -> Vec<EmploymentRe
                 end: Some(date(period.period.end)),
                 partial: period.partial,
                 measures: measures(&period.measures),
+                values: Default::default(),
             });
     }
     for issue in calculation

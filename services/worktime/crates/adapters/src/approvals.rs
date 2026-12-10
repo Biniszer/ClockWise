@@ -173,6 +173,7 @@ pub fn encode(range: DateRange, partial: bool, measures: &BTreeMap<String, i64>)
         end: Some(proto_date(range.end)),
         partial,
         measures: measures.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+        values: Default::default(),
     }
     .encode_to_vec()
 }
