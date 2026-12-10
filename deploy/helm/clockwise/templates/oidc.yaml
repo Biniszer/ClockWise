@@ -1,0 +1,8 @@
+{{- $current := lookup "v1" "ConfigMap" .Release.Namespace "clockwise-oidc" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clockwise-oidc
+{{- with $current.data }}
+data: {{- toYaml . | nindent 2 }}
+{{- end }}

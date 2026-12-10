@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${KUBECONFIG:?KUBECONFIG is required}"
+: "${IMAGE_TAG:?IMAGE_TAG is required: sha-<commit> published to GHCR}"
 values=${VALUES:-helm/clockwise/values-vm.yaml}
 instance=${INSTANCE:-vm}
 secrets=${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/$instance.sops.yaml
@@ -29,6 +30,24 @@ helm template envoy-gateway-crds oci://docker.io/envoyproxy/gateway-crds-helm --
 helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 \
   --namespace envoy-gateway-system --create-namespace --skip-crds --set crds.enabled=false --wait
 helm dependency update helm/clockwise
+cluster=$(helm template clockwise helm/clockwise -f "$values" -f <(sops -d "$secrets") "$@" --show-only templates/postgres.yaml |
+  awk '/^metadata:/ { m = 1; next } m && /^  name:/ { print $2; exit }')
+: "${cluster:?postgres.cluster not found in the rendered chart}"
+zitadel_db() {
+  cat <<EOF
+zitadel:
+  zitadel:
+    configmapConfig:
+      Database:
+        Postgres:
+          Host: $cluster
+  env:
+    - name: ZITADEL_DATABASE_POSTGRES_USER_PASSWORD
+      valueFrom: { secretKeyRef: { name: zitadel.$cluster.credentials.postgresql.acid.zalan.do, key: password } }
+    - name: ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD
+      valueFrom: { secretKeyRef: { name: postgres.$cluster.credentials.postgresql.acid.zalan.do, key: password } }
+EOF
+}
 helm upgrade --install clockwise helm/clockwise --namespace clockwise --create-namespace \
-  -f "$values" -f <(sops -d "$secrets") --timeout 20m
+  -f "$values" -f <(sops -d "$secrets") "$@" -f <(zitadel_db) --set images.tag="$IMAGE_TAG" --timeout 20m
 kubectl --namespace clockwise wait --for=condition=Available deployment --all --timeout 10m

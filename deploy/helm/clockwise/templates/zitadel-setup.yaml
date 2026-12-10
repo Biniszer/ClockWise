@@ -11,7 +11,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [configmaps]
-    verbs: [create, get, delete]
+    verbs: [create, get, delete, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -56,12 +56,20 @@ spec:
           image: registry.k8s.io/kubectl:v1.34.2
           args: [delete, configmap, clockwise-oidc, --ignore-not-found]
           resources: { limits: { memory: 64Mi } }
-      containers:
         - name: publish
           image: registry.k8s.io/kubectl:v1.34.2
           args: [create, configmap, clockwise-oidc, --from-file=project-id=/out/project-id, --from-file=client-id=/out/client-id]
           resources: { limits: { memory: 64Mi } }
           volumeMounts: [{ name: out, mountPath: /out }]
+        - name: label
+          image: registry.k8s.io/kubectl:v1.34.2
+          args: [label, configmap, clockwise-oidc, app.kubernetes.io/managed-by=Helm]
+          resources: { limits: { memory: 64Mi } }
+      containers:
+        - name: annotate
+          image: registry.k8s.io/kubectl:v1.34.2
+          args: [annotate, configmap, clockwise-oidc, meta.helm.sh/release-name={{ .Release.Name }}, meta.helm.sh/release-namespace={{ .Release.Namespace }}]
+          resources: { limits: { memory: 64Mi } }
       volumes:
         - { name: out, emptyDir: {} }
         - name: machinekey
