@@ -250,3 +250,38 @@ UNION SELECT DISTINCT employment_id::text FROM absences`,
 	TopicHolidays:       `SELECT year::text FROM holidays_copy`,
 	TopicPlans:          `SELECT employment_id::text || ':' || to_char(month, 'YYYY-MM') FROM plans_copy`,
 }
+
+func (s *Store) Watch(ctx context.Context, actor uuid.UUID, persons []uuid.UUID) error {
+	others := slices.DeleteFunc(slices.Clone(persons), func(p uuid.UUID) bool { return p == actor })
+	if len(others) == 0 {
+		return nil
+	}
+	return s.inTx(ctx, func(_ pgx.Tx, q *db.Queries) error {
+		w, err := loadWorld(ctx, q)
+		if err != nil {
+			return err
+		}
+		rows, err := q.EmploymentsOfPersons(ctx, others)
+		if err != nil {
+			return fmt.Errorf("load employments: %w", err)
+		}
+		a, err := s.access(ctx, q, w, actor)
+		if err != nil {
+			return err
+		}
+		allowed := map[uuid.UUID]bool{}
+		for _, r := range rows {
+			e, err := employmentOf(r)
+			if err != nil {
+				return err
+			}
+			allowed[e.Person] = allowed[e.Person] || a.covers(PermissionApprove, e, a.today) || a.covers(PermissionEnter, e, a.today)
+		}
+		for _, p := range others {
+			if !allowed[p] {
+				return ErrForbidden
+			}
+		}
+		return nil
+	})
+}

@@ -60,6 +60,14 @@ spec:
           urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: /v1/persons/ } }
       timeouts: { request: 0s }
       backendRefs: [{ name: worktime, port: {{ .Values.services.worktime.port }} }]
+    {{- range $name := list "schedules" "absences" }}
+    - matches: [{ path: { type: Exact, value: /{{ $name }}/v1/changes } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { path: { type: ReplaceFullPath, replaceFullPath: /v1/changes } }
+      timeouts: { request: 0s }
+      backendRefs: [{ name: {{ $name }}, port: {{ (index $.Values.services $name).port }} }]
+    {{- end }}
     {{- range $name, $svc := .Values.services }}
     {{- if not $svc.image }}
     - matches: [{ path: { type: PathPrefix, value: /{{ $name }}/v1/ } }]

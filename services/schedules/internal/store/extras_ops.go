@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/localtime"
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/libs/go/infra/scope"
 	"github.com/Biniszer/clockwise/services/schedules/gen/db"
 	"github.com/Biniszer/clockwise/services/schedules/internal/schedules"
@@ -232,7 +233,10 @@ func (s *Store) SetAvailability(ctx context.Context, person uuid.UUID, day time.
 		if err := s.dayPublished(ctx, q, person, day); err != nil {
 			return err
 		}
-		return q.UpsertAvailability(ctx, db.UpsertAvailabilityParams{PersonID: person, Date: day, StartTime: start, EndTime: end, Note: note})
+		if err := q.UpsertAvailability(ctx, db.UpsertAvailabilityParams{PersonID: person, Date: day, StartTime: start, EndTime: end, Note: note}); err != nil {
+			return err
+		}
+		return push.Notify(ctx, tx, []uuid.UUID{person})
 	})
 }
 
@@ -245,7 +249,10 @@ func (s *Store) ClearAvailability(ctx context.Context, person uuid.UUID, day tim
 		if err := s.dayPublished(ctx, q, person, day); err != nil {
 			return err
 		}
-		return q.DeleteAvailability(ctx, db.DeleteAvailabilityParams{PersonID: person, Date: day})
+		if err := q.DeleteAvailability(ctx, db.DeleteAvailabilityParams{PersonID: person, Date: day}); err != nil {
+			return err
+		}
+		return push.Notify(ctx, tx, []uuid.UUID{person})
 	})
 }
 

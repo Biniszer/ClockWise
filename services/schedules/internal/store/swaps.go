@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/services/schedules/gen/db"
 	"github.com/Biniszer/clockwise/services/schedules/internal/schedules"
 )
@@ -247,9 +248,12 @@ func (s *Store) RequestSwap(ctx context.Context, actor uuid.UUID, in SwapInput) 
 		}
 		out = Swap{Row: sw}
 		out.Row.State = "requested"
-		return q.InsertSwap(ctx, db.InsertSwapParams{ID: sw.ID, Kind: sw.Kind, RequesterEmployment: sw.RequesterEmployment,
+		if err := q.InsertSwap(ctx, db.InsertSwapParams{ID: sw.ID, Kind: sw.Kind, RequesterEmployment: sw.RequesterEmployment,
 			RequesterPerson: sw.RequesterPerson, RequesterDate: sw.RequesterDate, PartnerEmployment: sw.PartnerEmployment,
-			PartnerPerson: sw.PartnerPerson, PartnerDate: sw.PartnerDate, PlansVersion: sw.PlansVersion, CreatedAt: sw.CreatedAt})
+			PartnerPerson: sw.PartnerPerson, PartnerDate: sw.PartnerDate, PlansVersion: sw.PlansVersion, CreatedAt: sw.CreatedAt}); err != nil {
+			return err
+		}
+		return push.Notify(ctx, tx, []uuid.UUID{sw.RequesterPerson, sw.PartnerPerson})
 	})
 	return out, ws, err
 }
@@ -276,7 +280,7 @@ func (s *Store) swapStep(ctx context.Context, id uuid.UUID, step func(tx pgx.Tx,
 			return err
 		}
 		out = Swap{Row: sw}
-		return nil
+		return push.Notify(ctx, tx, []uuid.UUID{sw.RequesterPerson, sw.PartnerPerson})
 	})
 	return out, ws, err
 }

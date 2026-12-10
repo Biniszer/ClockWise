@@ -21,6 +21,7 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/config"
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/health"
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/libs/go/infra/server"
 	"github.com/Biniszer/clockwise/libs/go/infra/telemetry"
 	abshttp "github.com/Biniszer/clockwise/services/absences/internal/http"
@@ -141,9 +142,14 @@ func serve() error {
 			return nil
 		},
 	}
+	streams, err := push.MaxStreams("ABSENCES_SSE_MAX", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	hub := push.NewHub(pool.Config().ConnConfig, streams)
 	keys := &auth.KeySet{URL: values["OIDC_JWKS_URL"]}
 	person := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], keys, s.PersonBySubject)
-	router := abshttp.NewRouter(s, checks, person)
+	router := abshttp.NewRouter(s, checks, person, hub)
 
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
@@ -153,6 +159,7 @@ func serve() error {
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })
 	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })
+	g.Go(func() error { return hub.Run(ctx) })
 	for _, c := range consumers {
 		g.Go(func() error { return c.Run(ctx) })
 	}

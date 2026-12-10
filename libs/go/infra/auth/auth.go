@@ -125,6 +125,17 @@ func WithPerson(ctx context.Context, id uuid.UUID) context.Context {
 	return context.WithValue(ctx, personKey{}, id)
 }
 
+type expiryKey struct{}
+
+func Expiry(ctx context.Context) (time.Time, bool) {
+	exp, ok := ctx.Value(expiryKey{}).(time.Time)
+	return exp, ok && !exp.IsZero()
+}
+
+func WithExpiry(ctx context.Context, exp time.Time) context.Context {
+	return context.WithValue(ctx, expiryKey{}, exp)
+}
+
 func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -150,7 +161,7 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			problem(w, r, http.StatusForbidden, "unknown_identity")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(WithPerson(r.Context(), person)))
+		next.ServeHTTP(w, r.WithContext(WithExpiry(WithPerson(r.Context(), person), token.Expiry)))
 	})
 }
 

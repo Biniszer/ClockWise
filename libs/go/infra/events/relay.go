@@ -111,7 +111,7 @@ func (r *Relay) drain(ctx context.Context) (int, error) {
 	if err := r.Client.ProduceSync(ctx, records...).FirstErr(); err != nil {
 		return 0, fmt.Errorf("produce: %w", err)
 	}
-	if _, err := r.Pool.Exec(ctx, `DELETE FROM outbox WHERE id = ANY($1)`, sent); err != nil {
+	if _, err := r.Pool.Exec(context.WithoutCancel(ctx), `DELETE FROM outbox WHERE id = ANY($1)`, sent); err != nil {
 		return 0, fmt.Errorf("delete outbox: %w", err)
 	}
 	return len(records), nil

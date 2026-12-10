@@ -26,6 +26,7 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/health"
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	commonv1 "github.com/Biniszer/clockwise/services/absences/gen/proto/clockwise/common/v1"
 	orgv1 "github.com/Biniszer/clockwise/services/absences/gen/proto/clockwise/organization/v1"
 	"github.com/Biniszer/clockwise/services/absences/internal/store"
@@ -104,7 +105,9 @@ func pool(ctx context.Context, name string) (*pgxpool.Pool, error) {
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
-func token(subject string) string {
+func token(subject string) string { return tokenFor(subject, time.Hour) }
+
+func tokenFor(subject string, ttl time.Duration) string {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: signing}, (&jose.SignerOptions{}).WithHeader("kid", "test"))
 	if err != nil {
 		panic(err)
@@ -112,13 +115,15 @@ func token(subject string) string {
 	now := time.Now()
 	raw, err := jwt.Signed(signer).Claims(jwt.Claims{
 		Issuer: testIssuer, Subject: subject, Audience: jwt.Audience{testAudience},
-		IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(time.Hour)),
+		IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(ttl)),
 	}).Serialize()
 	if err != nil {
 		panic(err)
 	}
 	return raw
 }
+
+const maxStreams = 3
 
 type env struct {
 	t     *testing.T
@@ -154,8 +159,13 @@ func newEnv(t *testing.T, checks map[string]health.Check) env {
 	if checks == nil {
 		checks = map[string]health.Check{}
 	}
-	srv := httptest.NewServer(NewRouter(s, checks, auth.New(testIssuer, testAudience, &auth.KeySet{URL: jwks.URL}, s.PersonBySubject)))
+	hub := push.NewHub(p.Config().ConnConfig, maxStreams)
+	srv := httptest.NewServer(NewRouter(s, checks, auth.New(testIssuer, testAudience, &auth.KeySet{URL: jwks.URL}, s.PersonBySubject), hub))
 	t.Cleanup(srv.Close)
+	hubCtx, stopHub := context.WithCancel(ctx)
+	hubDone := make(chan struct{})
+	go func() { _ = hub.Run(hubCtx); close(hubDone) }()
+	t.Cleanup(func() { stopHub(); <-hubDone })
 	e := env{t: t, pool: p, url: srv.URL, clock: clock, root: uuid.New(), a: uuid.New(), b: uuid.New(), fte: &[2]int32{1, 1}}
 	warsaw := "Europe/Warsaw"
 	e.department(e.root, nil, &warsaw)
