@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -158,4 +159,49 @@ func (a API) RecordOwnEvent(w http.ResponseWriter, r *http.Request) {
 		Id: ev.ID, PersonId: ev.PersonID, Kind: api.Kind(ev.Kind), At: ev.At, ReceivedAt: ev.ReceivedAt,
 		Source: api.AttendanceEventSource(ev.Source), Remote: ev.Remote, Flags: ev.Flags, Version: ev.Version,
 	})
+}
+
+func (a API) ListAnomalies(w http.ResponseWriter, r *http.Request, params api.ListAnomaliesParams) {
+	person, _ := auth.Person(r.Context())
+	limit := 100
+	if params.Limit != nil {
+		limit = *params.Limit
+	}
+	if params.To.Before(params.From.Time) {
+		problem(w, r, http.StatusBadRequest, "validation", "to before from")
+		return
+	}
+	var after *store.Anomaly
+	if params.Cursor != nil {
+		at, id, ok := strings.Cut(*params.Cursor, "_")
+		t, terr := time.Parse(time.RFC3339Nano, at)
+		u, uerr := uuid.Parse(id)
+		if !ok || terr != nil || uerr != nil {
+			problem(w, r, http.StatusBadRequest, "validation", "invalid cursor")
+			return
+		}
+		after = &store.Anomaly{At: t, Event: u}
+	}
+	found, err := a.store.Anomalies(r.Context(), person, params.From.Time, params.To.AddDate(0, 0, 1), after, limit+1)
+	if errors.Is(err, store.ErrForbidden) {
+		problem(w, r, http.StatusForbidden, "forbidden", "")
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "anomalies", "error", err)
+		problem(w, r, http.StatusInternalServerError, "internal", "")
+		return
+	}
+	out := api.Anomalies{Items: []api.Anomaly{}}
+	for i, x := range found {
+		if i == limit {
+			last := found[i-1]
+			next := last.At.UTC().Format(time.RFC3339Nano) + "_" + last.Event.String()
+			out.NextCursor = &next
+			break
+		}
+		out.Items = append(out.Items, api.Anomaly{EventId: x.Event, PersonId: x.Person, FirstName: x.FirstName, LastName: x.LastName,
+			Kind: api.Kind(x.Kind), At: x.At, DeviceId: x.Device})
+	}
+	reply(w, http.StatusOK, out)
 }

@@ -85,7 +85,7 @@ permissions:
     description: Manage leave entitlements.
   - name: report.run
     service: reports
-    description: Run reports within scope.
+    description: Run reports within scope; also opens the multi_device anomaly report in attendance (D-069).
   - name: report.template.manage
     service: reports
     description: Manage report templates.
