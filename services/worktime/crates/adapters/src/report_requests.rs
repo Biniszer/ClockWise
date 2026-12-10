@@ -108,6 +108,7 @@ pub async fn prepare(
     zstd::Decoder::new(compressed.as_ref())?.read_to_end(&mut raw)?;
     let mut buf = raw.as_slice();
     let mut allowed: HashMap<String, Vec<DateRange>> = HashMap::new();
+    let mut order: Vec<String> = Vec::new();
     while !buf.is_empty() {
         let item = ReportItem::decode_length_delimited(&mut buf).map_err(invalid)?;
         let (Some(start), Some(end)) =
@@ -118,21 +119,33 @@ pub async fn prepare(
                 item.employment_id
             )));
         };
+        if !allowed.contains_key(&item.employment_id) {
+            order.push(item.employment_id.clone());
+        }
         allowed
             .entry(item.employment_id)
             .or_default()
             .push(DateRange { start, end });
     }
-    let employments = allowed
-        .keys()
+    let employments = order
+        .iter()
         .map(|k| Uuid::parse_str(k).map_err(invalid))
         .collect::<Result<Vec<_>, _>>()?;
-    let persons = sqlx::query_scalar!(
-        "SELECT DISTINCT person_id FROM employments_copy WHERE id = ANY($1) ORDER BY person_id",
+    let owners: HashMap<Uuid, Uuid> = sqlx::query!(
+        "SELECT id, person_id FROM employments_copy WHERE id = ANY($1)",
         &employments
     )
     .fetch_all(pool)
-    .await?;
+    .await?
+    .into_iter()
+    .map(|r| (r.id, r.person_id))
+    .collect();
+    let mut seen = std::collections::HashSet::new();
+    let persons: Vec<Uuid> = employments
+        .iter()
+        .filter_map(|e| owners.get(e).copied())
+        .filter(|p| seen.insert(*p))
+        .collect();
     let ranges = allowed.values().flatten();
     let range = DateRange {
         start: ranges.clone().map(|r| r.start).min().unwrap_or(today),

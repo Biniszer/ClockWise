@@ -10,17 +10,21 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/libs/go/infra/config"
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/health"
+	"github.com/Biniszer/clockwise/libs/go/infra/push"
 	"github.com/Biniszer/clockwise/libs/go/infra/server"
 	"github.com/Biniszer/clockwise/libs/go/infra/telemetry"
+	"github.com/Biniszer/clockwise/services/reports/internal/files"
 	reportshttp "github.com/Biniszer/clockwise/services/reports/internal/http"
 	"github.com/Biniszer/clockwise/services/reports/internal/store"
 	"github.com/Biniszer/clockwise/services/reports/migrations"
@@ -138,7 +142,19 @@ func serve() error {
 			return nil
 		},
 	}
-	router := reportshttp.NewRouter(checks)
+	objects, err := files.FromProcess(cfg.Instance + "-worktime")
+	if err != nil {
+		return err
+	}
+	s := store.New(pool, time.Now, objects)
+	streams, err := push.MaxStreams("REPORTS_SSE_MAX", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	hub := push.NewHub(pool.Config().ConnConfig, streams)
+	keys := &auth.KeySet{URL: values["OIDC_JWKS_URL"]}
+	person := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], keys, s.PersonBySubject)
+	router := reportshttp.NewRouter(s, checks, person, hub)
 
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
@@ -148,6 +164,8 @@ func serve() error {
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })
 	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })
+	g.Go(func() error { return hub.Run(ctx) })
+	g.Go(func() error { return tables(ctx, s) })
 	for _, c := range consumers {
 		g.Go(func() error { return c.Run(ctx) })
 	}
@@ -157,6 +175,31 @@ func serve() error {
 	}
 	slog.Info("stopped")
 	return nil
+}
+
+func tables(ctx context.Context, s *store.Store) error {
+	expire := time.NewTicker(time.Hour)
+	defer expire.Stop()
+	for {
+		found, err := s.BuildNext(ctx)
+		if err != nil {
+			slog.ErrorContext(ctx, "report table", "error", err)
+		}
+		if found && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-expire.C:
+			if n, err := s.Expire(ctx); err != nil {
+				slog.ErrorContext(ctx, "report expiry", "error", err)
+			} else if n > 0 {
+				slog.InfoContext(ctx, "reports expired", "count", n)
+			}
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func tooling() (context.Context, context.CancelFunc, *pgxpool.Pool, []string, error) {

@@ -567,6 +567,36 @@ mod request {
     }
 
     #[tokio::test]
+    async fn results_follow_the_order_of_the_items() {
+        let (_pg, pool) = db().await;
+        let (_rustfs, store) = s3().await;
+        seed(&pool, 3).await;
+        let employment = |i: u64| {
+            synth::generate(synth::DEFAULT_SEED, i, 2026).employments[0]
+                .id
+                .0
+                .to_string()
+        };
+        let item = |i: u64| ReportItem {
+            employment_id: employment(i),
+            from: Some(day(date(2026, 3, 1))),
+            to: Some(day(date(2026, 3, 2))),
+        };
+        let job = order(&pool, &store, &[item(2), item(0), item(1)], Level::Day).await;
+
+        reports::process_next(&pool, &store, &threads())
+            .await
+            .unwrap();
+
+        let read: Vec<String> = results(&store, job)
+            .await
+            .into_iter()
+            .map(|r| r.employment_id)
+            .collect();
+        assert_eq!(read, vec![employment(2), employment(0), employment(1)]);
+    }
+
+    #[tokio::test]
     async fn a_request_whose_items_are_missing_fails_after_the_last_attempt() {
         let (_pg, pool) = db().await;
         let (_rustfs, store) = s3().await;

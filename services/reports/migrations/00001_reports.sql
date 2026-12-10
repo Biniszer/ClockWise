@@ -23,6 +23,7 @@ CREATE TABLE report_jobs (
     result_path text,
     table_path text,
     row_count bigint,
+    pages bigint[],
     error text,
     ordered_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL

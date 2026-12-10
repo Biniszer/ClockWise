@@ -70,3 +70,79 @@ DELETE FROM absences_copy WHERE id = $1;
 
 -- name: DeleteAbsencesOfEmployments :exec
 DELETE FROM absences_copy WHERE employment_id = ANY(sqlc.arg(employments)::uuid[]);
+
+-- name: AllDepartments :many
+SELECT * FROM departments_copy;
+
+-- name: EmploymentsOfPerson :many
+SELECT * FROM employments_copy WHERE person_id = $1;
+
+-- name: GrantsOfPerson :many
+SELECT a.employment_id, a.scope, r.permissions
+FROM role_assignments_copy a
+JOIN roles_copy r ON r.id = a.role_id
+JOIN employments_copy e ON e.id = a.employment_id
+WHERE e.person_id = $1;
+
+-- name: InsertTemplate :one
+INSERT INTO templates (id, owner_id, name, shared, definition) VALUES ($1, $2, $3, $4, $5) RETURNING *;
+
+-- name: GetTemplate :one
+SELECT * FROM templates WHERE id = $1;
+
+-- name: VisibleTemplates :many
+SELECT * FROM templates WHERE owner_id = $1 OR shared ORDER BY name, id;
+
+-- name: UpdateTemplate :one
+UPDATE templates SET name = $2, shared = $3, definition = $4, version = version + 1
+WHERE id = $1 AND version = sqlc.arg(expected)::bigint RETURNING *;
+
+-- name: DeleteTemplate :execrows
+DELETE FROM templates WHERE id = $1 AND version = sqlc.arg(expected)::bigint;
+
+-- name: ReportEmployments :many
+SELECT e.*, p.last_name, p.first_name
+FROM employments_copy e JOIN persons_copy p ON p.id = e.person_id
+WHERE e.start_date <= sqlc.arg(to_date)::date AND (e.end_date IS NULL OR e.end_date >= sqlc.arg(from_date)::date)
+ORDER BY p.last_name, p.first_name, e.id;
+
+-- name: InsertJob :exec
+INSERT INTO report_jobs (id, ordered_by, template_id, template_name, definition, from_date, to_date, preview, item_count,
+    expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+
+-- name: GetJob :one
+SELECT * FROM report_jobs WHERE id = $1;
+
+-- name: JobsOf :many
+SELECT * FROM report_jobs WHERE ordered_by = $1 AND (sqlc.narg(before)::uuid IS NULL OR id < sqlc.narg(before)::uuid)
+ORDER BY id DESC LIMIT sqlc.arg(page_size);
+
+-- name: RecordOutcome :one
+UPDATE report_jobs SET state = sqlc.arg(state)::text, result_path = $2, error = $3
+WHERE id = $1 AND state = 'queued' RETURNING ordered_by;
+
+-- name: ClaimBuild :one
+SELECT * FROM report_jobs WHERE state = 'running' AND table_path IS NULL
+ORDER BY ordered_at FOR UPDATE SKIP LOCKED LIMIT 1;
+
+-- name: FinishBuild :exec
+UPDATE report_jobs SET state = 'done', table_path = $2, pages = $3, row_count = $4 WHERE id = $1;
+
+-- name: FailBuild :exec
+UPDATE report_jobs SET state = 'failed', error = $2 WHERE id = $1;
+
+-- name: ExpiredJobs :many
+SELECT * FROM report_jobs WHERE expires_at < sqlc.arg(now)::timestamptz LIMIT 100;
+
+-- name: DeleteJob :exec
+DELETE FROM report_jobs WHERE id = $1;
+
+-- name: AllPersons :many
+SELECT * FROM persons_copy;
+
+-- name: AllEmployments :many
+SELECT * FROM employments_copy;
+
+-- name: AbsencesBetween :many
+SELECT * FROM absences_copy WHERE from_date <= sqlc.arg(to_date)::date AND to_date >= sqlc.arg(from_date)::date;

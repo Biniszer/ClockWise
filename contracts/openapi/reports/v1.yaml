@@ -12,7 +12,7 @@ paths:
       operationId: reportChanges
       responses:
         '200':
-          description: 'Server-sent events: ready {}, changed {reportId} for reports ordered by the caller, ": ping" every 20 s'
+          description: 'Server-sent events: ready {personIds: [caller]}, changed {personId: caller} when a report ordered by the caller changes, ": ping" every 20 s'
           content:
             text/event-stream:
               schema: { type: string }

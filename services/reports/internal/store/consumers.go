@@ -40,6 +40,7 @@ func Handlers() map[string]events.Handler {
 		TopicRoles:          each(role),
 		TopicRoleAssignment: each(roleAssignment),
 		TopicAbsences:       each(absence),
+		TopicResults:        Outcomes(),
 	}
 }
 
