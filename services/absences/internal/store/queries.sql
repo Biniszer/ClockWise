@@ -168,3 +168,15 @@ INSERT INTO absence_audit (id, absence_id, actor_person_id, at, action, reason, 
 -- name: AbsencesAfter :many
 SELECT * FROM absences WHERE (changed_at, id) > (sqlc.arg(after_changed_at)::timestamptz, sqlc.arg(after_id)::uuid)
 ORDER BY changed_at, id LIMIT sqlc.arg(max_rows);
+
+-- name: UpsertTimeBank :exec
+INSERT INTO time_bank_copy (employment_id, person_id, balance_minutes, as_of, version) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (employment_id) DO UPDATE SET person_id = EXCLUDED.person_id, balance_minutes = EXCLUDED.balance_minutes,
+    as_of = EXCLUDED.as_of, version = EXCLUDED.version
+WHERE time_bank_copy.version < EXCLUDED.version;
+
+-- name: DeleteTimeBank :exec
+DELETE FROM time_bank_copy WHERE employment_id = $1;
+
+-- name: TimeBankOf :many
+SELECT * FROM time_bank_copy WHERE employment_id = $1;

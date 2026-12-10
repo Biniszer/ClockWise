@@ -18,6 +18,8 @@ var (
 	onDemand = Type{ID: uuid.New(), Behaviour: AnnualLeave, Limit: Pool, Active: true, Params: LimitParams{OnDemandDays: ptr(4)}}
 	care     = Type{ID: uuid.New(), Behaviour: PaidAbsence, Limit: Annual, Active: true, Params: LimitParams{Unit: ptr(DaysOrHours), Days: ptr(2), Hours: ptr(16)}}
 	event    = Type{ID: uuid.New(), Behaviour: PaidAbsence, Limit: PerEvent, Active: true, Params: LimitParams{MaxDays: ptr(2)}}
+	off11    = Type{ID: uuid.New(), Behaviour: TimeOffOvertime1, Limit: NoLimit, Active: true}
+	off15    = Type{ID: uuid.New(), Behaviour: TimeOffOvertime15, Limit: NoLimit, Active: true}
 )
 
 func ctxFor(t *testing.T, fte Fraction, plans map[time.Time]int, entitlements map[int]int, others ...Absence) Context {
@@ -34,7 +36,7 @@ func ctxFor(t *testing.T, fte Fraction, plans map[time.Time]int, entitlements ma
 		cal.Plans[Key{e.ID, day}] = m
 	}
 	types := map[uuid.UUID]Type{}
-	for _, ty := range []Type{leave, onDemand, care, event} {
+	for _, ty := range []Type{leave, onDemand, care, event, off11, off15} {
 		types[ty.ID] = ty
 	}
 	for i := range others {

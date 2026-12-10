@@ -1,0 +1,5 @@
+POST /v1/absences added the new `time_bank_exceeded` enum value to the `warnings/items/code` response property for the response status `201`
+POST /v1/absences/entries added the new `time_bank_exceeded` enum value to the `warnings/items/code` response property for the response status `201`
+GET /v1/absences/pending added the new `time_bank_exceeded` enum value to the `items/items/warnings/items/code` response property for the response status `200`
+POST /v1/absences/preview added the new `time_bank_exceeded` enum value to the `warnings/items/code` response property for the response status `200`
+POST /v1/absences/{absenceId}/decision added the new `time_bank_exceeded` enum value to the `warnings/items/code` response property for the response status `200`

@@ -18,6 +18,7 @@ import (
 	commonv1 "github.com/Biniszer/clockwise/services/absences/gen/proto/clockwise/common/v1"
 	orgv1 "github.com/Biniszer/clockwise/services/absences/gen/proto/clockwise/organization/v1"
 	schv1 "github.com/Biniszer/clockwise/services/absences/gen/proto/clockwise/schedules/v1"
+	wtv1 "github.com/Biniszer/clockwise/services/absences/gen/proto/clockwise/worktime/v1"
 	"github.com/Biniszer/clockwise/services/absences/internal/absences"
 )
 
@@ -33,6 +34,7 @@ func Handlers() map[string]events.Handler {
 		TopicRoleAssignment: each(byID(roleAssignment)),
 		TopicHolidays:       each(holidays),
 		TopicPlans:          push.Notifying(each(plan), planPerson),
+		TopicTimeBank:       push.Notifying(each(byID(timeBank)), timeBankPerson),
 	}
 }
 
@@ -323,6 +325,34 @@ func planPerson(r events.Received) (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	var m schv1.PlanMonth
+	if err := proto.Unmarshal(r.Payload, &m); err != nil {
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(m.PersonId)
+	return id, err == nil
+}
+
+func timeBank(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {
+	if payload == nil {
+		return q.DeleteTimeBank(ctx, id)
+	}
+	var m wtv1.TimeBank
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return err
+	}
+	person, err := uuid.Parse(m.PersonId)
+	if err != nil {
+		return err
+	}
+	return q.UpsertTimeBank(ctx, db.UpsertTimeBankParams{EmploymentID: id, PersonID: person, BalanceMinutes: m.BalanceMinutes,
+		AsOf: date(m.AsOf), Version: m.Version})
+}
+
+func timeBankPerson(r events.Received) (uuid.UUID, bool) {
+	if r.Payload == nil {
+		return uuid.Nil, false
+	}
+	var m wtv1.TimeBank
 	if err := proto.Unmarshal(r.Payload, &m); err != nil {
 		return uuid.Nil, false
 	}

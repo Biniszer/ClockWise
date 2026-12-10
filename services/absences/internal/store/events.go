@@ -31,6 +31,7 @@ const (
 	TopicRoleAssignment = "organization.role-assignments"
 	TopicHolidays       = "organization.holidays"
 	TopicPlans          = "schedules.plans"
+	TopicTimeBank       = "worktime.time-bank"
 	absenceType         = "clockwise.absences.absence.v1"
 )
 
