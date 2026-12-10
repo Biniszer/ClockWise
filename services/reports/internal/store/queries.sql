@@ -158,3 +158,35 @@ WHERE closings_copy.version < EXCLUDED.version;
 
 -- name: DeleteClosing :exec
 DELETE FROM closings_copy WHERE employment_id = $1 AND period_from = $2;
+
+-- name: InsertExportTemplate :one
+INSERT INTO export_templates (id, name, definition) VALUES ($1, $2, $3) RETURNING *;
+
+-- name: GetExportTemplate :one
+SELECT * FROM export_templates WHERE id = $1;
+
+-- name: AllExportTemplates :many
+SELECT * FROM export_templates ORDER BY name, id;
+
+-- name: UpdateExportTemplate :one
+UPDATE export_templates SET name = $2, definition = $3, version = version + 1
+WHERE id = $1 AND version = sqlc.arg(expected)::bigint RETURNING *;
+
+-- name: DeleteExportTemplate :execrows
+DELETE FROM export_templates WHERE id = $1 AND version = sqlc.arg(expected)::bigint;
+
+-- name: LatestExport :many
+SELECT * FROM exports WHERE template_id = $1 AND period_containing = $2 AND filters = $3
+ORDER BY created_at DESC LIMIT 1;
+
+-- name: InsertExport :one
+INSERT INTO exports (id, template_id, template_name, definition, period_containing, filters, author_id, created_at, path,
+    item_count, corrects, closings)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *;
+
+-- name: GetExport :one
+SELECT * FROM exports WHERE id = $1;
+
+-- name: ListExports :many
+SELECT * FROM exports WHERE (sqlc.narg(before)::uuid IS NULL OR id < sqlc.narg(before)::uuid)
+ORDER BY id DESC LIMIT sqlc.arg(page_size);

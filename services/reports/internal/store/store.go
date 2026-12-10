@@ -21,13 +21,14 @@ var (
 )
 
 type Store struct {
-	pool  *pgxpool.Pool
-	now   func() time.Time
-	files *files.Store
+	pool      *pgxpool.Pool
+	now       func() time.Time
+	files     *files.Store
+	exporting chan struct{}
 }
 
 func New(pool *pgxpool.Pool, now func() time.Time, f *files.Store) *Store {
-	return &Store{pool: pool, now: now, files: f}
+	return &Store{pool: pool, now: now, files: f, exporting: make(chan struct{}, MaxExports)}
 }
 
 func (s *Store) today() time.Time {

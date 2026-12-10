@@ -176,7 +176,7 @@ func (a API) ReportFile(w http.ResponseWriter, r *http.Request, id api.Id, param
 		badRequest(w, r, fmt.Errorf("format %q", params.Format))
 		return
 	}
-	limits := map[api.Format]int64{api.Html: reports.MaxPrintRows, api.Pdf: reports.MaxPrintRows, api.Xlsx: reports.MaxSheetRows}
+	limits := map[api.Format]int64{api.FormatHtml: reports.MaxPrintRows, api.FormatPdf: reports.MaxPrintRows, api.FormatXlsx: reports.MaxSheetRows}
 	limit := limits[params.Format]
 	j, body, err := a.store.Table(r.Context(), actor(r), id, limit)
 	if err != nil {
@@ -188,10 +188,10 @@ func (a API) ReportFile(w http.ResponseWriter, r *http.Request, id api.Id, param
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="report-%s.%s"`, j.ID, params.Format))
 	writers := map[api.Format]func(io.Writer) error{
-		api.Csv:  func(out io.Writer) error { return reports.WriteCSV(out, j.Definition.Columns, read) },
-		api.Xlsx: func(out io.Writer) error { return reports.WriteXLSX(out, j.Definition.Columns, read) },
-		api.Html: func(out io.Writer) error { return reports.WriteHTML(out, j.TemplateName, j.Definition.Columns, read) },
-		api.Pdf:  func(out io.Writer) error { return reports.WritePDF(out, j.TemplateName, j.Definition.Columns, read) },
+		api.FormatCsv:  func(out io.Writer) error { return reports.WriteCSV(out, j.Definition.Columns, read) },
+		api.FormatXlsx: func(out io.Writer) error { return reports.WriteXLSX(out, j.Definition.Columns, read) },
+		api.FormatHtml: func(out io.Writer) error { return reports.WriteHTML(out, j.TemplateName, j.Definition.Columns, read) },
+		api.FormatPdf:  func(out io.Writer) error { return reports.WritePDF(out, j.TemplateName, j.Definition.Columns, read) },
 	}
 	write := writers[params.Format]
 	if err := write(w); err != nil {

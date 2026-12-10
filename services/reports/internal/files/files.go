@@ -29,7 +29,10 @@ func New(endpoint, region, key, secret, bucket string) *Store {
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
-	return &Store{client: client, uploader: transfermanager.New(client), bucket: bucket}
+	return &Store{client: client, uploader: transfermanager.New(client, func(o *transfermanager.Options) {
+		o.PartSizeBytes = 5 << 20
+		o.Concurrency = 2
+	}), bucket: bucket}
 }
 
 func FromEnv(bucket string, lookup func(string) (string, bool)) (*Store, error) {
