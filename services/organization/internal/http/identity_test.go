@@ -413,7 +413,7 @@ func TestI09BootstrapCreatesTheFirstAdministratorOnce(t *testing.T) {
 		t.Fatalf("employments = %+v", emps.Items)
 	}
 	ras := into[api.RoleAssignmentPage](t, e.call("GET", "/v1/role-assignments?employmentId="+emps.Items[0].Id.String(), nil).expect(t, http.StatusOK))
-	if len(ras.Items) != 1 || ras.Items[0].RoleId != uuid.MustParse("019a3a00-0000-7000-8000-000000000004") || ras.Items[0].Scope.Kind != api.Organization {
+	if len(ras.Items) != 1 || ras.Items[0].RoleId != uuid.MustParse("019a3a00-0000-7000-8000-000000000004") || ras.Items[0].Scope.Kind != api.ScopeKindOrganization {
 		t.Fatalf("assignments = %+v", ras.Items)
 	}
 	if _, err := e.store.Bootstrap(ctx, in); err == nil {

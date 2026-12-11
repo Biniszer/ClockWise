@@ -384,6 +384,27 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Department' }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/departments/{id}/access:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getDepartmentAccess
+      description: Role assignments whose scope covers the department (tree on `on`, default today), held through employments active today.
+      parameters:
+        - { name: 'on', in: query, schema: { type: string, format: date } }
+        - { name: permission, in: query, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: Access to the department
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DepartmentAccess' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/departments/{id}/name:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -525,6 +546,7 @@ paths:
       responses:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
         '201': { $ref: '#/components/responses/RoleAssignment' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -562,6 +584,7 @@ paths:
       responses:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/Problem' }
         '412': { $ref: '#/components/responses/Problem' }
@@ -580,12 +603,30 @@ paths:
       responses:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/RoleAssignment' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '412': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '428': { $ref: '#/components/responses/Problem' }
+  /v1/assignment-audit:
+    get:
+      operationId: listAssignmentAudit
+      description: Changes of role assignments and role permissions, newest first (D-021).
+      parameters:
+        - { name: personId, in: query, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: Audit page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditPage' }
+        '400': { $ref: '#/components/responses/Problem' }
   /v1/devices:
     post:
       operationId: createDevice
@@ -1213,6 +1254,35 @@ components:
       properties:
         from: { type: string, format: date }
         timeZone: { type: string, nullable: true }
+    AuditEntry:
+      type: object
+      required: [id, at, kind, targetId]
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        actorPersonId: { type: string, format: uuid }
+        kind: { type: string, enum: [assignment, role] }
+        targetId: { type: string, format: uuid }
+        subjectPersonId: { type: string, format: uuid }
+        before: { type: object, additionalProperties: true }
+        after: { type: object, additionalProperties: true }
+    AuditPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        nextCursor: { type: string }
+    DepartmentAccess:
+      type: object
+      required: [assignmentId, employmentId, personId, roleId, permissions, via]
+      properties:
+        assignmentId: { type: string, format: uuid }
+        employmentId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        roleId: { type: string, format: uuid }
+        permissions: { type: array, items: { type: string } }
+        via: { type: string, enum: [direct, ancestor, organization] }
+        viaDepartmentId: { type: string, format: uuid }
     DepartmentScope:
       type: object
       required: [departmentId, includeSubtree]

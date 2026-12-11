@@ -92,7 +92,7 @@ func (s *Store) DeletePerson(ctx context.Context, id uuid.UUID, version int64) e
 			return fmt.Errorf("load identities of %s: %w", id, err)
 		}
 		for _, step := range []func(context.Context, uuid.UUID) error{
-			q.DeleteAssignmentsOfPerson, q.DeleteEmploymentsOfPerson, q.DeleteIdentitiesOfPerson,
+			q.DeleteAuditAboutPerson, q.DeleteAssignmentsOfPerson, q.DeleteEmploymentsOfPerson, q.DeleteIdentitiesOfPerson,
 			q.DeleteIdpJobsOfPerson, q.DeleteBadgesOfPerson, q.DeletePerson,
 		} {
 			if err := step(ctx, id); err != nil {

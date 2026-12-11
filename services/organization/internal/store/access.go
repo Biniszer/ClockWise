@@ -20,6 +20,7 @@ type Access struct {
 	departments []scope.Department
 	own         []scope.Employment
 	grants      []scope.Grant
+	roles       []uuid.UUID
 }
 
 func scopeDepartment(d organization.Department) scope.Department {
@@ -77,6 +78,9 @@ func (s *Store) Access(ctx context.Context, actor uuid.UUID) (Access, error) {
 			grant.Scope.Departments = append(grant.Scope.Departments, scope.DepartmentScope{Department: d.DepartmentID, IncludeSubtree: d.IncludeSubtree})
 		}
 		a.grants = append(a.grants, grant)
+		if a.holds(g.EmploymentID) {
+			a.roles = append(a.roles, g.RoleID)
+		}
 	}
 	return a, nil
 }
@@ -183,4 +187,105 @@ func (a Access) Permissions() []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// HoldsRole reports whether the actor has the role through an employment active today.
+func (a Access) HoldsRole(role uuid.UUID) bool { return slices.Contains(a.roles, role) }
+
+// CoversScope reports whether granting permission with scope s to target stays within the actor's own scope of that
+// permission today (no escalation, brief 52): organization needs organization, self needs the target's employment,
+// departments need every department the scope reaches.
+func (a Access) CoversScope(permission string, s organization.Scope, target organization.Employment) bool {
+	all, ids := a.Departments(permission, a.today)
+	switch {
+	case all:
+		return true
+	case s.Kind == organization.ScopeOrganization:
+		return false
+	case s.Kind == organization.ScopeSelf:
+		return a.Covers(permission, target, a.today)
+	}
+	for _, id := range reach(a.departments, s.Departments, a.today) {
+		if !slices.Contains(ids, id) {
+			return false
+		}
+	}
+	return true
+}
+
+// reach lists the departments a departments scope covers on day — the scope library answers it for a probe grant.
+func reach(departments []scope.Department, entries []organization.DepartmentScope, day organization.Date) []uuid.UUID {
+	t := day.Time()
+	probe := scope.Employment{ID: uuid.New(), Person: uuid.New(), Start: t}
+	grant := scope.Grant{Employment: probe.ID, Permissions: []string{"probe"}, Scope: scope.Scope{Kind: scope.OfDepartments}}
+	for _, d := range entries {
+		grant.Scope.Departments = append(grant.Scope.Departments, scope.DepartmentScope{Department: d.DepartmentID, IncludeSubtree: d.IncludeSubtree})
+	}
+	_, ids := scope.New(departments, []scope.Employment{probe}, []scope.Grant{grant}, t).Departments(probe.Person, "probe", t)
+	return ids
+}
+
+type DepartmentAccess struct {
+	AssignmentID    uuid.UUID
+	EmploymentID    uuid.UUID
+	PersonID        uuid.UUID
+	RoleID          uuid.UUID
+	Permissions     []string
+	Via             string // direct | ancestor | organization
+	ViaDepartmentID *uuid.UUID
+}
+
+// DepartmentAccess lists the role assignments whose scope covers the department on day (tree of that day), held
+// through employments active today (assignments have no history, D-021); permission narrows to roles with it.
+func (s *Store) DepartmentAccess(ctx context.Context, department uuid.UUID, day organization.Date, permission string) ([]DepartmentAccess, error) {
+	q := db.New(s.pool)
+	if _, err := q.GetDepartment(ctx, department); err != nil {
+		return nil, notFound("department", department, err)
+	}
+	all, err := allDepartments(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	tree := make([]scope.Department, 0, len(all))
+	for _, d := range all {
+		tree = append(tree, scopeDepartment(d))
+	}
+	rows, err := q.AllGrants(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list grants: %w", err)
+	}
+	today := s.now()
+	out := []DepartmentAccess{}
+	for _, g := range rows {
+		if g.StartDate.After(today) || g.EndDate != nil && g.EndDate.Before(organization.DateOf(today).Time()) {
+			continue
+		}
+		if permission != "" && !slices.Contains(g.Permissions, permission) {
+			continue
+		}
+		var sc organization.Scope
+		if err := json.Unmarshal(g.Scope, &sc); err != nil {
+			return nil, fmt.Errorf("decode scope: %w", err)
+		}
+		a := DepartmentAccess{AssignmentID: g.ID, EmploymentID: g.EmploymentID, PersonID: g.PersonID, RoleID: g.RoleID, Permissions: g.Permissions}
+		switch sc.Kind {
+		case organization.ScopeSelf: // covers only the holder's own data, not a department
+		case organization.ScopeOrganization:
+			a.Via = "organization"
+		case organization.ScopeDepartments:
+			for _, d := range sc.Departments {
+				if d.DepartmentID == department {
+					a.Via, a.ViaDepartmentID = "direct", &d.DepartmentID
+					break
+				}
+				if a.Via == "" && slices.Contains(reach(tree, []organization.DepartmentScope{d}, day), department) {
+					a.Via, a.ViaDepartmentID = "ancestor", &d.DepartmentID
+				}
+			}
+		}
+		if a.Via != "" {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }

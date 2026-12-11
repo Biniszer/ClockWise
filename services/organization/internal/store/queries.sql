@@ -186,7 +186,7 @@ SELECT EXISTS (
 );
 
 -- name: GrantsOfPerson :many
-SELECT a.employment_id, a.scope, r.permissions
+SELECT a.employment_id, a.role_id, a.scope, r.permissions
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 JOIN employments e ON e.id = a.employment_id
@@ -372,3 +372,24 @@ WHERE (p.changed_at, p.id) > (sqlc.arg(after_changed_at)::timestamptz, sqlc.arg(
 GROUP BY p.id
 ORDER BY p.changed_at, p.id
 LIMIT sqlc.arg(max_rows);
+
+-- name: AllGrants :many
+SELECT a.id, a.employment_id, a.role_id, a.scope, r.permissions, e.person_id, e.start_date, e.end_date
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+JOIN employments e ON e.id = a.employment_id
+ORDER BY a.id;
+
+-- name: InsertAudit :exec
+INSERT INTO assignment_audit (id, actor_person_id, kind, target_id, subject_person_id, before, after)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: ListAudit :many
+SELECT * FROM assignment_audit
+WHERE (sqlc.narg(person_id)::uuid IS NULL OR subject_person_id = sqlc.narg(person_id)::uuid)
+  AND (sqlc.arg(before_id)::uuid = '00000000-0000-0000-0000-000000000000' OR id < sqlc.arg(before_id)::uuid)
+ORDER BY id DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: DeleteAuditAboutPerson :exec
+DELETE FROM assignment_audit WHERE subject_person_id = sqlc.arg(person_id)::uuid;
