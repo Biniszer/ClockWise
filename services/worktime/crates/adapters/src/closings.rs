@@ -282,6 +282,40 @@ async fn execute_chunk(
     Ok(())
 }
 
+/// Benchmark only (`bench-closing`): closes the periods containing `day` despite blocking issues, so that
+/// reports can be measured over a contiguous closed prefix. Skips ended-later, already closed and own periods.
+#[doc(hidden)]
+pub async fn close_ignoring_blocks(
+    pool: &PgPool,
+    actor: Uuid,
+    employments: &[Uuid],
+    day: Date,
+    job: Uuid,
+    today: Date,
+) -> Result<usize, Error> {
+    let mut closed = 0;
+    for chunk in employments.chunks(CHUNK) {
+        let items: Vec<(Uuid, Date)> = chunk.iter().map(|e| (*e, day)).collect();
+        let evaluated = approvals::evaluate(pool, &items, today, true).await?;
+        let mut tx = pool.begin().await?;
+        for ev in &evaluated {
+            let v = &ev.view;
+            if v.person_id != actor
+                && v.period_end < today
+                && !matches!(
+                    v.state,
+                    SettlementState::Closed | SettlementState::ChangedAfterClose
+                )
+                && close(&mut tx, ev, actor, job).await?
+            {
+                closed += 1;
+            }
+        }
+        tx.commit().await?;
+    }
+    Ok(closed)
+}
+
 async fn close(
     conn: &mut PgConnection,
     ev: &approvals::Evaluated,

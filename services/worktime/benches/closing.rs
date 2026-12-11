@@ -33,6 +33,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .find_map(|a| a.strip_prefix("--months=").map(str::parse))
         .transpose()?
         .unwrap_or(11);
+    // closes blocked periods too (after the measured run), so bench-reports sees a contiguous closed prefix
+    let force = args.iter().any(|a| a == "--force");
     let actor = grant_period_close(&pool).await?;
     let employments: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM employments_copy ORDER BY id")
         .fetch_all(&pool)
@@ -63,6 +65,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let rate = employments.len() as f64 / seconds;
         println!("{YEAR}-{month:02}\t{closed}\t{rejected}\t{seconds:.1}\t{rate:.0}");
         times.push(seconds);
+        if force {
+            let blocked: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT (r->>'employmentId')::uuid FROM closing_jobs, jsonb_array_elements(result->'rejected') r
+                 WHERE id = $1 AND r->>'code' IN ('pending_proposals', 'unaccepted_dst', 'uncertain_segments')",
+            )
+            .bind(job)
+            .fetch_all(&pool)
+            .await?;
+            let forced =
+                adapters::closings::close_ignoring_blocks(&pool, actor, &blocked, day, job, today)
+                    .await?;
+            println!("{YEAR}-{month:02}\tforced despite blocks: {forced} of {}", blocked.len());
+        }
     }
     times.sort_by(f64::total_cmp);
     if let Some(median) = times.get(times.len() / 2) {
