@@ -1,0 +1,21 @@
+{
+  "name": "web-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/web-e2e/src",
+  "implicitDependencies": ["web"],
+  "tags": [],
+  "targets": {
+    "e2e": {
+      "command": "sops exec-env \"${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/local.sops.env\" 'playwright test -c apps/web-e2e/playwright.config.ts'",
+      "dependsOn": ["web:oidc-config", "web:license-config"],
+      "cache": false
+    },
+    "format": {
+      "command": "prettier --check apps/web-e2e"
+    },
+    "check": {
+      "command": "nx run-many -p web-e2e -t format lint --output-style=static"
+    }
+  }
+}

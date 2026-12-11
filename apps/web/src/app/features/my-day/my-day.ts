@@ -12,6 +12,7 @@ import { SessionStore } from '../../core/session.store';
 import { hoursAndMinutes, issueText } from '../../shared/format';
 import { DayTimeline } from '../../shared/ui/day-timeline';
 import { RequestDialog, RequestDraft, RequestMode } from '../../shared/ui/request-dialog';
+import { uuidv7 } from '../../shared/uuid';
 import { atOn, describe, kindText, opForIssue } from '../my-requests/requests';
 import { CLOCK, elapsed, isoDay, shiftDay } from './day';
 import { MyDayStore } from './my-day.store';
@@ -309,7 +310,7 @@ export class MyDay implements OnDestroy {
   protected async file(draft: RequestDraft): Promise<void> {
     await firstValueFrom(
       this.api.createRequest({
-        newCorrectionRequest: { id: crypto.randomUUID(), op: this.build(draft), reason: draft.reason },
+        newCorrectionRequest: { id: uuidv7(), op: this.build(draft), reason: draft.reason },
       }),
     );
     this.filed.set(true);
