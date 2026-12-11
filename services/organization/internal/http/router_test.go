@@ -591,7 +591,7 @@ func TestO12DefaultScopeIsTheEmploymentDepartmentWithSubtree(t *testing.T) {
 	ra := into[api.RoleAssignment](t, e.call("POST", "/v1/role-assignments", map[string]any{
 		"employmentId": emp.Id, "roleId": "019a3a00-0000-7000-8000-000000000002",
 	}).expect(t, http.StatusCreated))
-	if ra.Scope.Kind != api.Departments || ra.Scope.Departments == nil ||
+	if ra.Scope.Kind != api.ScopeKindDepartments || ra.Scope.Departments == nil ||
 		!slices.Equal(*ra.Scope.Departments, []api.DepartmentScope{{DepartmentId: production.Id, IncludeSubtree: true}}) {
 		t.Fatalf("scope = %+v", ra.Scope)
 	}

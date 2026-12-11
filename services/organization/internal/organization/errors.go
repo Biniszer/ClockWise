@@ -16,6 +16,8 @@ var (
 	ErrRoleNameTaken        = errors.New("role name taken")
 	ErrAdministratorExists  = errors.New("an administrator already exists")
 	ErrNoRootDepartment     = errors.New("no root department")
+	ErrEscalation           = errors.New("escalation")
+	ErrOwnAssignment        = errors.New("own assignment")
 )
 
 type InvalidError struct{ Reason string }

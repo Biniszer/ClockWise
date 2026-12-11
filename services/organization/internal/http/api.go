@@ -70,6 +70,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "employee_number_taken", "")
 	case errors.Is(err, organization.ErrRoleNameTaken):
 		problem(w, r, http.StatusConflict, "role_name_taken", "")
+	case errors.Is(err, organization.ErrEscalation):
+		problem(w, r, http.StatusForbidden, "escalation", "")
+	case errors.Is(err, organization.ErrOwnAssignment):
+		problem(w, r, http.StatusConflict, "own_assignment", "")
 	case errors.Is(err, organization.ErrRoleInUse):
 		problem(w, r, http.StatusConflict, "role_in_use", "")
 	case errors.Is(err, organization.ErrNoSigningKey):
@@ -619,6 +623,10 @@ func (a API) CreateRole(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
+	if err := a.roleChange(r, nil, in.Permissions); err != nil {
+		fail(w, r, err)
+		return
+	}
 	role, err := a.store.CreateRole(r.Context(), in.Name, in.Permissions)
 	if err != nil {
 		fail(w, r, err)
@@ -648,6 +656,10 @@ func (a API) UpdateRole(w http.ResponseWriter, r *http.Request, id api.Id, param
 	}
 	var in api.RoleInput
 	if err := decode(r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	if err := a.roleChange(r, &id, in.Permissions); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -735,6 +747,10 @@ func (a API) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
 		}
 		s = &v
 	}
+	if err := a.grantable(r, in.EmploymentId, in.RoleId, s); err != nil {
+		fail(w, r, err)
+		return
+	}
 	ra, err := a.store.CreateRoleAssignment(r.Context(), in.EmploymentId, in.RoleId, s)
 	if err != nil {
 		fail(w, r, err)
@@ -776,6 +792,15 @@ func (a API) SetRoleAssignmentScope(w http.ResponseWriter, r *http.Request, id a
 		fail(w, r, err)
 		return
 	}
+	current, err := a.store.GetRoleAssignment(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if err := a.grantable(r, current.EmploymentID, current.RoleID, &s); err != nil {
+		fail(w, r, err)
+		return
+	}
 	ra, err := a.store.SetRoleAssignmentScope(r.Context(), id, version, s)
 	if err != nil {
 		fail(w, r, err)
@@ -791,6 +816,15 @@ func (a API) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id api
 	}
 	version, err := ifMatch(params.IfMatch)
 	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	current, err := a.store.GetRoleAssignment(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if _, _, err := a.notOwn(r, current.EmploymentID); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -968,4 +1002,77 @@ func (a API) GetMe(w http.ResponseWriter, r *http.Request) {
 		PersonId: me.Person.ID, FirstName: me.Person.FirstName, LastName: me.Person.LastName,
 		Login: me.Person.Login.Ptr(), Permissions: me.Permissions,
 	})
+}
+
+func (a API) GetDepartmentAccess(w http.ResponseWriter, r *http.Request, id api.Id, params api.GetDepartmentAccessParams) {
+	acc, err := a.access(r)
+	if err == nil {
+		err = allow(acc.Organization("role_assignment.manage"))
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	day := acc.Today()
+	if params.On != nil {
+		day = date(*params.On)
+	}
+	permission := ""
+	if params.Permission != nil {
+		permission = *params.Permission
+	}
+	list, err := a.store.DepartmentAccess(r.Context(), id, day, permission)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.DepartmentAccess, 0, len(list))
+	for _, x := range list {
+		out = append(out, api.DepartmentAccess{
+			AssignmentId: x.AssignmentID, EmploymentId: x.EmploymentID, PersonId: x.PersonID, RoleId: x.RoleID,
+			Permissions: x.Permissions, Via: api.DepartmentAccessVia(x.Via), ViaDepartmentId: x.ViaDepartmentID,
+		})
+	}
+	reply(w, http.StatusOK, 0, out)
+}
+
+func (a API) ListAssignmentAudit(w http.ResponseWriter, r *http.Request, params api.ListAssignmentAuditParams) {
+	if err := a.organizationWide(r, "role_assignment.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
+	pg, err := page(params.Limit, params.Cursor)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	list, cursor, err := a.store.ListAudit(r.Context(), params.PersonId, pg)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	state := func(raw json.RawMessage) (*map[string]any, error) {
+		if raw == nil {
+			return nil, nil
+		}
+		var m map[string]any
+		return &m, json.Unmarshal(raw, &m)
+	}
+	out := api.AuditPage{Items: make([]api.AuditEntry, 0, len(list)), NextCursor: nextCursor(cursor)}
+	for _, e := range list {
+		before, err := state(e.Before)
+		if err == nil {
+			var after *map[string]any
+			after, err = state(e.After)
+			out.Items = append(out.Items, api.AuditEntry{
+				Id: e.ID, At: e.At, ActorPersonId: e.ActorPersonID, Kind: api.AuditEntryKind(e.Kind), TargetId: e.TargetID,
+				SubjectPersonId: e.SubjectPersonID, Before: before, After: after,
+			})
+		}
+		if err != nil {
+			fail(w, r, fmt.Errorf("decode audit %s: %w", e.ID, err))
+			return
+		}
+	}
+	reply(w, http.StatusOK, 0, out)
 }

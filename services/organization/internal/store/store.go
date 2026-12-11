@@ -564,6 +564,9 @@ func (s *Store) CreateRole(ctx context.Context, name string, permissions []strin
 		if err != nil {
 			return fmt.Errorf("insert role: %w", err)
 		}
+		if err := audit(ctx, q, "role", r.ID, nil, nil, roleState(r)); err != nil {
+			return err
+		}
 		return publish(RoleEvent(r))
 	})
 	return r, err
@@ -588,6 +591,7 @@ func (s *Store) UpdateRole(ctx context.Context, id uuid.UUID, version int64, nam
 			return err
 		}
 		r = role(row)
+		previous := roleState(r)
 		if err := r.Set(strings.TrimSpace(name), permissions, s.catalog); err != nil {
 			return err
 		}
@@ -598,6 +602,9 @@ func (s *Store) UpdateRole(ctx context.Context, id uuid.UUID, version int64, nam
 		}
 		if err != nil {
 			return fmt.Errorf("update role: %w", err)
+		}
+		if err := audit(ctx, q, "role", r.ID, nil, previous, roleState(r)); err != nil {
+			return err
 		}
 		return publish(RoleEvent(r))
 	})
@@ -622,6 +629,9 @@ func (s *Store) DeleteRole(ctx context.Context, id uuid.UUID, version int64) err
 		}
 		if err := q.DeleteRole(ctx, id); err != nil {
 			return fmt.Errorf("delete role: %w", err)
+		}
+		if err := audit(ctx, q, "role", id, nil, roleState(role(row)), nil); err != nil {
+			return err
 		}
 		return publish(roleTombstone(id))
 	})
@@ -694,6 +704,9 @@ func (s *Store) CreateRoleAssignment(ctx context.Context, employmentID, roleID u
 		}); err != nil {
 			return fmt.Errorf("insert role assignment: %w", err)
 		}
+		if err := audit(ctx, q, "assignment", a.ID, &row.PersonID, nil, assignmentState(a)); err != nil {
+			return err
+		}
 		return publish(roleAssignmentEvent(a))
 	})
 	return a, err
@@ -723,6 +736,7 @@ func (s *Store) SetRoleAssignmentScope(ctx context.Context, id uuid.UUID, versio
 		if a, err = roleAssignment(row); err != nil {
 			return err
 		}
+		previous := assignmentState(a)
 		a.Scope = scope
 		a.Version++
 		raw, err := json.Marshal(a.Scope)
@@ -731,6 +745,9 @@ func (s *Store) SetRoleAssignmentScope(ctx context.Context, id uuid.UUID, versio
 		}
 		if err := q.UpdateRoleAssignment(ctx, db.UpdateRoleAssignmentParams{ID: id, Scope: raw, Version: a.Version}); err != nil {
 			return fmt.Errorf("update role assignment: %w", err)
+		}
+		if err := assignmentAudit(ctx, q, a.EmploymentID, a.ID, previous, assignmentState(a)); err != nil {
+			return err
 		}
 		return publish(roleAssignmentEvent(a))
 	})
@@ -744,6 +761,13 @@ func (s *Store) DeleteRoleAssignment(ctx context.Context, id uuid.UUID, version 
 			return notFound("role assignment", id, err)
 		}
 		if err := checkVersion(row.Version, version); err != nil {
+			return err
+		}
+		gone, err := roleAssignment(row)
+		if err != nil {
+			return err
+		}
+		if err := assignmentAudit(ctx, q, gone.EmploymentID, id, assignmentState(gone), nil); err != nil {
 			return err
 		}
 		if err := q.DeleteRoleAssignment(ctx, id); err != nil {

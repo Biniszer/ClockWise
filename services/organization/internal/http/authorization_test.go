@@ -245,3 +245,102 @@ func TestMigrationMovesCorrectionPermissionsBetweenStarterRoles(t *testing.T) {
 		t.Fatalf("employee role events = %d", published)
 	}
 }
+
+func TestA20NoEscalationInRolesAndAssignments(t *testing.T) {
+	t.Parallel()
+	admin := newEnv(t)
+	company, _, production := admin.tree()
+	warehouse := admin.department("Magazyn", "2025-01-01", &company.Id, nil)
+	anna, bolek, del := admin.person("Anna", nil), admin.person("Bolek", nil), admin.person("Delegat", nil)
+	inProduction := admin.employment(anna.Id, production.Id, "2026-01-01", nil, full())
+	inWarehouse := admin.employment(bolek.Id, warehouse.Id, "2026-01-01", nil, full())
+	own := admin.employment(del.Id, production.Id, "2026-01-01", nil, full())
+	delegateRole := into[api.Role](t, admin.call("POST", "/v1/roles",
+		map[string]any{"name": "Delegat", "permissions": []string{"role.manage", "role_assignment.manage"}}).expect(t, http.StatusCreated))
+	admin.grant(own.Id, delegateRole.Id.String(), map[string]any{"kind": "organization"})
+	managerGrant := admin.grant(own.Id, managerRole, departments(production.Id))
+
+	delegate := admin.login(del.Id)
+	assign := func(employment uuid.UUID, scope map[string]any) response {
+		body := map[string]any{"employmentId": employment, "roleId": managerRole}
+		if scope != nil {
+			body["scope"] = scope
+		}
+		return delegate.call("POST", "/v1/role-assignments", body)
+	}
+	assign(inWarehouse.Id, nil).expectProblem(t, http.StatusForbidden, "escalation")
+	assign(inProduction.Id, map[string]any{"kind": "organization"}).expectProblem(t, http.StatusForbidden, "escalation")
+	assign(inProduction.Id, departments(warehouse.Id)).expectProblem(t, http.StatusForbidden, "escalation")
+	g := into[api.RoleAssignment](t, assign(inProduction.Id, nil).expect(t, http.StatusCreated))
+	delegate.call("PUT", "/v1/role-assignments/"+g.Id.String()+"/scope", departments(company.Id), etag(1)).
+		expectProblem(t, http.StatusForbidden, "escalation")
+	delegate.call("PUT", "/v1/role-assignments/"+managerGrant.Id.String()+"/scope", departments(company.Id), etag(1)).
+		expectProblem(t, http.StatusConflict, "own_assignment")
+	delegate.call("DELETE", "/v1/role-assignments/"+managerGrant.Id.String(), nil, etag(1)).
+		expectProblem(t, http.StatusConflict, "own_assignment")
+
+	delegate.call("POST", "/v1/roles", map[string]any{"name": "X", "permissions": []string{"person.delete"}}).
+		expectProblem(t, http.StatusForbidden, "escalation")
+	delegate.call("POST", "/v1/roles", map[string]any{"name": "Y", "permissions": []string{"person.read"}}).
+		expect(t, http.StatusCreated)
+	delegate.call("PUT", "/v1/roles/"+delegateRole.Id.String(),
+		map[string]any{"name": "Delegat", "permissions": []string{"role.manage"}}, etag(1)).
+		expectProblem(t, http.StatusConflict, "own_assignment")
+}
+
+func TestA21WhoHasAccessToADepartment(t *testing.T) {
+	t.Parallel()
+	admin := newEnv(t)
+	company, _, production := admin.tree()
+	line := admin.department("Linia 1", "2025-01-01", &production.Id, nil)
+	anna, bolek, celina := admin.person("Anna", nil), admin.person("Bolek", nil), admin.person("Celina", nil)
+	direct := admin.grant(admin.employment(anna.Id, line.Id, "2026-01-01", nil, full()).Id, managerRole, nil)
+	above := admin.grant(admin.employment(bolek.Id, production.Id, "2026-01-01", nil, full()).Id, hrRole, nil)
+	noSubtree := map[string]any{"kind": "departments", "departments": []map[string]any{{"departmentId": company.Id, "includeSubtree": false}}}
+	admin.grant(admin.employment(celina.Id, company.Id, "2026-01-01", nil, full()).Id, managerRole, noSubtree)
+
+	list := into[[]api.DepartmentAccess](t, admin.call("GET", "/v1/departments/"+line.Id.String()+"/access", nil).expect(t, http.StatusOK))
+	via := map[uuid.UUID]string{}
+	for _, x := range list {
+		via[x.AssignmentId] = string(x.Via)
+	}
+	if via[direct.Id] != "direct" || via[above.Id] != "ancestor" || len(list) != 3 {
+		t.Fatalf("access = %+v", list)
+	}
+	for _, x := range list {
+		if x.Via == "organization" && x.PersonId == celina.Id {
+			t.Fatalf("subtree-less grant on the root must not reach Linia 1: %+v", x)
+		}
+	}
+	measures := into[[]api.DepartmentAccess](t, admin.call("GET", "/v1/departments/"+line.Id.String()+"/access?permission=person.delete", nil).expect(t, http.StatusOK))
+	for _, x := range measures {
+		if x.AssignmentId == direct.Id {
+			t.Fatalf("manager role has no person.delete: %+v", measures)
+		}
+	}
+	admin.login(anna.Id).call("GET", "/v1/departments/"+line.Id.String()+"/access", nil).expectProblem(t, http.StatusForbidden, "forbidden")
+}
+
+func TestA22AssignmentAuditRecordsChangesAndForgetsDeletedPersons(t *testing.T) {
+	t.Parallel()
+	admin := newEnv(t)
+	company, _, production := admin.tree()
+	anna := admin.person("Anna", nil)
+	emp := admin.employment(anna.Id, production.Id, "2026-01-01", nil, full())
+	g := admin.grant(emp.Id, managerRole, nil)
+	admin.call("PUT", "/v1/role-assignments/"+g.Id.String()+"/scope", departments(company.Id), etag(1)).expect(t, http.StatusOK)
+	admin.call("DELETE", "/v1/role-assignments/"+g.Id.String(), nil, etag(2)).expect(t, http.StatusNoContent)
+	role := into[api.Role](t, admin.call("POST", "/v1/roles", map[string]any{"name": "R", "permissions": []string{"person.read"}}).
+		expect(t, http.StatusCreated))
+
+	page := into[api.AuditPage](t, admin.call("GET", "/v1/assignment-audit?personId="+anna.Id.String(), nil).expect(t, http.StatusOK))
+	if len(page.Items) != 3 || page.Items[0].After != nil || page.Items[2].Before != nil || page.Items[1].Before == nil ||
+		page.Items[0].ActorPersonId == nil || *page.Items[0].SubjectPersonId != anna.Id {
+		t.Fatalf("audit of Anna = %+v", page.Items)
+	}
+	first := into[api.AuditPage](t, admin.call("GET", "/v1/assignment-audit?limit=1", nil).expect(t, http.StatusOK))
+	if len(first.Items) != 1 || first.Items[0].TargetId != role.Id || first.Items[0].Kind != api.AuditEntryKindRole || first.NextCursor == nil {
+		t.Fatalf("newest entry = %+v", first)
+	}
+	admin.login(anna.Id).call("GET", "/v1/assignment-audit", nil).expectProblem(t, http.StatusForbidden, "forbidden")
+}

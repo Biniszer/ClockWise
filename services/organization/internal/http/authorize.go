@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
+	"github.com/Biniszer/clockwise/services/organization/gen/permissions"
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
@@ -125,4 +126,71 @@ func (a API) ownOrManage(r *http.Request, employment uuid.UUID) error {
 		return err
 	}
 	return allow(e.PersonID == acc.Actor)
+}
+
+// notOwn refuses changes of the actor's own role assignments (brief 52).
+func (a API) notOwn(r *http.Request, employment uuid.UUID) (store.Access, organization.Employment, error) {
+	acc, err := a.access(r)
+	if err != nil {
+		return store.Access{}, organization.Employment{}, err
+	}
+	e, err := a.store.GetEmployment(r.Context(), employment)
+	if err != nil {
+		return store.Access{}, organization.Employment{}, err
+	}
+	if e.PersonID == acc.Actor {
+		return store.Access{}, organization.Employment{}, organization.ErrOwnAssignment
+	}
+	return acc, e, nil
+}
+
+// grantable: no escalation (brief 52) — every permission of the role within the actor's own scope of it; nil scope =
+// the default one the store will assign.
+func (a API) grantable(r *http.Request, employment, role uuid.UUID, s *organization.Scope) error {
+	acc, e, err := a.notOwn(r, employment)
+	if err != nil {
+		return err
+	}
+	ro, err := a.store.GetRole(r.Context(), role)
+	if err != nil {
+		return err
+	}
+	effective := organization.DefaultScope(e, acc.Today())
+	if s != nil {
+		effective = *s
+	}
+	for _, p := range ro.Permissions {
+		if !acc.CoversScope(p, effective, e) {
+			return organization.ErrEscalation
+		}
+	}
+	return nil
+}
+
+// roleChange: no permission the actor does not hold may be added to a role, and no role the actor holds may change
+// (brief 52). id is nil for a new role.
+func (a API) roleChange(r *http.Request, id *uuid.UUID, added []string) error {
+	acc, err := a.access(r)
+	if err != nil {
+		return err
+	}
+	var before []string
+	if id != nil {
+		if acc.HoldsRole(*id) {
+			return organization.ErrOwnAssignment
+		}
+		ro, err := a.store.GetRole(r.Context(), *id)
+		if err != nil {
+			return err
+		}
+		before = ro.Permissions
+	}
+	held := acc.Permissions()
+	for _, p := range added {
+		// unknown permissions are left to the store (422 unknown_permission)
+		if slices.Contains(permissions.All, p) && !slices.Contains(before, p) && !slices.Contains(held, p) {
+			return organization.ErrEscalation
+		}
+	}
+	return nil
 }
