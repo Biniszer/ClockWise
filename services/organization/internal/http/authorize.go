@@ -167,8 +167,8 @@ func (a API) grantable(r *http.Request, employment, role uuid.UUID, s *organizat
 	return nil
 }
 
-// roleChange: no permission the actor does not hold may be added to a role, and no role the actor holds may change
-// (brief 52). id is nil for a new role.
+// roleChange: no permission the actor does not hold may be added to a role, nor one the actor holds more narrowly than
+// an existing assignment of the role reaches; no role the actor holds may change (brief 52). id is nil for a new role.
 func (a API) roleChange(r *http.Request, id *uuid.UUID, added []string) error {
 	acc, err := a.access(r)
 	if err != nil {
@@ -191,6 +191,36 @@ func (a API) roleChange(r *http.Request, id *uuid.UUID, added []string) error {
 		if slices.Contains(permissions.All, p) && !slices.Contains(before, p) && !slices.Contains(held, p) {
 			return organization.ErrEscalation
 		}
+		if id != nil && slices.Contains(permissions.All, p) && !slices.Contains(before, p) {
+			if err := a.coversAssignmentsOf(r, acc, *id, p); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// coversAssignmentsOf: the actor covers permission in the scope of every assignment of the role.
+// One employment read per assignment; batch it if roles get thousands of assignments.
+func (a API) coversAssignmentsOf(r *http.Request, acc store.Access, role uuid.UUID, permission string) error {
+	pg := store.Page{Limit: 500}
+	for {
+		list, cursor, err := a.store.ListRoleAssignments(r.Context(), store.RoleAssignmentFilter{RoleID: &role}, pg)
+		if err != nil {
+			return err
+		}
+		for _, ra := range list {
+			e, err := a.store.GetEmployment(r.Context(), ra.EmploymentID)
+			if err != nil {
+				return err
+			}
+			if !acc.CoversScope(permission, ra.Scope, e) {
+				return organization.ErrEscalation
+			}
+		}
+		if cursor == "" {
+			return nil
+		}
+		pg.Cursor = cursor
+	}
 }

@@ -283,6 +283,11 @@ func TestA20NoEscalationInRolesAndAssignments(t *testing.T) {
 		expectProblem(t, http.StatusForbidden, "escalation")
 	delegate.call("POST", "/v1/roles", map[string]any{"name": "Y", "permissions": []string{"person.read"}}).
 		expect(t, http.StatusCreated)
+	wide := into[api.Role](t, admin.call("POST", "/v1/roles", map[string]any{"name": "Szeroka", "permissions": []string{"person.read"}}).
+		expect(t, http.StatusCreated))
+	admin.grant(inWarehouse.Id, wide.Id.String(), map[string]any{"kind": "organization"})
+	delegate.call("PUT", "/v1/roles/"+wide.Id.String(), map[string]any{"name": "Szeroka", "permissions": []string{"person.read", "measures.read"}}, etag(1)).
+		expectProblem(t, http.StatusForbidden, "escalation")
 	delegate.call("PUT", "/v1/roles/"+delegateRole.Id.String(),
 		map[string]any{"name": "Delegat", "permissions": []string{"role.manage"}}, etag(1)).
 		expectProblem(t, http.StatusConflict, "own_assignment")
