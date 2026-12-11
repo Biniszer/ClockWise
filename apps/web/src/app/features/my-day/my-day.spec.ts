@@ -81,6 +81,12 @@ describe('WB-05 my day', () => {
     const { text } = await render({ days: [], issues: [], periods: [], segments: [] });
     expect(text('[data-test=no-employment]')).toBe('No employment on this day.');
   });
+
+  it('does not say so for an employed person without events on the day', async () => {
+    const period = { employmentId: 'e', start: '1900-01-01', end: '9999-12-31', measures: {}, partial: false };
+    const { text } = await render({ days: [], issues: [], periods: [period], segments: [] });
+    expect(text('[data-test=no-employment]')).toBeFalsy();
+  });
 });
 
 describe('WB-05 my day requests', () => {

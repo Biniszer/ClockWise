@@ -45,7 +45,14 @@ export const MyDayStore = signalStore(
     noPolicy: computed(() => store.issues().includes('no_policy')),
     noEmployment: computed(() => {
       const c = store.calculation();
-      return c !== null && !c.days.some((d) => d.date === store.day()) && !store.issues().includes('no_policy');
+      const day = store.day();
+      // a day without facts has no entry in `days`; an employment still has a settlement period covering it
+      return (
+        c !== null &&
+        !c.days.some((d) => d.date === day) &&
+        !c.periods.some((p) => p.start <= day && day <= p.end) &&
+        !store.issues().includes('no_policy')
+      );
     }),
   })),
   withMethods((store, api = inject(WorktimeApi), changes = inject(PERSON_CHANGES), clock = inject(CLOCK)) => {
