@@ -25,6 +25,7 @@ use crate::policies::{self, Refusal, Target};
 mod changes;
 mod corrections;
 mod events;
+mod impact;
 mod overview;
 mod settlements;
 
@@ -121,6 +122,7 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
         .routes(routes!(changes::group_changes))
         .routes(routes!(events::original_events))
         .routes(routes!(overview::department_overview))
+        .routes(routes!(impact::holiday_impact))
         .routes(routes!(
             corrections::create_correction,
             corrections::list_corrections

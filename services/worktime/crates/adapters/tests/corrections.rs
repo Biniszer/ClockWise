@@ -924,3 +924,74 @@ async fn policy_changes_in_the_past_need_the_permission_and_the_seen_impact() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
 }
+
+#[tokio::test]
+async fn holiday_impact_counts_past_employments_and_closed_periods() {
+    let (_pg, pool) = setup().await;
+    let mut conn = pool.acquire().await.unwrap();
+    copies::upsert_roles(
+        &mut conn,
+        &[v(Role {
+            id: id(312),
+            permissions: vec!["holidays.configure".to_owned()],
+        })],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    grant(&pool, 412, 15, 312, Scope::Organization).await;
+    for (emp, person, start, end, state) in [
+        (12, PIOTR, "2025-12-01", "2025-12-31", "closed"),
+        (13, OLA, "2026-02-01", "2026-02-28", "closed"),
+        (14, HR, "2025-12-01", "2025-12-31", "reopened"),
+        (15, EWA, "2025-11-01", "2025-11-30", "closed"),
+    ] {
+        sqlx::query(
+            "INSERT INTO closings (employment_id, period_start, period_end, person_id, state, job_id, closed_by, result, measures, bank_opening, bank_balance, bank_payout, version) VALUES ($1, $2::date, $3::date, $4, $5, $6, $6, ''::bytea, ''::bytea, 0, 0, 0, 1)",
+        )
+        .bind(id(emp))
+        .bind(start)
+        .bind(end)
+        .bind(id(person))
+        .bind(state)
+        .bind(id(900))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    for (query, employments, closed) in [
+        ("date=2025-12-25&date=2026-02-15", 6, 2),
+        ("date=2025-12-25&date=2025-12-26", 5, 1),
+        ("date=2099-01-01", 0, 0),
+    ] {
+        let (status, body, _) = call(
+            &pool,
+            EWA,
+            "GET",
+            &format!("/v1/impact/holiday?{query}"),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        assert_eq!(
+            body,
+            json!({ "affectedEmployments": employments, "closedPeriods": closed }),
+            "{query}"
+        );
+    }
+    for uri in ["/v1/impact/holiday", "/v1/impact/holiday?date=nie-data"] {
+        let (status, _, _) = call(&pool, EWA, "GET", uri, None, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+    }
+    let (status, _, _) = call(
+        &pool,
+        OLA,
+        "GET",
+        "/v1/impact/holiday?date=2025-12-25",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
