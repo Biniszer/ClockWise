@@ -810,6 +810,11 @@ func holidaysFrom(row db.Holiday) (organization.Holidays, error) {
 	if err := json.Unmarshal(row.Days, &h.Days); err != nil {
 		return organization.Holidays{}, fmt.Errorf("decode holidays %d: %w", row.Year, err)
 	}
+	for i := range h.Days {
+		if h.Days[i].Source == "" {
+			h.Days[i].Source = organization.HolidayGenerated
+		}
+	}
 	return h, nil
 }
 
@@ -839,6 +844,22 @@ func ensureHolidays(ctx context.Context, q *db.Queries, year int, publish func(e
 	return holidaysFrom(row)
 }
 
+func (s *Store) EnsureUpcomingHolidays(ctx context.Context) error {
+	return s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
+		all, err := allDepartments(ctx, q)
+		if err != nil {
+			return err
+		}
+		year := organization.RootToday(all, s.now()).Year()
+		for _, y := range []int{year, year + 1} {
+			if _, err := ensureHolidays(ctx, q, y, publish); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Store) GetHolidays(ctx context.Context, year int) (organization.Holidays, error) {
 	var h organization.Holidays
 	err := s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
@@ -849,7 +870,7 @@ func (s *Store) GetHolidays(ctx context.Context, year int) (organization.Holiday
 	return h, err
 }
 
-func (s *Store) SetHolidays(ctx context.Context, year int, version int64, days []organization.Holiday) (organization.Holidays, error) {
+func (s *Store) SetHolidays(ctx context.Context, year int, version int64, days []organization.Holiday, mayEditPast bool) (organization.Holidays, error) {
 	days, err := organization.CheckHolidays(year, days)
 	if err != nil {
 		return organization.Holidays{}, err
@@ -862,6 +883,16 @@ func (s *Store) SetHolidays(ctx context.Context, year int, version int64, days [
 		}
 		if err := checkVersion(current.Version, version); err != nil {
 			return err
+		}
+		days, changed := organization.ReconcileHolidays(current.Days, days)
+		if len(changed) > 0 && !mayEditPast {
+			all, err := allDepartments(ctx, q)
+			if err != nil {
+				return err
+			}
+			if changed[0] < organization.RootToday(all, s.now()) {
+				return organization.ErrEditPastForbidden
+			}
 		}
 		h = organization.Holidays{Year: year, Days: days, Version: current.Version + 1}
 		raw, err := json.Marshal(h.Days)

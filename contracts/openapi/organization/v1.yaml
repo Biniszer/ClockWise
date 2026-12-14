@@ -1201,6 +1201,11 @@ components:
       properties:
         date: { type: string, format: date }
         name: { type: string, minLength: 1 }
+        source: { $ref: '#/components/schemas/HolidaySource' }
+    HolidaySource:
+      type: string
+      readOnly: true
+      enum: [generated, manual]
     HolidaysInput:
       type: object
       required: [days]

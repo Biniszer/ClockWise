@@ -170,9 +170,14 @@ func roleAssignmentTombstone(id uuid.UUID) (events.Event, error) {
 func holidaysEvent(h organization.Holidays) (events.Event, error) {
 	msg := &orgv1.Holidays{Year: int32(h.Year), Version: h.Version} //nolint:gosec
 	for _, d := range h.Days {
-		msg.Days = append(msg.Days, &orgv1.Holiday{Date: pbDate(d.Date), Name: d.Name})
+		msg.Days = append(msg.Days, &orgv1.Holiday{Date: pbDate(d.Date), Name: d.Name, Source: holidaySources[d.Source]})
 	}
 	return event(TopicHolidays, "holidays", strconv.Itoa(h.Year), msg)
+}
+
+var holidaySources = map[organization.HolidaySource]orgv1.HolidaySource{
+	organization.HolidayGenerated: orgv1.HolidaySource_HOLIDAY_SOURCE_GENERATED,
+	organization.HolidayManual:    orgv1.HolidaySource_HOLIDAY_SOURCE_MANUAL,
 }
 
 func EnsureTopics(ctx context.Context, client *kgo.Client) error {

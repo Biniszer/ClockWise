@@ -140,3 +140,23 @@ func validateTreeOn(byID map[uuid.UUID]Department, day Date) error {
 	}
 	return nil
 }
+
+func RootToday(departments []Department, now time.Time) Date {
+	utc := DateOf(now.UTC())
+	latest, found := utc, false
+	for _, d := range departments {
+		parent, _ := d.Axes.Parent.At(utc)
+		tz, _ := d.Axes.TimeZone.At(utc)
+		if d.Start > utc || parent.Valid || !tz.Valid {
+			continue
+		}
+		loc, err := time.LoadLocation(tz.Value)
+		if err != nil {
+			continue
+		}
+		if local := DateOf(now.In(loc)); !found || local > latest {
+			latest, found = local, true
+		}
+	}
+	return latest
+}

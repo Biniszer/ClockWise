@@ -193,6 +193,11 @@ func TestPolishHolidays(t *testing.T) {
 	if len(days) != 14 {
 		t.Fatalf("2026 has %d holidays", len(days))
 	}
+	for _, h := range days {
+		if h.Source != HolidayGenerated {
+			t.Errorf("%s has source %q", h.Date, h.Source)
+		}
+	}
 	for _, want := range []string{"2026-04-05", "2026-04-06", "2026-05-24", "2026-06-04", "2026-12-24"} {
 		if !slices.ContainsFunc(days, func(h Holiday) bool { return h.Date == date(want) }) {
 			t.Errorf("missing %s", want)
@@ -203,6 +208,55 @@ func TestPolishHolidays(t *testing.T) {
 	}
 	if _, err := PolishHolidays(2201); err == nil {
 		t.Fatal("2201 accepted")
+	}
+}
+
+func TestReconcileHolidays(t *testing.T) {
+	t.Parallel()
+	current := []Holiday{
+		{Date: date("2026-01-01"), Name: "Nowy Rok", Source: HolidayGenerated},
+		{Date: date("2026-01-06"), Name: "Trzech Króli"},
+		{Date: date("2026-05-01"), Name: "Święto Pracy", Source: HolidayManual},
+	}
+
+	days, changed := ReconcileHolidays(current, []Holiday{
+		{Date: date("2026-01-01"), Name: "Nowy Rok"},
+		{Date: date("2026-01-06"), Name: "Trzech Króli", Source: HolidayManual},
+		{Date: date("2026-05-01"), Name: "Święto Pracy", Source: HolidayGenerated},
+	})
+	want := []Holiday{
+		{Date: date("2026-01-01"), Name: "Nowy Rok", Source: HolidayGenerated},
+		{Date: date("2026-01-06"), Name: "Trzech Króli", Source: HolidayGenerated},
+		{Date: date("2026-05-01"), Name: "Święto Pracy", Source: HolidayManual},
+	}
+	if !slices.Equal(days, want) {
+		t.Errorf("same list: days = %v", days)
+	}
+	if len(changed) != 0 {
+		t.Errorf("same list: changed = %v", changed)
+	}
+
+	days, changed = ReconcileHolidays(current, []Holiday{
+		{Date: date("2026-01-01"), Name: "Nowy Rok"},
+		{Date: date("2026-01-06"), Name: "Objawienie"},
+		{Date: date("2026-11-12"), Name: "Dzień wolny"},
+	})
+	want = []Holiday{
+		{Date: date("2026-01-01"), Name: "Nowy Rok", Source: HolidayGenerated},
+		{Date: date("2026-01-06"), Name: "Objawienie", Source: HolidayManual},
+		{Date: date("2026-11-12"), Name: "Dzień wolny", Source: HolidayManual},
+	}
+	if !slices.Equal(days, want) {
+		t.Errorf("changed list: days = %v", days)
+	}
+	if got := []Date{date("2026-01-06"), date("2026-05-01"), date("2026-11-12")}; !slices.Equal(changed, got) {
+		t.Errorf("changed list: changed = %v", changed)
+	}
+
+	snapshot := slices.Clone(current)
+	ReconcileHolidays(current, []Holiday{{Date: date("2026-01-01"), Name: "Nowy Rok"}})
+	if !slices.Equal(current, snapshot) {
+		t.Errorf("current mutated: %v", current)
 	}
 }
 
@@ -223,5 +277,37 @@ func TestDateRoundTrip(t *testing.T) {
 	d := NewDate(2026, time.February, 28)
 	if d.String() != "2026-02-28" || DateOf(d.Time()) != d || date("1969-12-31") != -1 {
 		t.Fatalf("date = %s", d)
+	}
+}
+
+func TestRootToday(t *testing.T) {
+	t.Parallel()
+	dept := func(start string, parent Opt[uuid.UUID], tz Opt[string]) Department {
+		d, err := NewDepartment(uuid.New(), "D", date(start), parent, tz)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	la := dept("2025-01-01", Opt[uuid.UUID]{}, Some("America/Los_Angeles"))
+	kiritimati := dept("2025-01-01", Opt[uuid.UUID]{}, Some("Pacific/Kiritimati"))
+	child := dept("2025-01-01", Some(la.ID), Opt[string]{})
+	later := dept("2027-01-01", Opt[uuid.UUID]{}, Some("Pacific/Kiritimati"))
+	noon := time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name  string
+		roots []Department
+		now   time.Time
+		want  string
+	}{
+		{"one root", []Department{la}, noon, "2026-10-31"},
+		{"latest root wins, children ignored", []Department{la, kiritimati, child}, noon, "2026-11-01"},
+		{"no roots", nil, noon, "2026-10-31"},
+		{"root date behind UTC", []Department{la}, time.Date(2026, 10, 31, 3, 0, 0, 0, time.UTC), "2026-10-30"},
+		{"not started root ignored", []Department{la, later}, noon, "2026-10-31"},
+	} {
+		if got := RootToday(c.roots, c.now); got != date(c.want) {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
 	}
 }
