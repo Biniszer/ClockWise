@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -348,4 +349,35 @@ func TestA22AssignmentAuditRecordsChangesAndForgetsDeletedPersons(t *testing.T) 
 		t.Fatalf("newest entry = %+v", first)
 	}
 	admin.login(anna.Id).call("GET", "/v1/assignment-audit", nil).expectProblem(t, http.StatusForbidden, "forbidden")
+
+	bolek := admin.person("Bolek", nil)
+	end := "2026-11-30"
+	bolekEmp := admin.employment(bolek.Id, production.Id, "2026-01-01", &end, full())
+	delegat := into[api.Role](t, admin.call("POST", "/v1/roles", map[string]any{"name": "Delegat", "permissions": []string{"role_assignment.manage", "person.read"}}).
+		expect(t, http.StatusCreated))
+	admin.grant(bolekEmp.Id, delegat.Id.String(), map[string]any{"kind": "organization"})
+	czytelnik := into[api.Role](t, admin.call("POST", "/v1/roles", map[string]any{"name": "Czytelnik", "permissions": []string{"person.read"}}).
+		expect(t, http.StatusCreated))
+	admin.login(bolek.Id).grant(emp.Id, czytelnik.Id.String(), map[string]any{"kind": "organization"})
+
+	admin.advance(11 * 365 * 24 * time.Hour)
+	admin.call("DELETE", "/v1/persons/"+bolek.Id.String(), nil, etag(1)).expect(t, http.StatusNoContent)
+
+	boleks := into[api.AuditPage](t, admin.call("GET", "/v1/assignment-audit?personId="+bolek.Id.String(), nil).expect(t, http.StatusOK))
+	if len(boleks.Items) != 0 {
+		t.Fatalf("audit of deleted Bolek = %+v", boleks.Items)
+	}
+	annas := into[api.AuditPage](t, admin.call("GET", "/v1/assignment-audit?personId="+anna.Id.String(), nil).expect(t, http.StatusOK))
+	byBolek := 0
+	for _, x := range annas.Items {
+		if x.ActorPersonId != nil && *x.ActorPersonId == bolek.Id {
+			byBolek++
+			if x.SubjectPersonId == nil || *x.SubjectPersonId != anna.Id {
+				t.Fatalf("entry by Bolek = %+v", annas.Items)
+			}
+		}
+	}
+	if byBolek != 1 || len(annas.Items) != 4 {
+		t.Fatalf("audit of Anna = %+v", annas.Items)
+	}
 }
