@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM closings c WHERE c.state = 'closed' AND EXISTS (SELECT 1 FROM unnest($1::text[]) AS d(day) WHERE d.day::date BETWEEN c.period_start AND c.period_end)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "31accd01713b1d372f6a8292149920a2ad31ee144013091eef120277f21ddc29"
+}

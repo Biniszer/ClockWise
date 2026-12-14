@@ -613,3 +613,36 @@ pub async fn policy_impact(
         closed_periods,
     })
 }
+
+pub async fn holiday_impact(
+    pool: &PgPool,
+    dates: &[civil::Date],
+    today: civil::Date,
+) -> Result<Impact, LoadError> {
+    let past: Vec<civil::Date> = dates.iter().copied().filter(|d| *d < today).collect();
+    if past.is_empty() {
+        return Ok(Impact {
+            employments: 0,
+            closed_periods: 0,
+        });
+    }
+    let rows =
+        sqlx::query!(r#"SELECT id, data AS "data: Json<EmploymentData>" FROM employments_copy"#)
+            .fetch_all(pool)
+            .await?;
+    let employments = rows
+        .iter()
+        .filter(|r| past.iter().any(|d| r.data.0.department.at(*d).is_some()))
+        .count();
+    let days: Vec<String> = past.iter().map(ToString::to_string).collect();
+    let closed_periods = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM closings c WHERE c.state = 'closed' AND EXISTS (SELECT 1 FROM unnest($1::text[]) AS d(day) WHERE d.day::date BETWEEN c.period_start AND c.period_end)"#,
+        &days,
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(Impact {
+        employments: i64::try_from(employments).unwrap_or(i64::MAX),
+        closed_periods,
+    })
+}
