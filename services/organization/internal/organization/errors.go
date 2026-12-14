@@ -18,6 +18,7 @@ var (
 	ErrNoRootDepartment     = errors.New("no root department")
 	ErrEscalation           = errors.New("escalation")
 	ErrOwnAssignment        = errors.New("own assignment")
+	ErrEditPastForbidden    = errors.New("edit past forbidden")
 )
 
 type InvalidError struct{ Reason string }

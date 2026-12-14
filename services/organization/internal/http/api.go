@@ -72,6 +72,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "role_name_taken", "")
 	case errors.Is(err, organization.ErrEscalation):
 		problem(w, r, http.StatusForbidden, "escalation", "")
+	case errors.Is(err, organization.ErrEditPastForbidden):
+		problem(w, r, http.StatusForbidden, "edit_past_forbidden", "")
 	case errors.Is(err, organization.ErrOwnAssignment):
 		problem(w, r, http.StatusConflict, "own_assignment", "")
 	case errors.Is(err, organization.ErrRoleInUse):
@@ -867,7 +869,7 @@ func (a API) ListRoleAssignments(w http.ResponseWriter, r *http.Request, params 
 func toHolidays(h organization.Holidays) api.Holidays {
 	out := api.Holidays{Year: h.Year, Version: h.Version, Days: make([]api.Holiday, 0, len(h.Days))}
 	for _, d := range h.Days {
-		out.Days = append(out.Days, api.Holiday{Date: apiDate(d.Date), Name: d.Name})
+		out.Days = append(out.Days, api.Holiday{Date: apiDate(d.Date), Name: d.Name, Source: new(api.HolidaySource(d.Source))})
 	}
 	return out
 }
@@ -882,7 +884,11 @@ func (a API) GetHolidays(w http.ResponseWriter, r *http.Request, year int) {
 }
 
 func (a API) SetHolidays(w http.ResponseWriter, r *http.Request, year int, params api.SetHolidaysParams) {
-	if err := a.organizationWide(r, "holidays.configure"); err != nil {
+	acc, err := a.access(r)
+	if err == nil {
+		err = allow(acc.Organization("holidays.configure"))
+	}
+	if err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -900,7 +906,7 @@ func (a API) SetHolidays(w http.ResponseWriter, r *http.Request, year int, param
 	for _, d := range in.Days {
 		days = append(days, organization.Holiday{Date: date(d.Date), Name: strings.TrimSpace(d.Name)})
 	}
-	h, err := a.store.SetHolidays(r.Context(), year, version, days)
+	h, err := a.store.SetHolidays(r.Context(), year, version, days, acc.Organization("holiday.edit_past"))
 	if err != nil {
 		fail(w, r, err)
 		return

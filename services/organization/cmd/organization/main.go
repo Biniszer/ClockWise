@@ -210,6 +210,7 @@ func serve() error {
 	g.Go(func() error { return (&events.Relay{Pool: pool, Client: kafka}).Run(ctx) })
 	g.Go(func() error { return identityJobs(ctx, s, provider) })
 	g.Go(func() error { return retiredDevices(ctx, s) })
+	g.Go(func() error { return upcomingHolidays(ctx, s) })
 	err = g.Wait()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		return err
@@ -298,6 +299,21 @@ func retiredDevices(ctx context.Context, s *store.Store) error {
 			slog.ErrorContext(ctx, "block retired devices", "error", err)
 		} else if n > 0 {
 			slog.InfoContext(ctx, "retired devices blocked", "count", n)
+		}
+	}
+}
+
+func upcomingHolidays(ctx context.Context, s *store.Store) error {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		if err := s.EnsureUpcomingHolidays(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "ensure upcoming holidays", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
 		}
 	}
 }

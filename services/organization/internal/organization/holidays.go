@@ -5,9 +5,17 @@ import (
 	"time"
 )
 
+type HolidaySource string
+
+const (
+	HolidayGenerated HolidaySource = "generated"
+	HolidayManual    HolidaySource = "manual"
+)
+
 type Holiday struct {
-	Date Date   `json:"date"`
-	Name string `json:"name"`
+	Date   Date          `json:"date"`
+	Name   string        `json:"name"`
+	Source HolidaySource `json:"source"`
 }
 
 type Holidays struct {
@@ -33,15 +41,17 @@ func PolishHolidays(year int) ([]Holiday, error) {
 		return nil, err
 	}
 	easter := Easter(year)
-	day := func(m time.Month, d int, name string) Holiday { return Holiday{Date: NewDate(year, m, d), Name: name} }
+	day := func(m time.Month, d int, name string) Holiday {
+		return Holiday{Date: NewDate(year, m, d), Name: name, Source: HolidayGenerated}
+	}
 	days := []Holiday{
 		day(time.January, 1, "Nowy Rok"),
-		{Date: easter, Name: "Wielkanoc"},
-		{Date: easter + 1, Name: "Poniedziałek Wielkanocny"},
+		{Date: easter, Name: "Wielkanoc", Source: HolidayGenerated},
+		{Date: easter + 1, Name: "Poniedziałek Wielkanocny", Source: HolidayGenerated},
 		day(time.May, 1, "Święto Pracy"),
 		day(time.May, 3, "Święto Konstytucji 3 Maja"),
-		{Date: easter + 49, Name: "Zielone Świątki"},
-		{Date: easter + 60, Name: "Boże Ciało"},
+		{Date: easter + 49, Name: "Zielone Świątki", Source: HolidayGenerated},
+		{Date: easter + 60, Name: "Boże Ciało", Source: HolidayGenerated},
 		day(time.August, 15, "Wniebowzięcie Najświętszej Maryi Panny"),
 		day(time.November, 1, "Wszystkich Świętych"),
 		day(time.November, 11, "Narodowe Święto Niepodległości"),
@@ -56,6 +66,46 @@ func PolishHolidays(year int) ([]Holiday, error) {
 	}
 	slices.SortFunc(days, func(a, b Holiday) int { return int(a.Date - b.Date) })
 	return days, nil
+}
+
+func ReconcileHolidays(current, next []Holiday) (days []Holiday, changed []Date) {
+	curByDate := make(map[Date]Holiday, len(current))
+	for _, h := range current {
+		curByDate[h.Date] = h
+	}
+	nextByDate := make(map[Date]Holiday, len(next))
+	days = make([]Holiday, len(next))
+	for i, h := range next {
+		nextByDate[h.Date] = h
+		if cur, ok := curByDate[h.Date]; ok && cur.Name == h.Name {
+			if cur.Source == "" {
+				cur.Source = HolidayGenerated
+			}
+			h.Source = cur.Source
+		} else {
+			h.Source = HolidayManual
+		}
+		days[i] = h
+	}
+	seen := map[Date]bool{}
+	add := func(d Date) {
+		if !seen[d] {
+			seen[d] = true
+			changed = append(changed, d)
+		}
+	}
+	for d, cur := range curByDate {
+		if n, ok := nextByDate[d]; !ok || n.Name != cur.Name {
+			add(d)
+		}
+	}
+	for d, n := range nextByDate {
+		if c, ok := curByDate[d]; !ok || c.Name != n.Name {
+			add(d)
+		}
+	}
+	slices.SortFunc(changed, func(a, b Date) int { return int(a - b) })
+	return days, changed
 }
 
 func Easter(year int) Date {

@@ -700,3 +700,90 @@ func TestPersonsByIDsSkipThoseOutOfScope(t *testing.T) {
 	}
 	e.call("GET", "/v1/persons?id="+a.Id.String()+"&q=kow", nil).expectProblem(t, http.StatusBadRequest, "validation")
 }
+
+func TestO24UpcomingHolidaysAreGeneratedAhead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.tree()
+	e.advance(45 * 24 * time.Hour)
+	for range 2 {
+		if err := e.store.EnsureUpcomingHolidays(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var keys []string
+	for _, p := range e.outbox(store.TopicHolidays) {
+		keys = append(keys, p.key)
+	}
+	if slices.Sort(keys); !slices.Equal(keys, []string{"2026", "2027"}) {
+		t.Fatalf("holiday events = %v", keys)
+	}
+	next := last(t, e.outbox(store.TopicHolidays), &orgv1.Holidays{})
+	if next.Year != 2027 || len(next.Days) == 0 {
+		t.Fatalf("last event = %+v", next)
+	}
+	for _, d := range next.Days {
+		if d.Source != orgv1.HolidaySource_HOLIDAY_SOURCE_GENERATED {
+			t.Fatalf("day %s has source %v", d.Name, d.Source)
+		}
+	}
+}
+
+func TestO25PastHolidaysNeedEditPast(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	_, _, production := e.tree()
+	client := func(last string, permissions ...string) env {
+		role := into[api.Role](t, e.call("POST", "/v1/roles", map[string]any{"name": last, "permissions": permissions}).
+			expect(t, http.StatusCreated))
+		p := e.person(last, nil)
+		e.grant(e.employment(p.Id, production.Id, "2026-01-01", nil, full()).Id, role.Id.String(), map[string]any{"kind": "organization"})
+		return e.login(p.Id)
+	}
+	ola := client("Ola", "holidays.configure")
+	ewa := client("Ewa", "holidays.configure", "holiday.edit_past")
+	h := into[api.Holidays](t, e.call("GET", "/v1/holidays/2026", nil).expect(t, http.StatusOK))
+	days := make([]map[string]string, 0, len(h.Days)+2)
+	for _, d := range h.Days {
+		if *d.Source != api.Generated {
+			t.Fatalf("%s source = %s", d.Date, *d.Source)
+		}
+		days = append(days, map[string]string{"date": d.Date.String(), "name": d.Name})
+	}
+	put := func(c env, version int64, days []map[string]string) response {
+		return c.call("PUT", "/v1/holidays/2026", map[string]any{"days": days}, etag(version))
+	}
+	sources := func(h api.Holidays) map[string]api.HolidaySource {
+		out := map[string]api.HolidaySource{}
+		for _, d := range h.Days {
+			out[d.Date.String()] = *d.Source
+		}
+		return out
+	}
+
+	future := append(slices.Clone(days), map[string]string{"date": "2026-11-12", "name": "Dzień wolny"})
+	got := sources(into[api.Holidays](t, put(ola, 1, future).expect(t, http.StatusOK)))
+	for date, s := range got {
+		if want := map[bool]api.HolidaySource{true: api.Manual, false: api.Generated}[date == "2026-11-12"]; s != want {
+			t.Errorf("%s source = %s, want %s", date, s, want)
+		}
+	}
+	event := last(t, e.outbox(store.TopicHolidays), &orgv1.Holidays{})
+	if i := slices.IndexFunc(event.Days, func(d *orgv1.Holiday) bool { return d.Name == "Dzień wolny" }); i < 0 ||
+		event.Days[i].Source != orgv1.HolidaySource_HOLIDAY_SOURCE_MANUAL {
+		t.Fatalf("event days = %+v", event.Days)
+	}
+
+	past := append(slices.Clone(future), map[string]string{"date": "2026-10-30", "name": "Wolne wstecz"})
+	put(ola, 2, past).expectProblem(t, http.StatusForbidden, "edit_past_forbidden")
+	renamed := slices.Clone(future)
+	for i, d := range renamed {
+		if d["date"] == "2026-08-15" {
+			renamed[i] = map[string]string{"date": d["date"], "name": "Inna nazwa"}
+		}
+	}
+	put(ola, 2, renamed).expectProblem(t, http.StatusForbidden, "edit_past_forbidden")
+	if s := sources(into[api.Holidays](t, put(ewa, 2, past).expect(t, http.StatusOK)))["2026-10-30"]; s != api.Manual {
+		t.Fatalf("2026-10-30 source = %s", s)
+	}
+}

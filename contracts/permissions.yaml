@@ -47,6 +47,9 @@ permissions:
   - name: holidays.configure
     service: organization
     description: Manage the holiday calendar.
+  - name: holiday.edit_past
+    service: organization
+    description: Change a day of the holiday calendar that has already passed.
   - name: person.manage
     service: organization
     description: Create and edit persons within scope.

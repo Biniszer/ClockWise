@@ -126,4 +126,11 @@ message Holidays {
 message Holiday {
   clockwise.common.v1.Date date = 1;
   string name = 2;
+  HolidaySource source = 3;
+}
+
+enum HolidaySource {
+  HOLIDAY_SOURCE_UNSPECIFIED = 0;
+  HOLIDAY_SOURCE_GENERATED = 1;
+  HOLIDAY_SOURCE_MANUAL = 2;
 }
