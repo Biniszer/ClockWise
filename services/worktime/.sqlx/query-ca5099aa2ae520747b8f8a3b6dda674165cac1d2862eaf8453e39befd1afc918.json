@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identities_copy (person_id, subjects, version, blocked) VALUES ($1, $2, $3, $4)\n             ON CONFLICT (person_id) DO UPDATE\n             SET subjects = EXCLUDED.subjects, version = EXCLUDED.version, blocked = EXCLUDED.blocked\n             WHERE identities_copy.version < EXCLUDED.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca5099aa2ae520747b8f8a3b6dda674165cac1d2862eaf8453e39befd1afc918"
+}

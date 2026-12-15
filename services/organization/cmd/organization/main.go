@@ -211,6 +211,7 @@ func serve() error {
 	g.Go(func() error { return identityJobs(ctx, s, provider) })
 	g.Go(func() error { return retiredDevices(ctx, s) })
 	g.Go(func() error { return upcomingHolidays(ctx, s) })
+	g.Go(func() error { return invitedAccounts(ctx, s, provider) })
 	err = g.Wait()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		return err
@@ -299,6 +300,22 @@ func retiredDevices(ctx context.Context, s *store.Store) error {
 			slog.ErrorContext(ctx, "block retired devices", "error", err)
 		} else if n > 0 {
 			slog.InfoContext(ctx, "retired devices blocked", "count", n)
+		}
+	}
+}
+
+// invitedAccounts marks invited accounts that finished activation in Zitadel as active (brief 52-B).
+func invitedAccounts(ctx context.Context, s *store.Store, provider store.IdentityProvider) error {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for {
+		if err := s.ActivateInvitedAccounts(ctx, provider); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "activate invited accounts", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
 		}
 	}
 }

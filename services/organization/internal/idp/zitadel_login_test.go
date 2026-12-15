@@ -236,3 +236,53 @@ func TestL07BrandingIsActiveWithLightAndDarkLogos(t *testing.T) {
 		}
 	}
 }
+
+func TestL08StateFollowsActivationDeactivationAndReactivation(t *testing.T) {
+	z := zitadel(t)
+	ctx := context.Background()
+	id, err := z.adapter.CreateUser(ctx, NewUser{Login: login(), FirstName: "Ola", LastName: "Blokowana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := func(want UserState) {
+		t.Helper()
+		if got, err := z.adapter.UserState(ctx, id); err != nil || got != want {
+			t.Fatalf("state = %q, %v; want %q", got, err, want)
+		}
+	}
+	state(UserActive) // Zitadel reports a fresh user as active, so activation is read from the methods
+	methods := func() []string {
+		t.Helper()
+		m, err := z.adapter.AuthMethods(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if m := methods(); len(m) != 0 {
+		t.Fatalf("methods before activation = %v", m)
+	}
+	code, err := z.adapter.ActivationCode(ctx, id, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := z.verifyInvite(id, code.Code); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.adapter.call(ctx, http.MethodPost, "/v2/users/"+id+"/password", map[string]any{
+		"newPassword": map[string]any{"password": "Secr3t-Passw0rd!", "changeRequired": false},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := methods(); !slices.Equal(m, []string{"AUTHENTICATION_METHOD_TYPE_PASSWORD"}) || Activated(m) {
+		t.Fatalf("methods after password = %v", m)
+	}
+	if err := z.adapter.DeactivateUser(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	state(UserInactive)
+	if err := z.adapter.ReactivateUser(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	state(UserActive)
+}

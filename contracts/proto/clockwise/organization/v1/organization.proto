@@ -21,12 +21,15 @@ enum AccountState {
   ACCOUNT_STATE_PENDING = 2;
   ACCOUNT_STATE_INVITED = 3;
   ACCOUNT_STATE_FAILED = 4;
+  ACCOUNT_STATE_ACTIVE = 5;
+  ACCOUNT_STATE_BLOCKED = 6;
 }
 
 message Identities {
   string person_id = 1;
   repeated string subjects = 2;
   int64 version = 3;
+  bool blocked = 4;
 }
 
 message Employment {

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/partitions"
 	"github.com/Biniszer/clockwise/services/attendance/gen/db"
@@ -69,14 +70,17 @@ func (s *Store) KioskDevice(ctx context.Context, id uuid.UUID) (Device, error) {
 }
 
 func (s *Store) PersonBySubject(ctx context.Context, subject string) (uuid.UUID, bool, error) {
-	id, err := db.New(s.pool).PersonBySubject(ctx, subject)
+	row, err := db.New(s.pool).PersonBySubject(ctx, subject)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.UUID{}, false, nil
 	}
 	if err != nil {
 		return uuid.UUID{}, false, fmt.Errorf("resolve subject: %w", err)
 	}
-	return id, true, nil
+	if row.Blocked {
+		return row.PersonID, true, auth.ErrBlocked
+	}
+	return row.PersonID, true, nil
 }
 
 type KioskEvent struct {

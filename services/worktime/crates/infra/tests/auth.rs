@@ -13,7 +13,7 @@ use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use infra::auth::{Authenticator, Person, Resolver, middleware};
+use infra::auth::{Authenticator, Person, Resolved, Resolver, middleware};
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use tower::ServiceExt;
@@ -108,8 +108,15 @@ async fn setup() -> (Arc<Idp>, Router) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/keys", listener.local_addr().unwrap());
     tokio::spawn(axum::serve(listener, jwks).into_future());
-    let resolve: Resolver =
-        Arc::new(|sub: String| Box::pin(async move { Ok((sub == "known").then_some(KNOWN)) }));
+    let resolve: Resolver = Arc::new(|sub: String| {
+        Box::pin(async move {
+            Ok(match sub.as_str() {
+                "known" => Resolved::Person(KNOWN),
+                "blocked" => Resolved::Blocked,
+                _ => Resolved::Unknown,
+            })
+        })
+    });
     let auth = Arc::new(Authenticator::new(ISSUER, AUDIENCE, &url, resolve));
     let app = Router::new()
         .route(
@@ -173,6 +180,10 @@ async fn tokens_are_verified_and_mapped_to_persons() {
     assert_eq!(
         call(&app, Some(&idp.token("k1", claims("stranger")).await)).await,
         (StatusCode::FORBIDDEN, "unknown_identity".to_owned())
+    );
+    assert_eq!(
+        call(&app, Some(&idp.token("k1", claims("blocked")).await)).await,
+        (StatusCode::FORBIDDEN, "account_blocked".to_owned())
     );
 }
 

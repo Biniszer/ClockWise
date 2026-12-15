@@ -79,6 +79,7 @@ pub async fn grant_measures_read(pool: &PgPool) -> Result<(), Box<dyn Error>> {
             value: Identities {
                 person: PersonId(person),
                 subjects: vec![SUBJECT.to_owned()],
+                blocked: false,
             },
         }],
     )

@@ -68,15 +68,15 @@ SELECT * FROM devices_copy WHERE id = $1;
 DELETE FROM devices_copy WHERE id = $1;
 
 -- name: UpsertIdentities :exec
-INSERT INTO identities_copy (person_id, subjects, version) VALUES ($1, $2, $3)
-ON CONFLICT (person_id) DO UPDATE SET subjects = EXCLUDED.subjects, version = EXCLUDED.version
+INSERT INTO identities_copy (person_id, subjects, version, blocked) VALUES ($1, $2, $3, $4)
+ON CONFLICT (person_id) DO UPDATE SET subjects = EXCLUDED.subjects, version = EXCLUDED.version, blocked = EXCLUDED.blocked
 WHERE identities_copy.version < EXCLUDED.version;
 
 -- name: DeleteIdentities :exec
 DELETE FROM identities_copy WHERE person_id = $1;
 
 -- name: PersonBySubject :one
-SELECT person_id FROM identities_copy WHERE subjects @> ARRAY[sqlc.arg(subject)::text] LIMIT 1;
+SELECT person_id, blocked FROM identities_copy WHERE subjects @> ARRAY[sqlc.arg(subject)::text] LIMIT 1;
 
 -- name: EventsAfter :many
 SELECT * FROM attendance_events

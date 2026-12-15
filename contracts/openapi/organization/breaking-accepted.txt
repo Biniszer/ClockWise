@@ -1,0 +1,14 @@
+GET /v1/persons added the new `active` enum value to the `items/items/accountState` response property for the response status `200`
+GET /v1/persons added the new `blocked` enum value to the `items/items/accountState` response property for the response status `200`
+POST /v1/persons added the new `active` enum value to the `accountState` response property for the response status `201`
+POST /v1/persons added the new `blocked` enum value to the `accountState` response property for the response status `201`
+GET /v1/persons/due-for-deletion added the new `active` enum value to the `items/items/accountState` response property for the response status `200`
+GET /v1/persons/due-for-deletion added the new `blocked` enum value to the `items/items/accountState` response property for the response status `200`
+GET /v1/persons/{id} added the new `active` enum value to the `accountState` response property for the response status `200`
+GET /v1/persons/{id} added the new `blocked` enum value to the `accountState` response property for the response status `200`
+PUT /v1/persons/{id} added the new `active` enum value to the `accountState` response property for the response status `200`
+PUT /v1/persons/{id} added the new `blocked` enum value to the `accountState` response property for the response status `200`
+POST /v1/persons/{id}/account added the new `active` enum value to the `accountState` response property for the response status `200`
+POST /v1/persons/{id}/account added the new `active` enum value to the `accountState` response property for the response status `202`
+POST /v1/persons/{id}/account added the new `blocked` enum value to the `accountState` response property for the response status `200`
+POST /v1/persons/{id}/account added the new `blocked` enum value to the `accountState` response property for the response status `202`

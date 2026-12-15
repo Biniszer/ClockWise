@@ -941,6 +941,31 @@ func (a API) RequestPersonAccount(w http.ResponseWriter, r *http.Request, id api
 	reply(w, status, p.Version, toPerson(p))
 }
 
+func (a API) BlockPersonAccount(w http.ResponseWriter, r *http.Request, id api.Id) {
+	a.setAccountBlocked(w, r, id, true)
+}
+
+func (a API) UnblockPersonAccount(w http.ResponseWriter, r *http.Request, id api.Id) {
+	a.setAccountBlocked(w, r, id, false)
+}
+
+func (a API) setAccountBlocked(w http.ResponseWriter, r *http.Request, id uuid.UUID, blocked bool) {
+	if err := a.person(r, id, false, "person.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
+	p, changed, err := a.store.SetAccountBlocked(r.Context(), id, blocked)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	status := http.StatusOK
+	if changed {
+		status = http.StatusAccepted
+	}
+	reply(w, status, p.Version, toPerson(p))
+}
+
 func (a API) DeletePerson(w http.ResponseWriter, r *http.Request, id api.Id, params api.DeletePersonParams) {
 	if err := a.organizationWide(r, "person.delete"); err != nil {
 		fail(w, r, err)

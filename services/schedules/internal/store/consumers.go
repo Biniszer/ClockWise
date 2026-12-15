@@ -107,7 +107,7 @@ func identities(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payl
 	if err := proto.Unmarshal(payload, &m); err != nil {
 		return err
 	}
-	return q.UpsertIdentities(ctx, db.UpsertIdentitiesParams{PersonID: id, Subjects: append([]string{}, m.Subjects...), Version: m.Version})
+	return q.UpsertIdentities(ctx, db.UpsertIdentitiesParams{PersonID: id, Subjects: append([]string{}, m.Subjects...), Version: m.Version, Blocked: m.Blocked})
 }
 
 func department(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {

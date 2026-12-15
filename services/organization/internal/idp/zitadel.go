@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -696,4 +697,51 @@ func (z *Zitadel) RegisterTOTP(ctx context.Context, userID string, code func(sec
 		return "", fmt.Errorf("verify totp: %w", err)
 	}
 	return out.Secret, nil
+}
+
+// UserState is the state of a user in Zitadel (user service v2).
+type UserState string
+
+const (
+	UserActive   UserState = "USER_STATE_ACTIVE"
+	UserInactive UserState = "USER_STATE_INACTIVE" // deactivated
+)
+
+func (z *Zitadel) UserState(ctx context.Context, userID string) (UserState, error) {
+	var out struct {
+		User struct {
+			State UserState `json:"state"`
+		} `json:"user"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/v2/users/"+url.PathEscape(userID), nil, &out); err != nil {
+		return "", fmt.Errorf("user state: %w", err)
+	}
+	return out.User.State, nil
+}
+
+// AuthMethods lists the authentication methods the user has set up (AUTHENTICATION_METHOD_TYPE_*).
+func (z *Zitadel) AuthMethods(ctx context.Context, userID string) ([]string, error) {
+	var out struct {
+		AuthMethodTypes []string `json:"authMethodTypes"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/v2/users/"+url.PathEscape(userID)+"/authentication_methods", nil, &out); err != nil {
+		return nil, fmt.Errorf("authentication methods: %w", err)
+	}
+	return out.AuthMethodTypes, nil
+}
+
+// Activated reports whether the methods finish the activation: a password with a second factor allowed by the login
+// policy (TOTP, U2F), or a passkey. Zitadel reports a new user as active before it has any method.
+func Activated(methods []string) bool {
+	has := func(m string) bool { return slices.Contains(methods, "AUTHENTICATION_METHOD_TYPE_"+m) }
+	return has("PASSKEY") || has("PASSWORD") && (has("TOTP") || has("U2F"))
+}
+
+// ReactivateUser lifts a deactivation; Zitadel refuses it for a user that is not deactivated, so callers check
+// UserState first.
+func (z *Zitadel) ReactivateUser(ctx context.Context, userID string) error {
+	if err := z.call(ctx, http.MethodPost, "/v2/users/"+url.PathEscape(userID)+"/reactivate", map[string]any{}, nil); err != nil {
+		return fmt.Errorf("reactivate user: %w", err)
+	}
+	return nil
 }

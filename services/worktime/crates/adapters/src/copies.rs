@@ -2,6 +2,7 @@ use engine::{
     Absence, AbsenceBehaviour, AbsenceSpan, AttendanceEvent, AttendanceEventKind, DayPlan, DayType,
     EmploymentId, Fte, FullTimeNorm, Minutes, PersonId, Shift, Temporal,
 };
+use infra::auth::Resolved;
 use jiff::Timestamp;
 use jiff::ToSpan;
 use jiff::civil;
@@ -430,6 +431,7 @@ pub(crate) fn decode_plan_days(bytes: &[u8]) -> Result<Vec<DayPlan>, String> {
 pub struct Identities {
     pub person: PersonId,
     pub subjects: Vec<String>,
+    pub blocked: bool,
 }
 
 pub async fn upsert_identities(
@@ -438,13 +440,14 @@ pub async fn upsert_identities(
 ) -> sqlx::Result<()> {
     for row in rows {
         sqlx::query!(
-            "INSERT INTO identities_copy (person_id, subjects, version) VALUES ($1, $2, $3)
+            "INSERT INTO identities_copy (person_id, subjects, version, blocked) VALUES ($1, $2, $3, $4)
              ON CONFLICT (person_id) DO UPDATE
-             SET subjects = EXCLUDED.subjects, version = EXCLUDED.version
+             SET subjects = EXCLUDED.subjects, version = EXCLUDED.version, blocked = EXCLUDED.blocked
              WHERE identities_copy.version < EXCLUDED.version",
             row.value.person.0,
             &row.value.subjects,
             row.version,
+            row.value.blocked,
         )
         .execute(&mut *conn)
         .await?;
@@ -612,17 +615,18 @@ pub async fn forget_persons(conn: &mut sqlx::PgConnection, persons: &[Uuid]) -> 
     Ok(())
 }
 
-pub async fn person_by_subject(
-    ex: impl PgExecutor<'_>,
-    subject: &str,
-) -> sqlx::Result<Option<PersonId>> {
-    let id = sqlx::query_scalar!(
-        "SELECT person_id FROM identities_copy WHERE subjects @> ARRAY[$1::text] LIMIT 1",
+pub async fn resolve_subject(ex: impl PgExecutor<'_>, subject: &str) -> sqlx::Result<Resolved> {
+    let row = sqlx::query!(
+        "SELECT person_id, blocked FROM identities_copy WHERE subjects @> ARRAY[$1::text] LIMIT 1",
         subject,
     )
     .fetch_optional(ex)
     .await?;
-    Ok(id.map(PersonId))
+    Ok(match row {
+        None => Resolved::Unknown,
+        Some(r) if r.blocked => Resolved::Blocked,
+        Some(r) => Resolved::Person(r.person_id),
+    })
 }
 
 pub const PERSON_CHANGED: &str = "person_changed";

@@ -55,9 +55,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let resolve: infra::auth::Resolver = Arc::new(move |subject: String| {
         let pool = resolve_pool.clone();
         Box::pin(async move {
-            adapters::copies::person_by_subject(&pool, &subject)
+            adapters::copies::resolve_subject(&pool, &subject)
                 .await
-                .map(|p| p.map(|p| p.0))
                 .map_err(|e| e.to_string())
         })
     });

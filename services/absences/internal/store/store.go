@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/libs/go/infra/scope"
 	"github.com/Biniszer/clockwise/services/absences/gen/db"
 	"github.com/Biniszer/clockwise/services/absences/internal/absences"
@@ -50,14 +51,17 @@ func New(pool *pgxpool.Pool, now func() time.Time) *Store {
 }
 
 func (s *Store) PersonBySubject(ctx context.Context, subject string) (uuid.UUID, bool, error) {
-	ids, err := db.New(s.pool).PersonBySubject(ctx, subject)
+	rows, err := db.New(s.pool).PersonBySubject(ctx, subject)
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("identity of %q: %w", subject, err)
 	}
-	if len(ids) != 1 {
+	if len(rows) != 1 {
 		return uuid.Nil, false, nil
 	}
-	return ids[0], true, nil
+	if rows[0].Blocked {
+		return rows[0].PersonID, true, auth.ErrBlocked
+	}
+	return rows[0].PersonID, true, nil
 }
 
 func (s *Store) inTx(ctx context.Context, fn func(tx pgx.Tx, q *db.Queries) error) error {

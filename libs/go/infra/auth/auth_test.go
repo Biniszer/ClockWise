@@ -89,6 +89,9 @@ func valid(sub string) jwt.Claims {
 var known = uuid.New()
 
 func resolver(_ context.Context, sub string) (uuid.UUID, bool, error) {
+	if sub == "blocked" {
+		return known, true, ErrBlocked
+	}
 	return known, sub == "known", nil
 }
 
@@ -149,6 +152,9 @@ func TestTokensAreVerifiedAndMappedToPersons(t *testing.T) {
 	}
 	if status, code := call(p.token("k1", valid("stranger"))); status != http.StatusForbidden || code != "unknown_identity" {
 		t.Fatalf("unknown subject = %d %q", status, code)
+	}
+	if status, code := call(p.token("k1", valid("blocked"))); status != http.StatusForbidden || code != "account_blocked" {
+		t.Fatalf("blocked subject = %d %q", status, code)
 	}
 }
 

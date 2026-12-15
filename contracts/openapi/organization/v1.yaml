@@ -113,6 +113,31 @@ paths:
         '412': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '428': { $ref: '#/components/responses/Problem' }
+  /v1/persons/{id}/account/block:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: blockPersonAccount
+      description: Blocks the account at once in every service; the identity provider follows asynchronously.
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Person' }
+        '202': { $ref: '#/components/responses/Person' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/persons/{id}/account/unblock:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: unblockPersonAccount
+      description: Lifts the block; the account is invited until the identity provider confirms its activation.
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Person' }
+        '202': { $ref: '#/components/responses/Person' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/persons/{id}/activation-code:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -966,7 +991,7 @@ components:
         email: { type: string }
         employeeNumber: { type: string }
         login: { type: string }
-        accountState: { type: string, enum: [none, pending, invited, failed] }
+        accountState: { type: string, enum: [none, pending, invited, failed, active, blocked] }
         accountError: { type: string }
         version: { type: integer, format: int64 }
     AccountRequest:

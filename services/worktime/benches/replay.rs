@@ -221,6 +221,7 @@ fn holidays() -> Events {
             .map(|(m, d)| org::Holiday {
                 date: pb(date(year, m, d)),
                 name: "Święto".to_owned(),
+                ..Default::default()
             })
             .collect();
             let message = org::Holidays {
