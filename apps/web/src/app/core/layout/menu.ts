@@ -81,7 +81,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.people:People and employments`,
     section: 'hr',
     permissions: ['person.manage', 'employment.manage', 'person.read'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 13,
@@ -97,7 +97,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.roles:Roles and grants`,
     section: 'hr',
     permissions: ['role.manage', 'role_assignment.manage'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 15,
@@ -113,7 +113,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.holidays:Holidays`,
     section: 'hr',
     permissions: ['holidays.configure'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 17,

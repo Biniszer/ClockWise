@@ -446,3 +446,21 @@ func deactivateIfBlocked(ctx context.Context, q *db.Queries, before organization
 	}
 	return nil
 }
+
+type BadgeKeyView struct {
+	ID          uuid.UUID
+	Status      string
+	ValidBadges int64
+}
+
+func (s *Store) BadgeKeys(ctx context.Context) ([]BadgeKeyView, error) {
+	rows, err := db.New(s.pool).BadgeKeyOverview(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("badge keys: %w", err)
+	}
+	out := make([]BadgeKeyView, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, BadgeKeyView{ID: r.ID, Status: r.Status, ValidBadges: r.ValidBadges})
+	}
+	return out, nil
+}

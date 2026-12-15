@@ -342,3 +342,23 @@ func TestO23DeletingAPersonTombstonesTheBadges(t *testing.T) {
 		t.Fatalf("badge tombstones = %v", tombstones)
 	}
 }
+
+func TestO27BadgeKeysShowStateAndValidBadges(t *testing.T) {
+	t.Parallel()
+	admin := newEnv(t)
+	key := admin.activeKey()
+	company, _, production := admin.tree()
+	warehouse := admin.department("Magazyn", "2025-01-01", &company.Id, nil)
+	anna, hr, boss := admin.person("Anna", nil), admin.person("Kadrowa", nil), admin.person("Kierownik", nil)
+	admin.employment(anna.Id, production.Id, "2026-01-01", nil, full())
+	admin.grant(admin.employment(hr.Id, warehouse.Id, "2026-01-01", nil, full()).Id, hrRole, departments(warehouse.Id))
+	admin.grant(admin.employment(boss.Id, production.Id, "2026-01-01", nil, full()).Id, managerRole, nil)
+	admin.issue(anna.Id, "plastic")
+	admin.issue(anna.Id, "plastic")
+
+	keys := into[api.BadgeKeyList](t, admin.login(hr.Id).call("GET", "/v1/badge-keys", nil).expect(t, http.StatusOK))
+	if len(keys.Items) != 1 || keys.Items[0].Id != key || keys.Items[0].Status != api.BadgeKeyStatusActive || keys.Items[0].ValidBadges != 1 {
+		t.Fatalf("keys = %+v", keys)
+	}
+	admin.login(boss.Id).call("GET", "/v1/badge-keys", nil).expectProblem(t, http.StatusForbidden, "forbidden")
+}

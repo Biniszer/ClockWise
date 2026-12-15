@@ -7,6 +7,7 @@ export class ApiProblem extends Error {
     readonly code: string,
     readonly traceId: string | undefined,
     message: string,
+    readonly body?: unknown,
   ) {
     super(message);
   }
@@ -21,6 +22,20 @@ const messages: Record<string, () => string> = {
   too_many_streams: () => $localize`:@@problem.tooManyStreams:The server is busy. Live updates will resume shortly.`,
   storage_unavailable: () =>
     $localize`:@@problem.storageUnavailable:The server cannot store data right now. Try again later.`,
+  account_blocked: () => $localize`:@@problem.accountBlocked:Your account is blocked. Contact HR.`,
+  account_not_ready: () => $localize`:@@problem.accountNotReady:The account is not created yet.`,
+  login_taken: () => $localize`:@@problem.loginTaken:This login is already used by another person.`,
+  login_immutable: () => $localize`:@@problem.loginImmutable:The login cannot change once the account exists.`,
+  employee_number_taken: () => $localize`:@@problem.employeeNumberTaken:This employee number is already used.`,
+  version_conflict: () =>
+    $localize`:@@problem.versionConflict:Someone changed this data in the meantime. Reload and try again.`,
+  import_changed: () => $localize`:@@problem.importChanged:The data changed since the preview. Preview the file again.`,
+  import_too_large: () => $localize`:@@problem.importTooLarge:The file is too large (at most 10 000 rows and 5 MiB).`,
+  edit_past_forbidden: () => $localize`:@@problem.editPastForbidden:You cannot change past dates.`,
+  escalation: () => $localize`:@@problem.escalation:You cannot grant more than you have yourself.`,
+  own_assignment: () => $localize`:@@problem.ownAssignment:You cannot change your own grants.`,
+  no_badges: () => $localize`:@@problem.noBadges:None of the selected people has a valid badge.`,
+  too_many_badges: () => $localize`:@@problem.tooManyBadges:At most 1000 cards at once.`,
 };
 
 export function problemMessage(status: number, code: string, traceId?: string): string {
@@ -39,7 +54,7 @@ export function toProblem(error: HttpErrorResponse): ApiProblem {
       : undefined;
   const code = field('code') ?? (error.status === 0 ? 'offline' : 'unexpected');
   const traceId = field('traceId');
-  return new ApiProblem(error.status, code, traceId, problemMessage(error.status, code, traceId));
+  return new ApiProblem(error.status, code, traceId, problemMessage(error.status, code, traceId), body);
 }
 
 export const problemsInterceptor: HttpInterceptorFn = (request, next) =>

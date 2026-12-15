@@ -205,6 +205,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
+  /v1/badge-keys:
+    get:
+      operationId: listBadgeKeys
+      description: Badge signing keys with their state and the number of valid badges signed with each (rotation stays in the badge-keys command).
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BadgeKeyList' }
   /v1/badges/print:
     post:
       operationId: printBadges
@@ -947,6 +959,18 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Device' }
   schemas:
+    BadgeKeyList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/BadgeKey' } }
+    BadgeKey:
+      type: object
+      required: [id, status, validBadges]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [active, retired, revoked] }
+        validBadges: { type: integer }
     BadgePrint:
       type: object
       required: [layout]
