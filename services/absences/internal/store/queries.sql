@@ -1,6 +1,7 @@
 -- name: UpsertPerson :exec
-INSERT INTO persons_copy (id, first_name, last_name, version) VALUES ($1, $2, $3, $4)
-ON CONFLICT (id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name, version = EXCLUDED.version
+INSERT INTO persons_copy (id, first_name, last_name, version, employee_number) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name, version = EXCLUDED.version,
+    employee_number = EXCLUDED.employee_number
 WHERE persons_copy.version < EXCLUDED.version;
 
 -- name: DeletePerson :exec
@@ -125,8 +126,10 @@ UPDATE absence_types SET name = $2, behaviour = $3, employee_request = $4, activ
 WHERE id = $1;
 
 -- name: SetEntitlement :exec
-INSERT INTO leave_entitlements (employment_id, year, days) VALUES ($1, $2, $3)
-ON CONFLICT (employment_id, year) DO UPDATE SET days = EXCLUDED.days;
+INSERT INTO leave_entitlements (employment_id, year, days, carried_over_minutes, used_outside_minutes, on_demand_used_outside)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (employment_id, year) DO UPDATE SET days = EXCLUDED.days, carried_over_minutes = EXCLUDED.carried_over_minutes,
+    used_outside_minutes = EXCLUDED.used_outside_minutes, on_demand_used_outside = EXCLUDED.on_demand_used_outside;
 
 -- name: EntitlementsOf :many
 SELECT * FROM leave_entitlements WHERE employment_id = $1;
@@ -180,3 +183,10 @@ DELETE FROM time_bank_copy WHERE employment_id = $1;
 
 -- name: TimeBankOf :many
 SELECT * FROM time_bank_copy WHERE employment_id = $1;
+
+-- name: EmploymentByNumberAndStart :many
+SELECT e.* FROM employments_copy e JOIN persons_copy p ON p.id = e.person_id
+WHERE p.employee_number = sqlc.arg(employee_number)::text AND e.start_date = sqlc.arg(start_date)::date;
+
+-- name: PersonByNumberExists :one
+SELECT EXISTS (SELECT 1 FROM persons_copy WHERE employee_number = sqlc.arg(employee_number)::text);

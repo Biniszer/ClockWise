@@ -101,6 +101,45 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/imports/entitlements:
+    post:
+      operationId: importEntitlements
+      description: >-
+        Upserts leave pools (D-072) from a CSV (UTF-8, header) or XLSX (first sheet) file in one transaction: columns
+        employeeNumber, employmentFrom, year, days and the optional opening balance carriedOver, usedOutside (like 10d 4h)
+        and onDemandUsedOutside. With dryRun the result is a preview; the import needs the counts of the confirmed preview
+        (other counts: 409 import_changed); any row with an error rejects the file (422 with the preview).
+      parameters:
+        - { name: dryRun, in: query, schema: { type: boolean } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                acknowledgedCounts: { type: string, description: JSON ImportCounts of the confirmed preview; required unless dryRun. }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: Preview (dryRun) or result
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ImportPreview'
+                  - $ref: '#/components/schemas/ImportResult'
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422':
+          description: Rows with errors; nothing saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportPreview' }
   /v1/absences/preview:
     post:
       operationId: previewAbsence
@@ -275,6 +314,42 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Absence' }
   schemas:
+    ImportCounts:
+      type: object
+      required: [create, update, unchanged, error]
+      properties:
+        create: { type: integer }
+        update: { type: integer }
+        unchanged: { type: integer }
+        error: { type: integer }
+    ImportFieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field: { type: string }
+        code: { type: string, description: 'required, invalid, unknown_person, unknown_employment, duplicate_row, forbidden' }
+    ImportPreviewRow:
+      type: object
+      required: [row, employeeNumber, action, changes, errors]
+      properties:
+        row: { type: integer, description: Row number in the file (header = 1). }
+        employeeNumber: { type: string }
+        action: { type: string, enum: [create, update, unchanged, error] }
+        changes: { type: array, items: { type: string } }
+        errors: { type: array, items: { $ref: '#/components/schemas/ImportFieldError' } }
+    ImportPreview:
+      type: object
+      required: [rows, counts]
+      properties:
+        rows: { type: array, items: { $ref: '#/components/schemas/ImportPreviewRow' } }
+        counts: { $ref: '#/components/schemas/ImportCounts' }
+    ImportResult:
+      type: object
+      required: [created, updated, unchanged]
+      properties:
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
     Problem:
       type: object
       required: [type, title, status, code, traceId]
@@ -337,8 +412,12 @@ components:
     Entitlement:
       type: object
       required: [days]
+      description: Leave pool of a year in whole days after proportions (D-072); hours = days × 8 h or × a lower daily norm. The opening balance (carriedOverMinutes, usedOutsideMinutes, onDemandUsedOutside) is set once, at go-live or hire.
       properties:
         days: { type: integer, minimum: 0, maximum: 100 }
+        carriedOverMinutes: { type: integer, minimum: 0, description: Carry-over from the previous year; replaces the computed one. }
+        usedOutsideMinutes: { type: integer, minimum: 0, default: 0, description: Used this year outside ClockWise (previous employer or before go-live). }
+        onDemandUsedOutside: { type: integer, minimum: 0, maximum: 4, default: 0, description: Days on demand used this year outside ClockWise (art. 167³ KP). }
     Clock: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
     AbsenceRequest:
       type: object
@@ -449,11 +528,12 @@ components:
         reason: { type: string, minLength: 1, maxLength: 1000 }
     PoolBalance:
       type: object
-      required: [entitledMinutes, carryOverMinutes, carryOverDeadline, usedMinutes, remainingMinutes, entitlementSet]
+      required: [entitledMinutes, carryOverMinutes, carryOverDeadline, usedOutsideMinutes, usedMinutes, remainingMinutes, entitlementSet]
       properties:
         entitledMinutes: { type: integer }
         carryOverMinutes: { type: integer }
         carryOverDeadline: { type: string, format: date }
+        usedOutsideMinutes: { type: integer }
         usedMinutes: { type: integer }
         remainingMinutes: { type: integer }
         entitlementSet: { type: boolean }

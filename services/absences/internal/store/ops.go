@@ -96,7 +96,7 @@ func (s *Store) SaveType(ctx context.Context, actor uuid.UUID, t absences.Type, 
 	return t, err
 }
 
-func (s *Store) SetEntitlement(ctx context.Context, actor, employment uuid.UUID, year, days int) error {
+func (s *Store) SetEntitlement(ctx context.Context, actor, employment uuid.UUID, year int, ent absences.Entitlement) error {
 	return s.inTx(ctx, func(tx pgx.Tx, q *db.Queries) error {
 		e, w, err := s.employment(ctx, q, employment)
 		if err != nil {
@@ -109,7 +109,7 @@ func (s *Store) SetEntitlement(ctx context.Context, actor, employment uuid.UUID,
 		if !a.covers(PermissionEntitlement, e, time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)) {
 			return ErrForbidden
 		}
-		if err := q.SetEntitlement(ctx, db.SetEntitlementParams{EmploymentID: employment, Year: int32(year), Days: int32(days)}); err != nil { //nolint:gosec
+		if err := q.SetEntitlement(ctx, entitlementParams(employment, year, ent)); err != nil {
 			return err
 		}
 		return push.Notify(ctx, tx, []uuid.UUID{e.Person})
@@ -516,4 +516,14 @@ func (s *Store) Cancel(ctx context.Context, actor, id uuid.UUID, reason string) 
 		return "cancel", true, nil, nil
 	})
 	return v, err
+}
+
+func entitlementParams(employment uuid.UUID, year int, ent absences.Entitlement) db.SetEntitlementParams {
+	p := db.SetEntitlementParams{EmploymentID: employment, Year: int32(year), Days: int32(ent.Days), //nolint:gosec
+		UsedOutsideMinutes: int32(ent.UsedOutside), OnDemandUsedOutside: int32(ent.OnDemandOutside)} //nolint:gosec
+	if ent.CarriedOver != nil {
+		v := int32(*ent.CarriedOver) //nolint:gosec
+		p.CarriedOverMinutes = &v
+	}
+	return p
 }

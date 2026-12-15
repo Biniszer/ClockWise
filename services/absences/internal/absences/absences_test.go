@@ -42,7 +42,11 @@ func ctxFor(t *testing.T, fte Fraction, plans map[time.Time]int, entitlements ma
 	for i := range others {
 		others[i].Employment = e.ID
 	}
-	return Context{Employment: e, Types: types, Others: others, Entitlements: entitlements, Calendar: cal}
+	ents := map[int]Entitlement{}
+	for y, days := range entitlements {
+		ents[y] = Entitlement{Days: days}
+	}
+	return Context{Employment: e, Types: types, Others: others, Entitlements: ents, Calendar: cal}
 }
 
 func absence(ty Type, from, to time.Time) Absence {
@@ -79,21 +83,30 @@ func TestT22LeaveUsesPlannedHours(t *testing.T) {
 	}
 }
 
-func TestT23HalfTimePool(t *testing.T) {
+func TestT23PoolIsDaysAfterProportionTimesEightHours(t *testing.T) {
 	t.Parallel()
-	c := ctxFor(t, Fraction{1, 2}, nil, map[int]int{2026: 26})
-	if got := c.Employment.PoolMinutes(2026, 26); got != 104*60 {
-		t.Fatalf("pool = %d min, want 104 h", got)
+	for _, c := range []struct {
+		fte  Fraction
+		days int
+		want int
+	}{{Fraction{1, 2}, 13, 104 * 60}, {Fraction{3, 4}, 20, 160 * 60}, {Fraction{1, 1}, 26, 208 * 60}} {
+		ctx := ctxFor(t, c.fte, nil, nil)
+		if got := ctx.Employment.PoolMinutes(2026, c.days); got != c.want {
+			t.Errorf("%v × %d days = %d min, want %d", c.fte, c.days, got, c.want)
+		}
 	}
 }
 
-func TestPoolFollowsFteChangeDuringYear(t *testing.T) {
+func TestLeaveDayFollowsALowerDailyNorm(t *testing.T) {
 	t.Parallel()
 	c := ctxFor(t, Fraction{1, 1}, nil, nil)
-	c.Employment.Fte = append(c.Employment.Fte, Entry[Fraction]{From: d(2026, 7, 1), Value: Fraction{1, 2}})
-	want := ceilHour(26 * (181.0/365*480 + 184.0/365*240))
-	if got := c.Employment.PoolMinutes(2026, 26); got != want {
-		t.Fatalf("pool = %d, want %d", got, want)
+	c.Employment.Norm = []Entry[int]{{From: d(2020, 1, 1), Value: 420}}
+	if got := c.Employment.PoolMinutes(2026, 20); got != 20*420 {
+		t.Fatalf("pool = %d, want 20 × 7 h", got)
+	}
+	c.Employment.Norm = []Entry[int]{{From: d(2020, 1, 1), Value: 600}}
+	if got := c.Employment.PoolMinutes(2026, 20); got != 20*480 {
+		t.Fatalf("pool = %d, want 20 × 8 h for a longer norm", got)
 	}
 }
 
@@ -223,5 +236,44 @@ func TestOverlapBlocked(t *testing.T) {
 	}
 	if !slices.Contains(r.Blocks, BlockOverlap) {
 		t.Fatalf("blocks = %v", r.Blocks)
+	}
+}
+
+func TestOpeningBalanceReplacesCarryOverAndCountsUsageOutside(t *testing.T) {
+	t.Parallel()
+	used := absence(leave, d(2025, 6, 2), d(2025, 7, 7))
+	used.State = Approved
+	c := ctxFor(t, Fraction{1, 1}, nil, nil, used)
+	carried := 5 * 480
+	c.Entitlements = map[int]Entitlement{2025: {Days: 26, CarriedOver: &carried}, 2026: {Days: 26, UsedOutside: 3 * 480}}
+	b, err := Balance(c, 2026)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.CarryOver != 5*480 || b.UsedOutside != 3*480 || b.Remaining != (5+26-3)*480 {
+		t.Fatalf("balance = %+v, want carry 5 days (5 + 26 - 26 used in 2025), 3 days outside", b)
+	}
+	explicit := 2 * 480
+	c.Entitlements[2026] = Entitlement{Days: 26, CarriedOver: &explicit, UsedOutside: 3 * 480}
+	r, err := Evaluate(c, absence(leave, d(2026, 10, 5), d(2026, 10, 5)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := Balance(c, 2026); b.CarryOver != explicit || slices.Contains(codes(r.Warnings), CarryOverOverdue) {
+		t.Fatalf("carry over %d, warnings %v: the outside usage takes the carry-over first", b.CarryOver, codes(r.Warnings))
+	}
+}
+
+func TestOnDemandCountsDaysUsedOutside(t *testing.T) {
+	t.Parallel()
+	inside := []Absence{absence(onDemand, d(2026, 3, 2), d(2026, 3, 2)), absence(onDemand, d(2026, 3, 3), d(2026, 3, 3))}
+	c := ctxFor(t, Fraction{1, 1}, nil, map[int]int{2026: 26}, inside...)
+	c.Entitlements[2026] = Entitlement{Days: 26, OnDemandOutside: 2}
+	r, err := Evaluate(c, absence(onDemand, d(2026, 3, 4), d(2026, 3, 4)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(r.Blocks, BlockOnDemand) {
+		t.Fatalf("blocks = %v, want the fifth on-demand day of the year blocked", r.Blocks)
 	}
 }
