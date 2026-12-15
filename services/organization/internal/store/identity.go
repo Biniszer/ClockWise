@@ -379,7 +379,7 @@ func (s *Store) SetAccountBlocked(ctx context.Context, id uuid.UUID, blocked boo
 			return notFound("person", id, err)
 		}
 		p = person(row)
-		next := organization.AccountInvited // unblocked: the job or the poller promotes it to active
+		next := organization.AccountInvited
 		switch {
 		case blocked && p.Account == organization.AccountBlocked, !blocked && p.Account != organization.AccountBlocked:
 			return nil
