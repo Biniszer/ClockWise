@@ -205,6 +205,31 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
+  /v1/badges/print:
+    post:
+      operationId: printBadges
+      description: >-
+        PDF of badge cards (85.6 × 54 mm) with the newest valid plastic badge of each person; persons without one are
+        skipped and counted in X-Badges-Skipped. Needs badge.manage over every person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BadgePrint' }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: PDF
+          headers:
+            X-Badges-Skipped: { schema: { type: integer }, description: Persons without a valid plastic badge. }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/persons/{id}/badges:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -922,6 +947,15 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Device' }
   schemas:
+    BadgePrint:
+      type: object
+      required: [layout]
+      description: Exactly one of personIds and departmentId.
+      properties:
+        personIds: { type: array, items: { type: string, format: uuid }, minItems: 1, maxItems: 1000 }
+        departmentId: { type: string, format: uuid }
+        includeSubtree: { type: boolean }
+        layout: { type: string, enum: [a4, card] }
     ImportCounts:
       type: object
       required: [create, update, unchanged, error]
