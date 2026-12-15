@@ -282,8 +282,6 @@ async fn execute_chunk(
     Ok(())
 }
 
-/// Benchmark only (`bench-closing`): closes the periods containing `day` despite blocking issues, so that
-/// reports can be measured over a contiguous closed prefix. Skips ended-later, already closed and own periods.
 #[doc(hidden)]
 pub async fn close_ignoring_blocks(
     pool: &PgPool,
