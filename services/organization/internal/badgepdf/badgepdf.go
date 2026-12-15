@@ -1,5 +1,3 @@
-// Package badgepdf renders badge cards (85.6 × 54 mm) as a PDF: an A4 sheet to cut or one card per page for a PVC
-// card printer (brief 53).
 package badgepdf
 
 import (
@@ -46,7 +44,6 @@ const (
 	qrPixels     = 600
 )
 
-// Render draws the cards in order; a4 puts PerSheet cards on a page with thin cutting borders.
 func Render(cards []Card, layout Layout) ([]byte, error) {
 	logo, err := png.Decode(bytes.NewReader(logoPNG))
 	if err != nil {
@@ -123,7 +120,6 @@ func drawCard(pdf *gopdf.GoPdf, c Card, x, y float64, logo image.Image) error {
 	return nil
 }
 
-// fit sets the largest font size up to size at which text fits the width.
 func fit(pdf *gopdf.GoPdf, text string, size, width float64) error {
 	for ; size > 5; size -= 0.5 {
 		if err := pdf.SetFont("dejavu", "", size); err != nil {

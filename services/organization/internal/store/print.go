@@ -12,7 +12,6 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 )
 
-// PersonsOfDepartment lists the persons with an employment active today in the department (and its subtree).
 func (s *Store) PersonsOfDepartment(ctx context.Context, department uuid.UUID, subtree bool) ([]uuid.UUID, error) {
 	q := db.New(s.pool)
 	if _, err := q.GetDepartment(ctx, department); err != nil {
@@ -47,7 +46,6 @@ func (s *Store) PersonsOfDepartment(ctx context.Context, department uuid.UUID, s
 	return persons, nil
 }
 
-// BadgeCards returns a card per person with the newest valid plastic badge; persons without one are counted as skipped.
 func (s *Store) BadgeCards(ctx context.Context, persons []uuid.UUID) ([]badgepdf.Card, int, error) {
 	q := db.New(s.pool)
 	statuses, err := s.keyStatuses(ctx, q)
