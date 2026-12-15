@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,22 +22,25 @@ import (
 )
 
 type Store struct {
-	pool        *pgxpool.Pool
-	now         func() time.Time
-	drift       time.Duration
-	multiDevice time.Duration
-	Window      partitions.Window
+	pool         *pgxpool.Pool
+	now          func() time.Time
+	drift        time.Duration
+	multiDevice  time.Duration
+	Window       partitions.Window
+	touched      *sync.Map
+	SilenceHours int
 }
 
 var PartitionedTables = []string{"attendance_events"}
 
 const (
-	DefaultDrift       = 2 * time.Minute
-	DefaultMultiDevice = 10 * time.Minute
+	DefaultDrift        = 2 * time.Minute
+	DefaultMultiDevice  = 10 * time.Minute
+	DefaultSilenceHours = 24
 )
 
 func New(pool *pgxpool.Pool, now func() time.Time, drift, multiDevice time.Duration) *Store {
-	return &Store{pool: pool, now: now, drift: drift, multiDevice: multiDevice, Window: partitions.Default}
+	return &Store{pool: pool, now: now, drift: drift, multiDevice: multiDevice, Window: partitions.Default, touched: &sync.Map{}, SilenceHours: DefaultSilenceHours}
 }
 
 var (

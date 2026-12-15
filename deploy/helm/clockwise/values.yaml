@@ -152,6 +152,8 @@ services:
     command: [serve]
     port: 8102
     memory: 256Mi
+    env:
+      ATTENDANCE_DEVICE_SILENCE_HOURS: "24"
   schedules:
     placement: {}
     command: [serve]

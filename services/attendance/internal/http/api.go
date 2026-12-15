@@ -66,6 +66,9 @@ func (a API) device(w http.ResponseWriter, r *http.Request) (store.Device, bool)
 		fail(w, r, err)
 		return store.Device{}, false
 	}
+	if err := a.store.TouchDevice(r.Context(), id, false); err != nil {
+		slog.WarnContext(r.Context(), "device contact not recorded", "device", id, "error", err)
+	}
 	return d, true
 }
 
@@ -124,6 +127,9 @@ func (a API) SubmitKioskEvents(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	if err := a.store.TouchDevice(r.Context(), device.ID, true); err != nil {
+		slog.WarnContext(r.Context(), "device batch not recorded", "device", device.ID, "error", err)
 	}
 	out := api.KioskBatchResult{Results: make([]api.KioskEventResult, 0, len(results))}
 	for _, res := range results {
@@ -202,6 +208,28 @@ func (a API) ListAnomalies(w http.ResponseWriter, r *http.Request, params api.Li
 		}
 		out.Items = append(out.Items, api.Anomaly{EventId: x.Event, PersonId: x.Person, FirstName: x.FirstName, LastName: x.LastName,
 			Kind: api.Kind(x.Kind), At: x.At, DeviceId: x.Device})
+	}
+	reply(w, http.StatusOK, out)
+}
+
+func (a API) ListDeviceContacts(w http.ResponseWriter, r *http.Request, params api.ListDeviceContactsParams) {
+	actor, _ := auth.Person(r.Context())
+	if len(params.Id) == 0 || len(params.Id) > 500 {
+		problem(w, r, http.StatusBadRequest, "validation", "1 to 500 device ids")
+		return
+	}
+	found, err := a.store.DeviceContacts(r.Context(), actor, params.Id)
+	if errors.Is(err, store.ErrForbidden) {
+		problem(w, r, http.StatusForbidden, "forbidden", "")
+		return
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.DeviceContacts{SilenceHours: a.store.SilenceHours, Items: make([]api.DeviceContact, 0, len(found))}
+	for _, c := range found {
+		out.Items = append(out.Items, api.DeviceContact{DeviceId: c.Device, LastContactAt: c.LastSeen, LastBatchAt: c.LastBatch})
 	}
 	reply(w, http.StatusOK, out)
 }
