@@ -76,7 +76,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let forced =
                 adapters::closings::close_ignoring_blocks(&pool, actor, &blocked, day, job, today)
                     .await?;
-            println!("{YEAR}-{month:02}\tforced despite blocks: {forced} of {}", blocked.len());
+            println!(
+                "{YEAR}-{month:02}\tforced despite blocks: {forced} of {}",
+                blocked.len()
+            );
         }
     }
     times.sort_by(f64::total_cmp);
