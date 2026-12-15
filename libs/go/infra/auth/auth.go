@@ -97,7 +97,6 @@ func (k *KeySet) fetch(ctx context.Context) (jose.JSONWebKeySet, error) {
 	return keys, nil
 }
 
-// ErrBlocked is returned by a Resolver for a known subject whose account is blocked.
 var ErrBlocked = errors.New("account blocked")
 
 type Resolver func(ctx context.Context, subject string) (uuid.UUID, bool, error)

@@ -44,7 +44,6 @@ type Page struct {
 	Cursor string
 }
 
-// inTxWith runs fn in a transaction committed when fn succeeds.
 func (s *Store) inTxWith(ctx context.Context, fn func(tx pgx.Tx) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

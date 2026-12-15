@@ -370,8 +370,6 @@ func nonEmpty(s string) *string {
 	return &s
 }
 
-// SetAccountBlocked blocks or unblocks the account of a person. Blocking takes effect at once in every service
-// holding a copy of identities; the identity provider follows through a sync_block job.
 func (s *Store) SetAccountBlocked(ctx context.Context, id uuid.UUID, blocked bool) (organization.Person, bool, error) {
 	var p organization.Person
 	changed := false
@@ -415,8 +413,6 @@ func (s *Store) SetAccountBlocked(ctx context.Context, id uuid.UUID, blocked boo
 	return p, changed, err
 }
 
-// syncBlock brings the identity provider in line with the current block state of the person (the job does not say
-// which way, so a block followed by an unblock never leaves the user deactivated).
 func (s *Store) syncBlock(ctx context.Context, q *db.Queries, job db.IdpJob, provider IdentityProvider, publish func(events.Event, error) error) error {
 	if job.PersonID == nil {
 		return q.DeleteIdpJob(ctx, job.ID)
@@ -475,8 +471,6 @@ func syncSubject(ctx context.Context, provider IdentityProvider, subject string,
 	return idp.Activated(methods), err
 }
 
-// ActivateInvitedAccounts asks the identity provider about every invited account and marks the ones that finished
-// activation (password with a second factor, or a passkey) as active.
 func (s *Store) ActivateInvitedAccounts(ctx context.Context, provider IdentityProvider) error {
 	rows, err := db.New(s.pool).InvitedSubjects(ctx)
 	if err != nil {

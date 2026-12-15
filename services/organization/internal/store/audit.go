@@ -13,8 +13,6 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 )
 
-// Audit of role assignments and role permissions (brief 52, D-021): written in the transaction of the change; the
-// actor comes from the request context (none for the CLI bootstrap).
 type AuditEntry struct {
 	ID              uuid.UUID
 	At              time.Time
@@ -60,7 +58,6 @@ func audit(ctx context.Context, q *db.Queries, kind string, target uuid.UUID, su
 	return nil
 }
 
-// assignmentAudit records a change of an assignment of the employment's person.
 func assignmentAudit(ctx context.Context, q *db.Queries, employment, target uuid.UUID, before, after any) error {
 	e, err := q.GetEmployment(ctx, employment)
 	if err != nil {
@@ -69,7 +66,6 @@ func assignmentAudit(ctx context.Context, q *db.Queries, employment, target uuid
 	return audit(ctx, q, "assignment", target, &e.PersonID, before, after)
 }
 
-// ListAudit pages the audit newest first; person narrows to changes of that person's assignments.
 func (s *Store) ListAudit(ctx context.Context, person *uuid.UUID, page Page) ([]AuditEntry, string, error) {
 	before, err := afterID(page.Cursor)
 	if err != nil {

@@ -17,7 +17,6 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
-// formOverhead leaves room for the multipart envelope and the other fields around a file of the maximum size.
 const formOverhead = 64 << 10
 
 func (a API) ImportPersons(w http.ResponseWriter, r *http.Request, params api.ImportPersonsParams) {
@@ -101,7 +100,6 @@ func preview(out store.ImportOutcome) api.ImportPreview {
 	return p
 }
 
-// readSheet reads a UTF-8 CSV with a header (comma or semicolon) or the first sheet of an XLSX file.
 func readSheet(file io.Reader) ([][]string, error) {
 	raw, err := io.ReadAll(file)
 	if err != nil {
@@ -122,8 +120,6 @@ func readSheet(file io.Reader) ([][]string, error) {
 	return records, nil
 }
 
-// readXLSX reads raw cell values so that dates come as serial numbers (converted for from / to) and fractions are not
-// reformatted; the unzipped size is bounded against zip bombs.
 func readXLSX(raw []byte) ([][]string, error) {
 	f, err := excelize.OpenReader(bytes.NewReader(raw), excelize.Options{RawCellValue: true, UnzipSizeLimit: 64 << 20})
 	if err != nil {

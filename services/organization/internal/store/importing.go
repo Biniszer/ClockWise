@@ -47,15 +47,11 @@ type ImportOutcome struct {
 type ImportOptions struct {
 	CreateAccounts bool
 	Apply          bool
-	// Acknowledged are the counts of the preview the user confirmed; ignored for a preview.
-	Acknowledged ImportCounts
+	Acknowledged   ImportCounts
 }
 
 var errPreviewOnly = errors.New("preview only")
 
-// Import upserts persons by employee number and their employments by start date in one transaction. A preview runs
-// the same path and rolls back, so the result of the import equals its preview. Any row with an error rolls back the
-// whole file; so do counts other than the acknowledged ones (ErrImportChanged).
 func (s *Store) Import(ctx context.Context, rows []organization.ImportRow, opt ImportOptions) (ImportOutcome, error) {
 	var out ImportOutcome
 	err := s.inTxWith(ctx, func(tx pgx.Tx) error {
@@ -113,8 +109,6 @@ func (s *Store) Import(ctx context.Context, rows []organization.ImportRow, opt I
 	return out, err
 }
 
-// importRow applies one row. Rule violations become field errors of the row (the transaction is rolled back anyway);
-// other errors abort the import.
 func (s *Store) importRow(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, r organization.ImportRow,
 	department uuid.UUID, opt ImportOptions, res *ImportedRow, out *ImportOutcome) error {
 	fail := func(field string, err error) error {
@@ -226,7 +220,6 @@ func importPerson(ctx context.Context, q *db.Queries, publish func(events.Event,
 	return p, false, changes, publish(personEvent(p))
 }
 
-// emailOf is the e-mail of the row: kept when the column is absent, cleared by an empty cell.
 func emailOf(r organization.ImportRow, current organization.Opt[string]) organization.Opt[string] {
 	switch {
 	case r.Email == nil:
@@ -300,8 +293,6 @@ func importEmployment(ctx context.Context, q *db.Queries, publish func(events.Ev
 	return changes, publish(employmentEvent(e))
 }
 
-// importInSavepoint applies a row in its own savepoint: a row with an error leaves nothing behind and does not abort
-// the transaction (a unique violation in Postgres would).
 func (s *Store) importInSavepoint(ctx context.Context, tx pgx.Tx, r organization.ImportRow, department uuid.UUID,
 	opt ImportOptions, res *ImportedRow, out *ImportOutcome) error {
 	sp, err := tx.Begin(ctx)

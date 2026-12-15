@@ -304,7 +304,6 @@ func retiredDevices(ctx context.Context, s *store.Store) error {
 	}
 }
 
-// invitedAccounts marks invited accounts that finished activation in Zitadel as active (brief 52-B).
 func invitedAccounts(ctx context.Context, s *store.Store, provider store.IdentityProvider) error {
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
