@@ -64,7 +64,11 @@ pub(super) struct DepartmentSettlements {
     counts: Counts,
 }
 
-async fn subtree(pool: &PgPool, root: Uuid, day: Date) -> Result<Option<BTreeSet<Uuid>>, ApiError> {
+pub(super) async fn subtree(
+    pool: &PgPool,
+    root: Uuid,
+    day: Date,
+) -> Result<Option<BTreeSet<Uuid>>, ApiError> {
     let departments: Vec<(Uuid, Option<Uuid>)> =
         sqlx::query!(r#"SELECT id, data AS "data: Jsonb<DepartmentData>" FROM departments_copy"#)
             .fetch_all(pool)

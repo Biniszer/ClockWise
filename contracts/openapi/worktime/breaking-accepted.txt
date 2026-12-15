@@ -1,0 +1,4 @@
+PUT /v1/departments/{id}/policy added `#/components/schemas/PolicyImpact, subschema #1` to the response body `oneOf` list for the response status `200`
+PUT /v1/departments/{id}/policy the response's body `type` changed from `array<object>` to `any` for status `200`
+PUT /v1/employments/{id}/policy added `#/components/schemas/PolicyImpact, subschema #1` to the response body `oneOf` list for the response status `200`
+PUT /v1/employments/{id}/policy the response's body `type` changed from `array<object>` to `any` for status `200`

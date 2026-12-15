@@ -300,7 +300,11 @@ async fn decide(
             "/v1/correction-requests/{}",
             request["id"].as_str().unwrap()
         ),
-        Some(json!({ "decision": decision })),
+        Some(if decision == "reject" {
+            json!({ "decision": decision, "reason": "termin zajęty" })
+        } else {
+            json!({ "decision": decision })
+        }),
         version,
     )
     .await;
@@ -519,11 +523,30 @@ async fn w18_stale_request_cannot_be_approved_but_can_be_rejected() {
         (current["state"].as_str(), etag.as_deref()),
         (Some("submitted"), Some("\"1\""))
     );
+    let path = format!(
+        "/v1/correction-requests/{}",
+        request["id"].as_str().unwrap()
+    );
+    let (status, body, _) = call(
+        &pool,
+        PIOTR,
+        "PATCH",
+        &path,
+        Some(json!({ "decision": "reject", "reason": "  " })),
+        Some("\"1\""),
+    )
+    .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "reason_required")
+    );
     let (status, body) = decide(&pool, PIOTR, &request, "reject", Some("\"1\"")).await;
     assert_eq!(
         (status, body["state"].as_str()),
         (StatusCode::OK, Some("rejected"))
     );
+    let (_, seen, _) = call(&pool, ANNA, "GET", &path, None, None).await;
+    assert_eq!(seen["rejectionReason"].as_str(), Some("termin zajęty"));
 }
 
 #[tokio::test]
@@ -761,4 +784,143 @@ async fn pt06_correction_outside_partitions_is_refused_and_retry_is_idempotent()
         assert!(status.is_success(), "{status} {body}");
     }
     assert_eq!(correction_count(&pool).await, 1);
+}
+
+#[tokio::test]
+async fn original_events_show_which_correction_cancelled_them() {
+    let (_pg, pool) = setup().await;
+    let (status, correction) = correct(&pool, PIOTR, ANNA, cancel(ANNA_IN)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let path = format!(
+        "/v1/persons/{}/attendance-events?from=2026-02-10&to=2026-02-11",
+        id(ANNA)
+    );
+
+    let (status, body, _) = call(&pool, PIOTR, "GET", &path, None, None).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    let first = items
+        .iter()
+        .find(|e| e["id"] == json!(id(ANNA_IN)))
+        .unwrap();
+    assert_eq!(first["cancelledBy"], correction["id"]);
+    assert!(
+        items
+            .iter()
+            .filter(|e| e["id"] != json!(id(ANNA_IN)))
+            .all(|e| e["cancelledBy"].is_null())
+    );
+    let (status, _, _) = call(&pool, OLA, "GET", &path, None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn department_overview_counts_pending_requests_in_scope() {
+    let (_pg, pool) = setup().await;
+    submit(&pool, ANNA, cancel(ANNA_IN)).await;
+    let path = format!(
+        "/v1/departments/{}/overview?periodContaining=2026-02-10",
+        id(PRODUCTION)
+    );
+
+    let (status, body, _) = call(&pool, PIOTR, "GET", &path, None, None).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().unwrap();
+    let employments: Vec<&Value> = items.iter().map(|i| &i["employmentId"]).collect();
+    assert!(employments.contains(&&json!(id(11))) && employments.contains(&&json!(id(12))));
+    assert!(!employments.contains(&&json!(id(14))));
+    let anna = items
+        .iter()
+        .find(|i| i["employmentId"] == json!(id(11)))
+        .unwrap();
+    assert_eq!(anna["pendingRequests"], 1);
+    assert!(anna["today"]["state"].is_string());
+    assert!(anna["period"]["start"].is_string());
+    let (status, _, _) = call(&pool, OLA, "GET", &path, None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn policy_changes_in_the_past_need_the_permission_and_the_seen_impact() {
+    let (_pg, pool) = setup().await;
+    let mut conn = pool.acquire().await.unwrap();
+    copies::upsert_roles(
+        &mut conn,
+        &[
+            v(Role {
+                id: id(310),
+                permissions: vec!["policy.configure".to_owned()],
+            }),
+            v(Role {
+                id: id(311),
+                permissions: vec!["policy.configure".to_owned(), "policy.edit_past".to_owned()],
+            }),
+        ],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    grant(&pool, 410, 15, 310, Scope::Organization).await;
+    grant(&pool, 411, 14, 311, Scope::Organization).await;
+    let content = serde_json::to_value(sample_policy(true)).unwrap();
+    let path = format!("/v1/policies/{}/versions", id(200));
+    let body = json!({ "validFrom": "2026-01-01", "content": content });
+
+    let (status, refused, _) = call(&pool, EWA, "POST", &path, Some(body.clone()), None).await;
+    assert_eq!(
+        (status, code(&refused)),
+        (StatusCode::FORBIDDEN, "edit_past_forbidden")
+    );
+    let (status, impact, _) = call(
+        &pool,
+        HR,
+        "POST",
+        &format!("{path}?dryRun=true"),
+        Some(body.clone()),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{impact}");
+    assert_eq!(
+        impact,
+        json!({ "affectedEmployments": 5, "closedPeriods": 0 })
+    );
+    let (status, stale, _) = call(
+        &pool,
+        HR,
+        "POST",
+        &path,
+        Some(json!({ "validFrom": "2026-01-01", "content": content,
+        "acknowledgedImpact": { "affectedEmployments": 4, "closedPeriods": 0 } })),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, code(&stale)),
+        (StatusCode::CONFLICT, "impact_changed")
+    );
+    let (status, _, _) = call(
+        &pool,
+        HR,
+        "POST",
+        &path,
+        Some(json!({ "validFrom": "2026-01-01", "content": content,
+        "acknowledgedImpact": impact })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _, _) = call(
+        &pool,
+        EWA,
+        "POST",
+        &path,
+        Some(json!({ "validFrom": "2099-01-01", "content": content })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
 }

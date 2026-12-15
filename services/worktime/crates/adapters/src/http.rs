@@ -24,6 +24,8 @@ use crate::policies::{self, Refusal, Target};
 
 mod changes;
 mod corrections;
+mod events;
+mod overview;
 mod settlements;
 
 #[derive(utoipa::OpenApi)]
@@ -116,6 +118,8 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
         .routes(routes!(employment_timeline))
         .routes(routes!(calculation))
         .routes(routes!(changes::person_changes))
+        .routes(routes!(events::original_events))
+        .routes(routes!(overview::department_overview))
         .routes(routes!(
             corrections::create_correction,
             corrections::list_corrections
@@ -162,6 +166,67 @@ impl IntoResponse for crate::access::Unauthenticated {
     }
 }
 
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+struct DryRun {
+    dry_run: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct PolicyImpact {
+    affected_employments: i64,
+    closed_periods: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+enum AssignResult {
+    Timeline(Vec<TimelineEntry>),
+    Impact(PolicyImpact),
+}
+
+async fn past_guard(
+    pool: &PgPool,
+    actor: Actor,
+    change: crate::load::PolicyChange,
+    from: civil::Date,
+    dry_run: bool,
+    acknowledged: Option<PolicyImpact>,
+) -> Result<Option<PolicyImpact>, ApiError> {
+    if matches!(actor, Actor::Trusted) && !dry_run {
+        return Ok(None);
+    }
+    let today = crate::access::today();
+    let impact = if from < today {
+        if let Actor::Person(a) = actor {
+            let model = crate::access::model(pool, a, &[]).await?;
+            if !crate::access::organization_wide(&model, a, "policy.edit_past") {
+                return Err(ApiError::Rule(StatusCode::FORBIDDEN, "edit_past_forbidden"));
+            }
+        }
+        let i = crate::load::policy_impact(pool, change, from, today)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        PolicyImpact {
+            affected_employments: i.employments,
+            closed_periods: i.closed_periods,
+        }
+    } else {
+        PolicyImpact {
+            affected_employments: 0,
+            closed_periods: 0,
+        }
+    };
+    if dry_run {
+        return Ok(Some(impact));
+    }
+    if from < today && acknowledged != Some(impact) {
+        return Err(ApiError::Rule(StatusCode::CONFLICT, "impact_changed"));
+    }
+    Ok(None)
+}
 async fn policy_admin(pool: &PgPool, actor: Actor) -> Result<(), ApiError> {
     match actor {
         Actor::Trusted => Ok(()),
@@ -308,6 +373,7 @@ struct NewVersion {
     #[schema(value_type = String, format = Date)]
     valid_from: civil::Date,
     content: PolicyVersion,
+    acknowledged_impact: Option<PolicyImpact>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -354,6 +420,7 @@ struct AssignPolicy {
     policy_id: Option<Uuid>,
     #[schema(value_type = String, format = Date)]
     from: civil::Date,
+    acknowledged_impact: Option<PolicyImpact>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -458,9 +525,11 @@ async fn get_policy(
     Ok(Json(policy_view(&pool, id).await?))
 }
 
-#[utoipa::path(post, path = "/v1/policies/{id}/versions", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/v1/policies/{id}/versions", params(("id" = Uuid, Path), DryRun),
     request_body = NewVersion, responses(
     (status = 201, body = Policy),
+    (status = 200, body = PolicyImpact),
+    (status = 403, body = Problem, content_type = "application/problem+json"),
     (status = 400, body = Problem, content_type = "application/problem+json"),
     (status = 404, body = Problem, content_type = "application/problem+json"),
     (status = 409, body = Problem, content_type = "application/problem+json"),
@@ -470,12 +539,25 @@ async fn add_version(
     State(pool): State<PgPool>,
     actor: Actor,
     PathId(id): PathId<Uuid>,
+    Query(dry): Query<DryRun>,
     Body(body): Body<NewVersion>,
-) -> Result<(StatusCode, Json<Policy>), ApiError> {
+) -> Result<Response, ApiError> {
     policy_admin(&pool, actor).await?;
+    if let Some(impact) = past_guard(
+        &pool,
+        actor,
+        crate::load::PolicyChange::Version(id),
+        body.valid_from,
+        dry.dry_run.unwrap_or(false),
+        body.acknowledged_impact,
+    )
+    .await?
+    {
+        return Ok(Json(impact).into_response());
+    }
     let version = checked(body)?;
     policies::add_version(&pool, id, &version).await??;
-    Ok((StatusCode::CREATED, Json(policy_view(&pool, id).await?)))
+    Ok((StatusCode::CREATED, Json(policy_view(&pool, id).await?)).into_response())
 }
 
 #[utoipa::path(post, path = "/v1/policies/{id}/archive", params(("id" = Uuid, Path)), responses(
@@ -498,16 +580,35 @@ async fn archive_policy(
 
 async fn assign(
     pool: &PgPool,
+    actor: Actor,
     target: Target,
+    dry_run: bool,
     body: AssignPolicy,
-) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+) -> Result<Json<AssignResult>, ApiError> {
+    let change = match target {
+        Target::Department(d) => crate::load::PolicyChange::Department(d),
+        Target::Employment(e) => crate::load::PolicyChange::Employment(e),
+    };
+    if let Some(impact) = past_guard(
+        pool,
+        actor,
+        change,
+        body.from,
+        dry_run,
+        body.acknowledged_impact,
+    )
+    .await?
+    {
+        return Ok(Json(AssignResult::Impact(impact)));
+    }
     let timeline = policies::assign(pool, target, body.policy_id, body.from).await??;
-    Ok(Json(timeline_view(timeline)))
+    Ok(Json(AssignResult::Timeline(timeline_view(timeline))))
 }
 
-#[utoipa::path(put, path = "/v1/departments/{id}/policy", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/v1/departments/{id}/policy", params(("id" = Uuid, Path), DryRun),
     request_body = AssignPolicy, responses(
-    (status = 200, body = Vec<TimelineEntry>),
+    (status = 200, body = AssignResult),
+    (status = 403, body = Problem, content_type = "application/problem+json"),
     (status = 400, body = Problem, content_type = "application/problem+json"),
     (status = 404, body = Problem, content_type = "application/problem+json"),
     (status = 409, body = Problem, content_type = "application/problem+json"),
@@ -516,20 +617,29 @@ async fn assign_department(
     State(pool): State<PgPool>,
     actor: Actor,
     PathId(id): PathId<Uuid>,
+    Query(dry): Query<DryRun>,
     Body(body): Body<AssignPolicy>,
-) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+) -> Result<Json<AssignResult>, ApiError> {
     policy_admin(&pool, actor).await?;
     if body.policy_id.is_none() {
         return Err(ApiError::Validation(
             "a department policy cannot be removed, only replaced".to_owned(),
         ));
     }
-    assign(&pool, Target::Department(id), body).await
+    assign(
+        &pool,
+        actor,
+        Target::Department(id),
+        dry.dry_run.unwrap_or(false),
+        body,
+    )
+    .await
 }
 
-#[utoipa::path(put, path = "/v1/employments/{id}/policy", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/v1/employments/{id}/policy", params(("id" = Uuid, Path), DryRun),
     request_body = AssignPolicy, responses(
-    (status = 200, body = Vec<TimelineEntry>),
+    (status = 200, body = AssignResult),
+    (status = 403, body = Problem, content_type = "application/problem+json"),
     (status = 400, body = Problem, content_type = "application/problem+json"),
     (status = 404, body = Problem, content_type = "application/problem+json"),
     (status = 409, body = Problem, content_type = "application/problem+json"),
@@ -538,10 +648,18 @@ async fn assign_employment(
     State(pool): State<PgPool>,
     actor: Actor,
     PathId(id): PathId<Uuid>,
+    Query(dry): Query<DryRun>,
     Body(body): Body<AssignPolicy>,
-) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
+) -> Result<Json<AssignResult>, ApiError> {
     policy_admin(&pool, actor).await?;
-    assign(&pool, Target::Employment(id), body).await
+    assign(
+        &pool,
+        actor,
+        Target::Employment(id),
+        dry.dry_run.unwrap_or(false),
+        body,
+    )
+    .await
 }
 
 #[utoipa::path(get, path = "/v1/departments/{id}/policy-timeline", params(("id" = Uuid, Path)),

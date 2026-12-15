@@ -33,7 +33,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .find_map(|a| a.strip_prefix("--months=").map(str::parse))
         .transpose()?
         .unwrap_or(11);
-    // closes blocked periods too (after the measured run), so bench-reports sees a contiguous closed prefix
     let force = args.iter().any(|a| a == "--force");
     let actor = grant_period_close(&pool).await?;
     let employments: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM employments_copy ORDER BY id")
