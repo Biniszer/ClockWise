@@ -8,8 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// Import of persons and employments (brief 52-A, screen 12).
-
 const (
 	ImportMaxRows  = 10_000
 	ImportMaxBytes = 5 << 20
@@ -27,8 +25,6 @@ type FieldError struct {
 	Code  string `json:"code"`
 }
 
-// ImportRow is one data row of the file. Email and To are nil when the column is absent (the value is kept), empty
-// when the cell is empty (the value is cleared).
 type ImportRow struct {
 	Row            int
 	EmployeeNumber string
@@ -47,8 +43,6 @@ var importColumns = []string{"employeeNumber", "firstName", "lastName", "login",
 
 var requiredColumns = []string{"employeeNumber", "firstName", "lastName", "department", "from", "fte"}
 
-// ParseImport reads the header row and the data rows (records[0] is the header; row numbers start at 2 as in a
-// spreadsheet). A missing required column fails the whole file.
 func ParseImport(records [][]string) ([]ImportRow, error) {
 	if len(records) == 0 {
 		return nil, invalid("the file is empty")
@@ -131,7 +125,6 @@ func ParseImport(records [][]string) ([]ImportRow, error) {
 	return rows, nil
 }
 
-// parseFraction accepts "1/2" and "0.5"; the result is reduced and in (0, 1].
 func parseFraction(s string) (Fraction, error) {
 	r, ok := new(big.Rat).SetString(strings.ReplaceAll(s, ",", "."))
 	if !ok || r.Sign() <= 0 || r.Cmp(big.NewRat(1, 1)) > 0 || !r.Num().IsInt64() || !r.Denom().IsInt64() {
@@ -147,8 +140,6 @@ func nonBlank(s string) *string {
 	return &s
 }
 
-// ResolveDepartment finds a department by id or by its path of names below the root on the given day
-// ("Produkcja/Linia 1"; an empty path or the root's name is the root).
 func ResolveDepartment(all []Department, ref string, on Date) (uuid.UUID, bool) {
 	if id, err := uuid.Parse(ref); err == nil {
 		for _, d := range all {
@@ -186,8 +177,6 @@ func ResolveDepartment(all []Department, ref string, on Date) (uuid.UUID, bool) 
 	return current.ID, true
 }
 
-// ApplyImport sets the starting department and FTE of an employment matched by its start date (later changes made on
-// the person's card stay) and, when given, its end. It returns the names of the changed fields.
 func (e *Employment) ApplyImport(department uuid.UUID, fte Fte, to *Opt[Date]) ([]string, error) {
 	var changes []string
 	if e.Axes.Department[0].Value != department {

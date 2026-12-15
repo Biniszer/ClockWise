@@ -128,7 +128,6 @@ func (a API) ownOrManage(r *http.Request, employment uuid.UUID) error {
 	return allow(e.PersonID == acc.Actor)
 }
 
-// notOwn refuses changes of the actor's own role assignments (brief 52).
 func (a API) notOwn(r *http.Request, employment uuid.UUID) (store.Access, organization.Employment, error) {
 	acc, err := a.access(r)
 	if err != nil {
@@ -144,8 +143,6 @@ func (a API) notOwn(r *http.Request, employment uuid.UUID) (store.Access, organi
 	return acc, e, nil
 }
 
-// grantable: no escalation (brief 52) — every permission of the role within the actor's own scope of it; nil scope =
-// the default one the store will assign.
 func (a API) grantable(r *http.Request, employment, role uuid.UUID, s *organization.Scope) error {
 	acc, e, err := a.notOwn(r, employment)
 	if err != nil {
@@ -167,8 +164,6 @@ func (a API) grantable(r *http.Request, employment, role uuid.UUID, s *organizat
 	return nil
 }
 
-// roleChange: no permission the actor does not hold may be added to a role, nor one the actor holds more narrowly than
-// an existing assignment of the role reaches; no role the actor holds may change (brief 52). id is nil for a new role.
 func (a API) roleChange(r *http.Request, id *uuid.UUID, added []string) error {
 	acc, err := a.access(r)
 	if err != nil {
@@ -187,7 +182,6 @@ func (a API) roleChange(r *http.Request, id *uuid.UUID, added []string) error {
 	}
 	held := acc.Permissions()
 	for _, p := range added {
-		// unknown permissions are left to the store (422 unknown_permission)
 		if slices.Contains(permissions.All, p) && !slices.Contains(before, p) && !slices.Contains(held, p) {
 			return organization.ErrEscalation
 		}
@@ -200,8 +194,6 @@ func (a API) roleChange(r *http.Request, id *uuid.UUID, added []string) error {
 	return nil
 }
 
-// coversAssignmentsOf: the actor covers permission in the scope of every assignment of the role.
-// One employment read per assignment; batch it if roles get thousands of assignments.
 func (a API) coversAssignmentsOf(r *http.Request, acc store.Access, role uuid.UUID, permission string) error {
 	pg := store.Page{Limit: 500}
 	for {

@@ -189,12 +189,8 @@ func (a Access) Permissions() []string {
 	return slices.Compact(out)
 }
 
-// HoldsRole reports whether the actor has the role through an employment active today.
 func (a Access) HoldsRole(role uuid.UUID) bool { return slices.Contains(a.roles, role) }
 
-// CoversScope reports whether granting permission with scope s to target stays within the actor's own scope of that
-// permission today (no escalation, brief 52): organization needs organization, self needs the target's employment,
-// departments need every department the scope reaches.
 func (a Access) CoversScope(permission string, s organization.Scope, target organization.Employment) bool {
 	all, ids := a.Departments(permission, a.today)
 	switch {
@@ -213,7 +209,6 @@ func (a Access) CoversScope(permission string, s organization.Scope, target orga
 	return true
 }
 
-// reach lists the departments a departments scope covers on day — the scope library answers it for a probe grant.
 func reach(departments []scope.Department, entries []organization.DepartmentScope, day organization.Date) []uuid.UUID {
 	t := day.Time()
 	probe := scope.Employment{ID: uuid.New(), Person: uuid.New(), Start: t}
@@ -235,8 +230,6 @@ type DepartmentAccess struct {
 	ViaDepartmentID *uuid.UUID
 }
 
-// DepartmentAccess lists the role assignments whose scope covers the department on day (tree of that day), held
-// through employments active today (assignments have no history, D-021); permission narrows to roles with it.
 func (s *Store) DepartmentAccess(ctx context.Context, department uuid.UUID, day organization.Date, permission string) ([]DepartmentAccess, error) {
 	q := db.New(s.pool)
 	if _, err := q.GetDepartment(ctx, department); err != nil {

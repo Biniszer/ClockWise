@@ -63,7 +63,6 @@ func CheckLogin(login string) error {
 	return nil
 }
 
-// HasAccount reports whether the person has an account in the identity provider.
 func (s AccountState) HasAccount() bool {
 	return s == AccountInvited || s == AccountActive || s == AccountBlocked
 }

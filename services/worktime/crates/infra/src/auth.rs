@@ -20,7 +20,6 @@ use crate::server::problem;
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 const LEEWAY: u64 = 60;
 
-/// What a token subject resolves to in the copy of identities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resolved {
     Person(Uuid),
