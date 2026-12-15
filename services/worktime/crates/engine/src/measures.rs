@@ -638,6 +638,24 @@ fn periods(
                     balance = Minutes(balance.0 + v.0);
                 }
             }
+            for c in ctx.corrections {
+                if let CorrectionOp::AdjustPeriod {
+                    employment,
+                    date,
+                    measure,
+                    minutes,
+                } = c.op
+                    && employment == e.id
+                    && period.start <= date
+                    && date <= period.end
+                {
+                    if measure == Measure::TimeBankBalance {
+                        balance = Minutes(balance.0 + minutes.0);
+                    } else {
+                        add(&mut m, measure, minutes);
+                    }
+                }
+            }
             let norm = period_norm(ctx, e, period, days);
             add(&mut m, Measure::PeriodNorm, norm);
             let daily =
@@ -650,10 +668,12 @@ fn periods(
                 Minutes(compensation.max(0)),
             );
             m.0.insert(Measure::TimeBankBalance, balance);
-            if e.policy
-                .at(period.end)
-                .is_some_and(|p| p.bank_at_period_end == BankAtPeriodEnd::Payout)
+            if balance.0 > 0
+                && e.policy
+                    .at(period.end)
+                    .is_some_and(|p| p.bank_at_period_end == BankAtPeriodEnd::Payout)
             {
+                m.0.insert(Measure::TimeBankPayout, balance);
                 balance = Minutes::ZERO;
             }
             out.push(PeriodResult {

@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.measure, d.before, d.after, d.sources FROM closing_diffs d\n         JOIN closings c ON c.employment_id = d.employment_id AND c.period_start = d.period_start\n                        AND c.version = d.closing_version\n         WHERE d.employment_id = $1 AND d.period_start = $2 ORDER BY d.measure",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "measure",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "closing_diffs",
+            "name": "measure"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "before",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closing_diffs",
+            "name": "before"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "after",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "closing_diffs",
+            "name": "after"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sources",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "closing_diffs",
+            "name": "sources"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "350268621c69e2f7970a7dccf6c985fc32752f946d20e8ebe2b5787a473a7ff9"
+}

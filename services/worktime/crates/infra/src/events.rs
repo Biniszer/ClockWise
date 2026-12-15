@@ -807,7 +807,7 @@ async fn save_offset<'e>(
     Ok(())
 }
 
-fn end_offsets(brokers: &str, topic: &str) -> Result<BTreeMap<i32, i64>, Error> {
+pub fn end_offsets(brokers: &str, topic: &str) -> Result<BTreeMap<i32, i64>, Error> {
     let client: BaseConsumer = ClientConfig::new()
         .set("bootstrap.servers", brokers)
         .set("group.id", format!("{topic}-metadata"))
@@ -857,4 +857,28 @@ fn received(m: &BorrowedMessage<'_>) -> Received {
         source,
         headers,
     }
+}
+
+pub async fn ensure_topics(brokers: &str, topics: &[&str]) -> Result<(), Error> {
+    let admin: rdkafka::admin::AdminClient<rdkafka::client::DefaultClientContext> =
+        ClientConfig::new()
+            .set("bootstrap.servers", brokers)
+            .create()?;
+    let new: Vec<_> = topics
+        .iter()
+        .map(|t| {
+            rdkafka::admin::NewTopic::new(t, -1, rdkafka::admin::TopicReplication::Fixed(-1))
+                .set("cleanup.policy", "compact")
+        })
+        .collect();
+    let options =
+        rdkafka::admin::AdminOptions::new().operation_timeout(Some(Duration::from_secs(10)));
+    for result in admin.create_topics(&new, &options).await? {
+        if let Err((topic, code)) = result
+            && code != rdkafka::types::RDKafkaErrorCode::TopicAlreadyExists
+        {
+            return Err(format!("create topic {topic}: {code}").into());
+        }
+    }
+    Ok(())
 }

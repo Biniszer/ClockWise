@@ -32,6 +32,7 @@ type Context struct {
 	Others       []Absence
 	Entitlements map[int]int
 	Calendar     Calendar
+	Bank         *Bank
 }
 
 type Result struct {
@@ -135,6 +136,9 @@ func Evaluate(ctx Context, a Absence) (Result, error) {
 	}
 	if t.Limit == PerEvent && usage.Days() > *t.Params.MaxDays {
 		r.Blocks = append(r.Blocks, BlockEvent)
+	}
+	if err := r.bank(ctx, a); err != nil {
+		return Result{}, err
 	}
 	return r, nil
 }

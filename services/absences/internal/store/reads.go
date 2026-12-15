@@ -25,6 +25,7 @@ type Balance struct {
 	Employment uuid.UUID
 	Pool       *absences.PoolBalance
 	Limits     []LimitBalance
+	TimeBank   absences.BankBalance
 }
 
 func (s *Store) PersonAbsences(ctx context.Context, actor, person uuid.UUID, year int) ([]View, []Balance, error) {
@@ -61,6 +62,9 @@ func (s *Store) PersonAbsences(ctx context.Context, actor, person uuid.UUID, yea
 				return err
 			}
 			b.Pool = &pool
+			if b.TimeBank, err = absences.TimeBank(c); err != nil {
+				return err
+			}
 			for _, t := range sortedTypes(c.Types) {
 				if t.Limit != absences.Annual {
 					continue
@@ -249,6 +253,7 @@ UNION SELECT DISTINCT employment_id::text FROM absences`,
 	TopicRoleAssignment: `SELECT id::text FROM role_assignments_copy`,
 	TopicHolidays:       `SELECT year::text FROM holidays_copy`,
 	TopicPlans:          `SELECT employment_id::text || ':' || to_char(month, 'YYYY-MM') FROM plans_copy`,
+	TopicTimeBank:       `SELECT employment_id::text FROM time_bank_copy`,
 }
 
 func (s *Store) Watch(ctx context.Context, actor uuid.UUID, persons []uuid.UUID) error {

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT measures FROM closings WHERE employment_id = $1 AND period_start = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "measures",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "closings",
+            "name": "measures"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "157fdba4d38ecd39b013cffe84465ef379a5fcf9551484d39a5d9a2eefc34737"
+}

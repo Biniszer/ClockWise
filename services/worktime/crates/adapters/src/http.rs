@@ -24,6 +24,7 @@ use crate::policies::{self, Refusal, Target};
 
 mod changes;
 mod corrections;
+mod settlements;
 
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -124,6 +125,15 @@ fn parts() -> (axum::Router<PgPool>, OpenApi) {
             corrections::list_requests
         ))
         .routes(routes!(corrections::get_request, corrections::decide))
+        .routes(routes!(settlements::department_settlements))
+        .routes(routes!(settlements::approve))
+        .routes(routes!(settlements::request_verification))
+        .routes(routes!(settlements::settlement_history))
+        .routes(routes!(settlements::request_closing))
+        .routes(routes!(settlements::closing_job))
+        .routes(routes!(settlements::reopen))
+        .routes(routes!(settlements::carry_over))
+        .routes(routes!(settlements::bank_opening))
         .split_for_parts()
 }
 

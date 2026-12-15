@@ -45,6 +45,11 @@
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
+    "bench-closing": {
+      "command": "cargo bench --bench closing --",
+      "options": { "cwd": "{projectRoot}" },
+      "cache": false
+    },
     "bench": {
       "command": "cargo bench -p engine --bench throughput --",
       "options": { "cwd": "{projectRoot}" },

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO time_bank (employment_id, person_id, balance, as_of, version)\n               VALUES ($1, $2, $3, $4, 1)\n               ON CONFLICT (employment_id) DO UPDATE\n               SET person_id = EXCLUDED.person_id, balance = EXCLUDED.balance, as_of = EXCLUDED.as_of,\n                   version = time_bank.version + 1, changed_at = now()\n               WHERE (time_bank.balance, time_bank.as_of) IS DISTINCT FROM (EXCLUDED.balance, EXCLUDED.as_of)\n               RETURNING version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_bank",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c58b7db6cb9ad224ee9adfd64c91eae89450605edb16c1a004679333a4d14495"
+}

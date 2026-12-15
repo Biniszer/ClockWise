@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM closing_diffs WHERE employment_id = $1 AND period_start = $2 AND closing_version = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "257218e2d3880cf93dd4fae66614b90acbee2db3cb57a5c585f9d27028311c79"
+}

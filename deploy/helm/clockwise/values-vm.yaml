@@ -65,6 +65,9 @@ services:
   worktime-reports:
     memory: 768Mi
     memoryRequest: 384Mi
+  worktime-closing:
+    memory: 256Mi
+    memoryRequest: 128Mi
 hostAliases:
   - ip: 192.168.122.50
     hostnames: [clockwise.test]

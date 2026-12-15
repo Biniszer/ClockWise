@@ -4,7 +4,7 @@
   "implicitDependencies": ["go-infra", "contracts"],
   "targets": {
     "generate": {
-      "command": "mkdir -p gen/api && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/absences/v1.yaml && ../../tools/run buf generate ../../contracts/proto --template buf.gen.yaml --path ../../contracts/proto/clockwise/absences --path ../../contracts/proto/clockwise/schedules --path ../../contracts/proto/clockwise/organization --path ../../contracts/proto/clockwise/common && ../../tools/run sqlc generate",
+      "command": "mkdir -p gen/api && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/absences/v1.yaml && ../../tools/run buf generate ../../contracts/proto --template buf.gen.yaml --path ../../contracts/proto/clockwise/absences --path ../../contracts/proto/clockwise/schedules --path ../../contracts/proto/clockwise/organization --path ../../contracts/proto/clockwise/common --path ../../contracts/proto/clockwise/worktime/v1/time_bank.proto && ../../tools/run sqlc generate",
       "options": { "cwd": "{projectRoot}" },
       "inputs": [
         "{workspaceRoot}/contracts/openapi/absences/v1.yaml",

@@ -87,19 +87,32 @@ pub enum Op {
         #[serde(rename = "attendanceEvent")]
         attendance_event: AttendanceEventId,
     },
+    AdjustPeriod {
+        #[serde(rename = "employmentId")]
+        employment: EmploymentId,
+        #[schema(value_type = String, format = Date)]
+        date: Date,
+        #[schema(value_type = String)]
+        measure: engine::Measure,
+        #[schema(value_type = i64)]
+        minutes: engine::Minutes,
+    },
 }
 
 impl Op {
     pub fn requestable(self) -> bool {
         !matches!(
             self,
-            Self::ApproveOffPlan { .. } | Self::SetOvertimeDestination { .. }
+            Self::ApproveOffPlan { .. }
+                | Self::SetOvertimeDestination { .. }
+                | Self::AdjustPeriod { .. }
         )
     }
 
     pub fn permission(self, own: bool) -> &'static str {
         match self {
             Self::SetOvertimeDestination { .. } => "time_bank.assign",
+            Self::AdjustPeriod { .. } => "period.close",
             Self::ApproveOffPlan { .. } => "off_plan.approve",
             _ if own => "attendance_event.correct_own",
             _ => "attendance_event.correct",
@@ -111,7 +124,8 @@ impl Op {
             Self::AssignSegment { employment, .. }
             | Self::ApproveOffPlan { employment, .. }
             | Self::SetOvertimeDestination { employment, .. }
-            | Self::AcceptDstWarning { employment, .. } => Some(employment),
+            | Self::AcceptDstWarning { employment, .. }
+            | Self::AdjustPeriod { employment, .. } => Some(employment),
             _ => None,
         }
     }
@@ -245,6 +259,17 @@ impl Op {
             Self::ConfirmAttendanceEvent { attendance_event } => {
                 CorrectionOp::ConfirmAttendanceEvent(attendance_event)
             }
+            Self::AdjustPeriod {
+                employment,
+                date,
+                measure,
+                minutes,
+            } => CorrectionOp::AdjustPeriod {
+                employment,
+                date,
+                measure,
+                minutes,
+            },
         })
     }
 }
@@ -301,6 +326,7 @@ pub async fn check(
             working_day_start, ..
         } => instants.push(working_day_start),
         Op::SetOvertimeDestination { date, .. } => dates.push(date),
+        Op::AdjustPeriod { date, .. } => dates.push(date),
         _ => {}
     }
     let utc: Vec<Date> = instants
@@ -512,7 +538,12 @@ pub async fn insert_correction(conn: &mut PgConnection, c: &Correction) -> sqlx:
     .await?
     .rows_affected();
     if inserted == 1 {
-        crate::copies::notify_person_changed(conn, &[c.person_id.0]).await?;
+        crate::copies::persons_changed(
+            conn,
+            &[c.person_id.0],
+            crate::copies::ChangeSource::Correction,
+        )
+        .await?;
     }
     Ok(inserted == 1)
 }
@@ -666,7 +697,8 @@ pub async fn decide(
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(person) = decided {
-        crate::copies::notify_person_changed(conn, &[person]).await?;
+        crate::copies::persons_changed(conn, &[person], crate::copies::ChangeSource::Correction)
+            .await?;
     }
     Ok(decided.is_some())
 }

@@ -248,6 +248,13 @@ func (s *Store) evaluation(ctx context.Context, q *db.Queries, w world, e absenc
 	for _, en := range ents {
 		c.Entitlements[int(en.Year)] = int(en.Days)
 	}
+	bank, err := q.TimeBankOf(ctx, e.ID)
+	if err != nil {
+		return absences.Context{}, nil, fmt.Errorf("load time bank: %w", err)
+	}
+	for _, b := range bank {
+		c.Bank = &absences.Bank{Minutes: int(b.BalanceMinutes), AsOf: b.AsOf}
+	}
 	plans, err := q.PlansOfEmployment(ctx, db.PlansOfEmploymentParams{EmploymentID: e.ID, Since: since, Until: until})
 	if err != nil {
 		return absences.Context{}, nil, fmt.Errorf("load plans: %w", err)

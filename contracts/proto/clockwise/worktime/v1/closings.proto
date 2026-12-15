@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package clockwise.worktime.v1;
+
+import "clockwise/common/v1/types.proto";
+import "google/protobuf/timestamp.proto";
+
+enum ClosingState {
+  CLOSING_STATE_UNSPECIFIED = 0;
+  CLOSING_STATE_CLOSED = 1;
+  CLOSING_STATE_CHANGED_AFTER_CLOSE = 2;
+  CLOSING_STATE_REOPENED = 3;
+}
+
+message Closing {
+  string employment_id = 1;
+  string person_id = 2;
+  clockwise.common.v1.Date period_from = 3;
+  clockwise.common.v1.Date period_to = 4;
+  ClosingState state = 5;
+  string policy_version_id = 6;
+  google.protobuf.Timestamp closed_at = 7;
+  string closed_by = 8;
+  map<string, int64> measures = 9;
+  int64 bank_balance_minutes = 10;
+  int64 bank_payout_minutes = 11;
+  int64 version = 12;
+}

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO time_bank_periods (employment_id, period_start, period_end, person_id, balance, carried)\n         SELECT * FROM unnest($1::uuid[], $2::date[], $3::date[], $4::uuid[], $5::bigint[], $6::bigint[])\n         ON CONFLICT (employment_id, period_start) DO UPDATE\n         SET period_end = EXCLUDED.period_end, person_id = EXCLUDED.person_id,\n             balance = EXCLUDED.balance, carried = EXCLUDED.carried",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "DateArray",
+        "DateArray",
+        "UuidArray",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d827079c98182d38fee50f130a2215064002150c8b6c2e6b83b11a85252b8912"
+}

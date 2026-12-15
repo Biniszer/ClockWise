@@ -372,7 +372,7 @@ components:
         departmentId: { type: string, format: uuid }
     WarningCode:
       type: string
-      enum: [over_pool, carry_over_overdue, entitlement_missing, usage_by_norm]
+      enum: [over_pool, carry_over_overdue, entitlement_missing, usage_by_norm, time_bank_exceeded]
     Warning:
       type: object
       required: [code]
@@ -465,9 +465,16 @@ components:
         unit: { $ref: '#/components/schemas/Unit' }
         used: { type: integer }
         limit: { type: integer }
+    TimeBank:
+      type: object
+      required: [balanceMinutes, plannedMinutes]
+      properties:
+        balanceMinutes: { type: integer }
+        asOf: { type: string, format: date }
+        plannedMinutes: { type: integer }
     Balance:
       type: object
-      required: [employmentId, year, limits]
+      required: [employmentId, year, limits, timeBank]
       properties:
         employmentId: { type: string, format: uuid }
         year: { type: integer }
@@ -475,6 +482,7 @@ components:
         limits:
           type: array
           items: { $ref: '#/components/schemas/LimitBalance' }
+        timeBank: { $ref: '#/components/schemas/TimeBank' }
     PersonAbsences:
       type: object
       required: [absences, balances]

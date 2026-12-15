@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE verification_requests SET resolved_at = now()\n         WHERE employment_id = $1 AND period_start = $2 AND resolved_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ceffd5fd4ea8943a08d8d6113e9e76219e848e09e6ef80620ea505d048155211"
+}

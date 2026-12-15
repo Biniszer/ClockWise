@@ -348,6 +348,7 @@ func (a API) GetPersonAbsences(w http.ResponseWriter, r *http.Request, person op
 			}
 			ab.Limits = append(ab.Limits, lb)
 		}
+		ab.TimeBank = api.TimeBank{BalanceMinutes: b.TimeBank.Minutes, PlannedMinutes: b.TimeBank.Planned, AsOf: optDate(b.TimeBank.AsOf)}
 		out.Balances = append(out.Balances, ab)
 	}
 	reply(w, http.StatusOK, out)

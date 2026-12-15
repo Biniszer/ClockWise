@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH marked AS (\n               INSERT INTO dirty_persons (person_id, sources) SELECT DISTINCT unnest($1::uuid[]), ARRAY[$2::text]\n               ON CONFLICT (person_id) DO UPDATE SET seq = EXCLUDED.seq,\n                   sources = ARRAY(SELECT DISTINCT unnest(dirty_persons.sources || EXCLUDED.sources))\n               RETURNING person_id)\n           SELECT count(pg_notify('person_changed', person_id::text)) + count(pg_notify('dirty_persons', '')) FROM marked",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "?column?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e7c1d3b919418ced45df08677ef02127f25f1128282b4c7863848d950010a854"
+}

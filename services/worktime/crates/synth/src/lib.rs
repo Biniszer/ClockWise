@@ -399,6 +399,7 @@ fn policy(system: WorkingTimeSystem, months: u8) -> PolicyVersion {
         sunday_holiday_start: civil::time(6, 0, 0, 0),
         unreturned_day_off: UnreturnedDayOff::HigherSupplement,
         managerial: false,
+        closing_requires_hr: false,
     }
 }
 

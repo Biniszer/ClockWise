@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT employment_id, person_id, balance, as_of AS \"as_of: jiff_sqlx::Date\", version\n               FROM time_bank WHERE changed_at >= $1 AND employment_id > $2\n               ORDER BY employment_id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "employment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "time_bank",
+            "name": "employment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "person_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "time_bank",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "balance",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_bank",
+            "name": "balance"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "as_of: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "time_bank",
+            "name": "as_of"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_bank",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1aa99297ff678792f115df25daf3eb3f955de38d31015f5921d52448eee6a8f9"
+}

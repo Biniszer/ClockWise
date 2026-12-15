@@ -198,7 +198,11 @@ pub async fn run(
         .collect();
     let load = |batch: Vec<PersonId>| {
         let pool = pool.clone();
-        tokio::spawn(async move { crate::load(&pool, &batch, range).await })
+        tokio::spawn(async move {
+            let loaded = crate::load(&pool, &batch, range).await?;
+            let frozen = frozen_results(&pool, &batch, range).await?;
+            Ok::<_, LoadError>((loaded, frozen))
+        })
     };
     let ahead = (pool.options().get_max_connections() as usize)
         .saturating_sub(1)
@@ -213,7 +217,7 @@ pub async fn run(
         loading.extend(pending.next().map(load));
         let threads = threads.clone();
         let (loaded, messages) = tokio::task::spawn_blocking(move || {
-            let messages = encode_batch(&threads, &loaded, range);
+            let messages = encode_batch(&threads, &loaded.0, &loaded.1, range);
             (loaded, messages)
         })
         .await
@@ -257,13 +261,22 @@ fn compress(mut encoder: Encoder, messages: &[Vec<u8>]) -> std::io::Result<(Enco
     Ok((encoder, bytes))
 }
 
-fn encode_batch(threads: &ThreadPool, loaded: &[Loaded], range: DateRange) -> Vec<Vec<u8>> {
+fn encode_batch(
+    threads: &ThreadPool,
+    loaded: &[Loaded],
+    frozen: &Frozen,
+    range: DateRange,
+) -> Vec<Vec<u8>> {
     threads.install(|| {
         loaded
             .par_iter()
             .map(|l| {
                 let mut buf = Vec::new();
-                for message in to_proto(l.person, &l.calculate(range, None)) {
+                for message in person_results(
+                    l,
+                    frozen.get(&l.person.0).map_or(&[][..], Vec::as_slice),
+                    range,
+                ) {
                     message
                         .encode_length_delimited(&mut buf)
                         .unwrap_or_default();
@@ -355,4 +368,153 @@ fn date(d: civil::Date) -> Date {
         month: i32::from(d.month()),
         day: i32::from(d.day()),
     }
+}
+
+pub struct FrozenPeriod {
+    pub employment: Uuid,
+    pub start: civil::Date,
+    pub end: civil::Date,
+    pub carried: i64,
+    pub result: EmploymentResult,
+}
+
+pub type Frozen = std::collections::HashMap<Uuid, Vec<FrozenPeriod>>;
+
+pub async fn frozen_results(
+    pool: &PgPool,
+    persons: &[PersonId],
+    range: DateRange,
+) -> Result<Frozen, LoadError> {
+    let ids: Vec<Uuid> = persons.iter().map(|p| p.0).collect();
+    let rows = sqlx::query!(
+        r#"SELECT employment_id, person_id, period_start AS "period_start: jiff_sqlx::Date",
+                  period_end AS "period_end: jiff_sqlx::Date", result, bank_balance, bank_payout
+           FROM closings
+           WHERE person_id = ANY($1) AND state <> 'reopened' AND period_end >= $2 AND period_start <= $3
+           ORDER BY period_start"#,
+        &ids,
+        range.start.to_sqlx() as _,
+        range.end.to_sqlx() as _,
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut out = Frozen::new();
+    for r in rows {
+        let raw =
+            zstd::decode_all(r.result.as_slice()).map_err(|e| LoadError::Data(e.to_string()))?;
+        let result =
+            EmploymentResult::decode(raw.as_slice()).map_err(|e| LoadError::Data(e.to_string()))?;
+        out.entry(r.person_id).or_default().push(FrozenPeriod {
+            employment: r.employment_id,
+            start: r.period_start.to_jiff(),
+            end: r.period_end.to_jiff(),
+            carried: r.bank_balance - r.bank_payout,
+            result,
+        });
+    }
+    Ok(out)
+}
+
+fn civil_of(d: Option<&Date>) -> Option<civil::Date> {
+    let d = d?;
+    civil::Date::new(
+        i16::try_from(d.year).ok()?,
+        i8::try_from(d.month).ok()?,
+        i8::try_from(d.day).ok()?,
+    )
+    .ok()
+}
+
+pub fn person_results(
+    l: &Loaded,
+    frozen: &[FrozenPeriod],
+    range: DateRange,
+) -> Vec<EmploymentResult> {
+    if frozen.is_empty() {
+        return to_proto(l.person, &l.calculate(range, None));
+    }
+    let covered = |e: EmploymentId, day: civil::Date| {
+        frozen
+            .iter()
+            .any(|f| f.employment == e.0 && f.start <= day && day <= f.end)
+    };
+    let mut start = range.start;
+    while start <= range.end
+        && !l.input.employments.is_empty()
+        && l.input.employments.iter().all(|e| covered(e.id, start))
+    {
+        let next = frozen
+            .iter()
+            .filter(|f| f.start <= start && start <= f.end)
+            .map(|f| f.end)
+            .min()
+            .unwrap_or(start);
+        start = next.saturating_add(1.day());
+    }
+    let mut by_employment: BTreeMap<String, EmploymentResult> = BTreeMap::new();
+    if start <= range.end {
+        let open = DateRange {
+            start,
+            end: range.end,
+        };
+        let mut person = l.clone();
+        for e in &mut person.input.employments {
+            let first = engine::settlement_periods(e, open).first().map(|p| p.start);
+            if let Some(f) = first.and_then(|first| {
+                frozen
+                    .iter()
+                    .find(|f| f.employment == e.id.0 && f.end.saturating_add(1.day()) == first)
+            }) {
+                e.time_bank_opening = engine::Minutes(f.carried);
+            }
+        }
+        for r in to_proto(l.person, &person.calculate(open, None)) {
+            by_employment.insert(r.employment_id.clone(), r);
+        }
+    }
+    for f in frozen {
+        let key = f.employment.to_string();
+        let target = by_employment
+            .entry(key.clone())
+            .or_insert_with(|| EmploymentResult {
+                employment_id: key,
+                person_id: l.person.0.to_string(),
+                ..EmploymentResult::default()
+            });
+        let inside = |d: Option<&Date>| civil_of(d).is_some_and(|d| f.start <= d && d <= f.end);
+        let in_range =
+            |d: Option<&Date>| civil_of(d).is_some_and(|d| range.start <= d && d <= range.end);
+        target.days.retain(|d| !inside(d.date.as_ref()));
+        target
+            .periods
+            .retain(|p| civil_of(p.start.as_ref()) != Some(f.start));
+        target.issues.retain(|i| !inside(i.date.as_ref()));
+        target.days.extend(
+            f.result
+                .days
+                .iter()
+                .filter(|d| in_range(d.date.as_ref()))
+                .cloned(),
+        );
+        target.periods.extend(
+            f.result
+                .periods
+                .iter()
+                .filter(|p| civil_of(p.start.as_ref()) == Some(f.start))
+                .cloned(),
+        );
+        target.issues.extend(
+            f.result
+                .issues
+                .iter()
+                .filter(|i| in_range(i.date.as_ref()) && inside(i.date.as_ref()))
+                .cloned(),
+        );
+    }
+    for r in by_employment.values_mut() {
+        r.days.sort_by_key(|d| civil_of(d.date.as_ref()));
+        r.periods.sort_by_key(|p| civil_of(p.start.as_ref()));
+        r.issues.sort_by_key(|i| civil_of(i.date.as_ref()));
+    }
+    by_employment.into_values().collect()
 }

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.employment_id, t.carried\n         FROM unnest($1::uuid[], $2::date[]) AS w(employment_id, period_end)\n         JOIN time_bank_periods t ON t.employment_id = w.employment_id AND t.period_end = w.period_end",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "employment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "time_bank_periods",
+            "name": "employment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "carried",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_bank_periods",
+            "name": "carried"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "DateArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1e2dbabad1244bdebc72e512a2a4252d39166eb4d197aa79bb60f44ae59fce39"
+}
