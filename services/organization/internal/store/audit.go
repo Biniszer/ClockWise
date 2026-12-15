@@ -17,7 +17,7 @@ type AuditEntry struct {
 	ID              uuid.UUID
 	At              time.Time
 	ActorPersonID   *uuid.UUID
-	Kind            string // assignment | role
+	Kind            string
 	TargetID        uuid.UUID
 	SubjectPersonID *uuid.UUID
 	Before, After   json.RawMessage

@@ -226,7 +226,7 @@ type DepartmentAccess struct {
 	PersonID        uuid.UUID
 	RoleID          uuid.UUID
 	Permissions     []string
-	Via             string // direct | ancestor | organization
+	Via             string
 	ViaDepartmentID *uuid.UUID
 }
 
@@ -262,7 +262,7 @@ func (s *Store) DepartmentAccess(ctx context.Context, department uuid.UUID, day 
 		}
 		a := DepartmentAccess{AssignmentID: g.ID, EmploymentID: g.EmploymentID, PersonID: g.PersonID, RoleID: g.RoleID, Permissions: g.Permissions}
 		switch sc.Kind {
-		case organization.ScopeSelf: // covers only the holder's own data, not a department
+		case organization.ScopeSelf:
 		case organization.ScopeOrganization:
 			a.Via = "organization"
 		case organization.ScopeDepartments:
