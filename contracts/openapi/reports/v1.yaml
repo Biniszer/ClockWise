@@ -4,4 +4,652 @@ info:
   version: 1.0.0
 servers:
   - url: /reports
-paths: {}
+security:
+  - bearerAuth: []
+paths:
+  /v1/changes:
+    get:
+      operationId: reportChanges
+      responses:
+        '200':
+          description: 'Server-sent events: ready {personIds: [caller]}, changed {personId: caller} when a report ordered by the caller changes, ": ping" every 20 s'
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/report-templates:
+    get:
+      operationId: listTemplates
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Templates' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateInput' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/report-templates/preview:
+    post:
+      operationId: previewTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreviewInput' }
+      responses:
+        '202':
+          description: Accepted, read the result like any report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accepted' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/report-templates/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getTemplate
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateTemplate
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateInput' }
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteTemplate
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/reports:
+    get:
+      operationId: listReports
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Reports ordered by the caller, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reports' }
+        '401': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: orderReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportInput' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accepted' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/reports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getReport
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/reports/{id}/rows:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: reportRows
+      parameters:
+        - $ref: '#/components/parameters/RowLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of the result table
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rows' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/reports/{id}/file:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: reportFile
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Format' }
+      responses:
+        '200':
+          description: The whole result table in the requested format
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/html:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/export-templates:
+    get:
+      operationId: listExportTemplates
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportTemplates' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createExportTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExportTemplateInput' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportTemplate' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/export-templates/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getExportTemplate
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportTemplate' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateExportTemplate
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExportTemplateInput' }
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportTemplate' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteExportTemplate
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /v1/exports:
+    get:
+      operationId: listExports
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Exports, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Exports' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: runExport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExportInput' }
+      responses:
+        '201':
+          description: Created; a corrective export when an earlier one of the same template, period and filters exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Export' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422':
+          description: Blocked by closings that are missing, reopened or changed after close
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ExportBlocked' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/exports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getExport
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Export' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/exports/{id}/file:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: exportFile
+      responses:
+        '200':
+          description: The export file
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+            application/xml:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id:
+      { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    IfMatch:
+      { name: If-Match, in: header, schema: { type: string } }
+    Limit:
+      { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+    RowLimit:
+      { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 100 } }
+    Cursor:
+      { name: cursor, in: query, schema: { type: string } }
+  headers:
+    ETag:
+      schema: { type: string }
+  responses:
+    Problem:
+      description: Problem Details (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        traceId: { type: string }
+        position: { type: integer, description: 'invalid_expression: 0-based offset of the error in the expression' }
+        columnId: { type: string, description: 'invalid_expression, unknown_measure: the column at fault' }
+    Level:
+      type: string
+      enum: [day, period]
+    Grouping:
+      type: string
+      enum: [none, employment, department]
+    AttributeName:
+      type: string
+      enum: [date, last_name, first_name, employee_number, department, fte, absence]
+    ColumnKind:
+      type: string
+      enum: [measure, attribute, expression]
+    Column:
+      type: object
+      required: [id, label, kind]
+      properties:
+        id: { type: string, pattern: '^[a-z][a-z0-9_]{0,31}$' }
+        label: { type: string, minLength: 1, maxLength: 100 }
+        kind: { $ref: '#/components/schemas/ColumnKind' }
+        measure: { type: string, description: 'kind measure: a code from contracts/measures.yaml' }
+        attribute: { $ref: '#/components/schemas/AttributeName' }
+        expression:
+          type: string
+          maxLength: 500
+          description: 'kind expression: measure codes, numbers, + - * /, parentheses; division by zero gives an empty cell'
+    DepartmentFilter:
+      type: object
+      required: [id, subtree]
+      properties:
+        id: { type: string, format: uuid }
+        subtree: { type: boolean }
+    Filters:
+      type: object
+      required: [departments, personIds, employmentIds]
+      properties:
+        departments:
+          type: array
+          maxItems: 500
+          items: { $ref: '#/components/schemas/DepartmentFilter' }
+        personIds:
+          type: array
+          maxItems: 5000
+          items: { type: string, format: uuid }
+        employmentIds:
+          type: array
+          maxItems: 5000
+          items: { type: string, format: uuid }
+    Definition:
+      type: object
+      required: [level, columns, grouping, filters]
+      properties:
+        level: { $ref: '#/components/schemas/Level' }
+        columns:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items: { $ref: '#/components/schemas/Column' }
+        grouping: { $ref: '#/components/schemas/Grouping' }
+        filters: { $ref: '#/components/schemas/Filters' }
+    TemplateInput:
+      type: object
+      required: [name, shared, definition]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        shared: { type: boolean }
+        definition: { $ref: '#/components/schemas/Definition' }
+    Template:
+      type: object
+      required: [id, name, shared, ownerId, definition, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        shared: { type: boolean }
+        ownerId: { type: string, format: uuid }
+        definition: { $ref: '#/components/schemas/Definition' }
+        version: { type: integer, format: int64 }
+    Templates:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Template' }
+    PreviewInput:
+      type: object
+      required: [definition, personIds, from, to]
+      properties:
+        definition: { $ref: '#/components/schemas/Definition' }
+        personIds:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+    ReportInput:
+      type: object
+      required: [templateId, from, to]
+      properties:
+        templateId: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        filters: { $ref: '#/components/schemas/Filters' }
+    Accepted:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+    State:
+      type: string
+      enum: [queued, running, done, failed]
+    Report:
+      type: object
+      required: [id, templateName, from, to, state, preview, orderedAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        templateId: { type: string, format: uuid }
+        templateName: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        state: { $ref: '#/components/schemas/State' }
+        preview: { type: boolean }
+        rows: { type: integer, format: int64 }
+        error: { type: string }
+        orderedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    Reports:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Report' }
+        nextCursor: { type: string }
+    Cell:
+      type: object
+      properties:
+        text: { type: string }
+        number: { type: number, format: double }
+    RowKind:
+      type: string
+      enum: [row, subtotal, total]
+    Row:
+      type: object
+      required: [kind, cells]
+      properties:
+        kind: { $ref: '#/components/schemas/RowKind' }
+        cells:
+          type: array
+          items: { $ref: '#/components/schemas/Cell' }
+    Rows:
+      type: object
+      required: [columns, rows, total]
+      properties:
+        columns:
+          type: array
+          items: { $ref: '#/components/schemas/Column' }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/Row' }
+        total: { type: integer, format: int64 }
+        nextCursor: { type: string }
+    Format:
+      type: string
+      enum: [csv, xlsx, html, pdf]
+    ExportFormat:
+      type: string
+      enum: [csv, xml]
+    ExportSource:
+      type: string
+      enum: [measure, bank_balance, bank_payout, employee_number, last_name, first_name, period_from, period_to]
+    ExportColumn:
+      type: object
+      required: [source, code]
+      properties:
+        source: { $ref: '#/components/schemas/ExportSource' }
+        measure: { type: string, description: 'source measure: a code from contracts/measures.yaml' }
+        code: { type: string, minLength: 1, maxLength: 100, description: 'payroll component code or CSV header' }
+    ExportNumbers:
+      type: string
+      enum: [minutes, hours]
+    ExportDefinition:
+      type: object
+      required: [format, columns, numbers, decimalSeparator]
+      properties:
+        format: { $ref: '#/components/schemas/ExportFormat' }
+        columns:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ExportColumn' }
+        numbers: { $ref: '#/components/schemas/ExportNumbers' }
+        decimalSeparator: { type: string, enum: [',', '.'] }
+        csvSeparator: { type: string, enum: [comma, semicolon, tab] }
+        csvHeader: { type: boolean }
+        xmlTemplate:
+          type: string
+          maxLength: 100000
+          description: 'format xml: Go text/template over {ExportId, Corrects, PeriodContaining, Rows (iterator of {Cells: [{Code, Value}]})}'
+    ExportTemplateInput:
+      type: object
+      required: [name, definition]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        definition: { $ref: '#/components/schemas/ExportDefinition' }
+    ExportTemplate:
+      type: object
+      required: [id, name, definition, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        definition: { $ref: '#/components/schemas/ExportDefinition' }
+        version: { type: integer, format: int64 }
+    ExportTemplates:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ExportTemplate' }
+    ExportInput:
+      type: object
+      required: [templateId, periodContaining]
+      properties:
+        templateId: { type: string, format: uuid }
+        periodContaining: { type: string, format: date }
+        filters: { $ref: '#/components/schemas/Filters' }
+    Export:
+      type: object
+      required: [id, templateId, templateName, periodContaining, authorId, createdAt, items]
+      properties:
+        id: { type: string, format: uuid }
+        templateId: { type: string, format: uuid }
+        templateName: { type: string }
+        periodContaining: { type: string, format: date }
+        filters: { $ref: '#/components/schemas/Filters' }
+        authorId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        items: { type: integer, format: int64 }
+        corrects: { type: string, format: uuid, description: 'the export this one corrects' }
+    Exports:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Export' }
+        nextCursor: { type: string }
+    BlockReason:
+      type: string
+      enum: [not_closed, reopened, changed_after_close]
+    BlockedItem:
+      type: object
+      required: [employmentId, personId, reason]
+      properties:
+        employmentId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        reason: { $ref: '#/components/schemas/BlockReason' }
+    ExportBlocked:
+      type: object
+      required: [type, title, status, code, traceId, items]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        traceId: { type: string }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/BlockedItem' }

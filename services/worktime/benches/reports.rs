@@ -75,7 +75,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             ("OIDC_JWKS_URL", &idp.jwks_url),
         ],
     )?;
-    let worker = Role::start("worker-reports", WORKER_ADDR, "BENCH_WORKER_CPUS", &[])?;
+    let worker = Role::start(
+        "worker-reports",
+        WORKER_ADDR,
+        "BENCH_WORKER_CPUS",
+        &[("KAFKA_BROKERS", &brokers)],
+    )?;
     ready(&http, API_ADDR).await?;
     ready(&http, WORKER_ADDR).await?;
     common::machine::report();

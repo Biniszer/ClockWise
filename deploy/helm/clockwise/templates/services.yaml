@@ -58,7 +58,7 @@ spec:
             - name: ORGANIZATION_BADGE_KEYS
               valueFrom: { secretKeyRef: { name: clockwise-badge-keys, key: keys } }
             {{- end }}
-            {{- if eq $db "worktime" }}
+            {{- if has $db (list "worktime" "reports") }}
             - { name: AWS_ENDPOINT, value: "http://rustfs:9000" }
             - { name: AWS_ALLOW_HTTP, value: "true" }
             - { name: AWS_REGION, value: us-east-1 }

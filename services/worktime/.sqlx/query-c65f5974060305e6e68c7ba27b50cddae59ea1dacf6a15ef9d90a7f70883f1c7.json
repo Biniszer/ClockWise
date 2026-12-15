@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE report_jobs\n         SET status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'queued' END,\n             error = $2,\n             finished_at = CASE WHEN attempts >= $3 THEN now() END\n         WHERE id = $1\n         RETURNING status",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "report_jobs",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c65f5974060305e6e68c7ba27b50cddae59ea1dacf6a15ef9d90a7f70883f1c7"
+}

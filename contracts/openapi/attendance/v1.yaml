@@ -63,6 +63,23 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+  /v1/anomalies:
+    get:
+      operationId: listAnomalies
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Events flagged multi_device in the caller's report.run scope (the employment department of the event day), oldest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Anomalies' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth:
@@ -170,3 +187,22 @@ components:
           type: array
           items: { type: string }
         version: { type: integer, format: int64 }
+    Anomaly:
+      type: object
+      required: [eventId, personId, firstName, lastName, kind, at]
+      properties:
+        eventId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        kind: { $ref: '#/components/schemas/Kind' }
+        at: { type: string, format: date-time }
+        deviceId: { type: string, format: uuid }
+    Anomalies:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Anomaly' }
+        nextCursor: { type: string }

@@ -1,0 +1,45 @@
+{
+  "name": "reports",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "implicitDependencies": ["go-infra", "contracts"],
+  "targets": {
+    "generate": {
+      "command": "mkdir -p gen/api gen/catalog && cp ../../contracts/measures.yaml gen/catalog/ && printf 'package catalog\n\nimport _ \"embed\"\n\n//go:embed measures.yaml\nvar Measures string\n' > gen/catalog/catalog.go && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/reports/v1.yaml && ../../tools/run buf generate ../../contracts/proto --template buf.gen.yaml --path ../../contracts/proto/clockwise/reports --path ../../contracts/proto/clockwise/absences --path ../../contracts/proto/clockwise/organization --path ../../contracts/proto/clockwise/common --path ../../contracts/proto/clockwise/worktime/v1/report_result.proto --path ../../contracts/proto/clockwise/worktime/v1/closings.proto && ../../tools/run sqlc generate",
+      "options": { "cwd": "{projectRoot}" },
+      "inputs": [
+        "{workspaceRoot}/contracts/openapi/reports/v1.yaml",
+        "{workspaceRoot}/contracts/measures.yaml",
+        "{workspaceRoot}/contracts/proto/**/*",
+        "{projectRoot}/buf.gen.yaml",
+        "{projectRoot}/sqlc.yaml",
+        "{projectRoot}/migrations/*.sql",
+        "{projectRoot}/internal/store/queries.sql"
+      ],
+      "outputs": ["{projectRoot}/gen"]
+    },
+    "build": {
+      "command": "CGO_ENABLED=0 go build -trimpath -o dist/reports ./cmd/reports",
+      "options": { "cwd": "{projectRoot}" },
+      "outputs": ["{projectRoot}/dist"]
+    },
+    "image": { "command": "docker build -f services/reports/Dockerfile -t clockwise-reports .", "dependsOn": ["build"] },
+    "lint": { "command": "../../tools/run golangci-lint run --config ../organization/.golangci.yml ./...", "options": { "cwd": "{projectRoot}" } },
+    "test": { "command": "go test -race ./...", "options": { "cwd": "{projectRoot}" } },
+    "check": {
+      "command": "go mod tidy -diff && ../../tools/run golangci-lint fmt --config ../organization/.golangci.yml --diff ./... && ../../tools/run golangci-lint run --config ../organization/.golangci.yml ./... && ../../tools/run govulncheck ./... && go test -race ./...",
+      "options": { "cwd": "{projectRoot}" }
+    },
+    "migrate": {
+      "command": "../../deploy/with-env.sh reports go run ./cmd/reports migrate",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["generate"],
+      "cache": false
+    },
+    "serve": {
+      "command": "../../deploy/with-env.sh reports go run ./cmd/reports serve",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["generate"],
+      "continuous": true
+    }
+  }
+}

@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package clockwise.reports.v1;
+
+import "clockwise/common/v1/types.proto";
+
+enum Level {
+  LEVEL_UNSPECIFIED = 0;
+  LEVEL_DAY = 1;
+  LEVEL_PERIOD = 2;
+}
+
+enum Operator {
+  OPERATOR_UNSPECIFIED = 0;
+  OPERATOR_ADD = 1;
+  OPERATOR_SUBTRACT = 2;
+  OPERATOR_MULTIPLY = 3;
+  OPERATOR_DIVIDE = 4;
+}
+
+message Expression {
+  oneof kind {
+    string measure = 1;
+    double constant = 2;
+    Binary binary = 3;
+  }
+}
+
+message Binary {
+  Operator operator = 1;
+  Expression left = 2;
+  Expression right = 3;
+}
+
+message Column {
+  string id = 1;
+  oneof kind {
+    string measure = 2;
+    Expression expression = 3;
+  }
+}
+
+message ReportItem {
+  string employment_id = 1;
+  clockwise.common.v1.Date from = 2;
+  clockwise.common.v1.Date to = 3;
+}
+
+message ReportRequest {
+  string id = 1;
+  string items_path = 2;
+  int64 item_count = 3;
+  repeated Column columns = 4;
+  Level level = 5;
+}

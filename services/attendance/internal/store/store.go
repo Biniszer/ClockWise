@@ -40,6 +40,7 @@ func New(pool *pgxpool.Pool, now func() time.Time, drift, multiDevice time.Durat
 
 var (
 	ErrUnknownDevice = errors.New("unknown device")
+	ErrForbidden     = errors.New("forbidden")
 	ErrDeviceBlocked = errors.New("device blocked")
 )
 

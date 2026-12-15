@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE report_jobs SET status = 'running', attempts = attempts + 1, started_at = now()\n           WHERE id = (\n               SELECT id FROM report_jobs WHERE status = 'queued'\n               ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1\n           )\n           RETURNING id, persons, attempts,\n                     lower(range) AS \"start!: jiff_sqlx::Date\",\n                     upper(range) AS \"end_exclusive!: jiff_sqlx::Date\"",
+  "query": "UPDATE report_jobs SET status = 'running', attempts = attempts + 1, started_at = now()\n           WHERE id = (\n               SELECT id FROM report_jobs WHERE status = 'queued'\n               ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1\n           )\n           RETURNING id, persons, attempts, request,\n                     COALESCE(lower(range), DATE 'epoch') AS \"start!: jiff_sqlx::Date\",\n                     COALESCE(upper(range), DATE 'epoch' + 1) AS \"end_exclusive!: jiff_sqlx::Date\"",
   "describe": {
     "columns": [
       {
@@ -38,12 +38,23 @@
       },
       {
         "ordinal": 3,
+        "name": "request",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "report_jobs",
+            "name": "request"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "start!: jiff_sqlx::Date",
         "type_info": "Date",
         "origin": "Expression"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "end_exclusive!: jiff_sqlx::Date",
         "type_info": "Date",
         "origin": "Expression"
@@ -56,9 +67,10 @@
       false,
       false,
       false,
+      true,
       null,
       null
     ]
   },
-  "hash": "e7a1879a1a36b3c5769c237e3a28f2493d4eb85f9fd15111ac429b84bd2fb1c8"
+  "hash": "e122a355c8c777db906dc69b8603f19d8fd2d742f533ba47295fee0c788990a9"
 }

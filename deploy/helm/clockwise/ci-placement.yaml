@@ -17,6 +17,8 @@ services:
     placement: { clockwise/role: schedules }
   absences:
     placement: { clockwise/role: absences }
+  reports:
+    placement: { clockwise/role: reports }
   worktime:
     placement: { clockwise/role: worktime }
   worktime-reports:

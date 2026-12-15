@@ -279,7 +279,7 @@ async fn batches_loaded_ahead_keep_the_order_of_the_job() {
     reports::enqueue(&pool, job, &people, year()).await.unwrap();
     let claimed = reports::claim(&pool).await.unwrap().unwrap();
 
-    reports::run(&pool, &store, &threads(), &claimed, 7)
+    reports::run(&pool, &store, &threads(), &claimed, 7, None)
         .await
         .unwrap();
 
@@ -368,4 +368,262 @@ async fn report_and_calculation_agree_for_a_person_with_a_correction() {
         read,
         reports::to_proto(person, &engine::calculate(&input, year(), None))
     );
+}
+
+mod request {
+    use super::*;
+    use adapters::proto::clockwise::common::v1::Date;
+    use adapters::proto::clockwise::reports::v1::{
+        Binary, Column, Expression, Level, Operator, ReportItem, ReportRequest, column, expression,
+    };
+    use adapters::proto::clockwise::worktime::v1::{ReportOutcome, ReportState};
+    use adapters::report_requests;
+    use object_store::PutPayload;
+    use object_store::path::Path;
+    use std::io::Write;
+
+    fn day(d: jiff::civil::Date) -> Date {
+        Date {
+            year: i32::from(d.year()),
+            month: i32::from(d.month()),
+            day: i32::from(d.day()),
+        }
+    }
+
+    fn measure(code: &str) -> Expression {
+        Expression {
+            kind: Some(expression::Kind::Measure(code.to_owned())),
+        }
+    }
+
+    fn constant(v: f64) -> Expression {
+        Expression {
+            kind: Some(expression::Kind::Constant(v)),
+        }
+    }
+
+    fn divide(left: Expression, right: Expression) -> Column {
+        Column {
+            id: String::new(),
+            kind: Some(column::Kind::Expression(Expression {
+                kind: Some(expression::Kind::Binary(Box::new(Binary {
+                    operator: Operator::Divide.into(),
+                    left: Some(Box::new(left)),
+                    right: Some(Box::new(right)),
+                }))),
+            })),
+        }
+    }
+
+    async fn order(pool: &PgPool, store: &AmazonS3, items: &[ReportItem], level: Level) -> Uuid {
+        let job = Uuid::now_v7();
+        let mut encoder = zstd::Encoder::new(Vec::new(), 3).unwrap();
+        for item in items {
+            encoder
+                .write_all(&item.encode_length_delimited_to_vec())
+                .unwrap();
+        }
+        let path = format!("report-requests/{job}.pb.zst");
+        store
+            .put(
+                &Path::from(path.as_str()),
+                PutPayload::from(encoder.finish().unwrap()),
+            )
+            .await
+            .unwrap();
+        let request = ReportRequest {
+            id: job.to_string(),
+            items_path: path,
+            item_count: i64::try_from(items.len()).unwrap(),
+            columns: vec![
+                Column {
+                    id: "worked".to_owned(),
+                    kind: Some(column::Kind::Measure("worked".to_owned())),
+                },
+                Column {
+                    id: "hours".to_owned(),
+                    ..divide(measure("worked"), constant(60.0))
+                },
+                Column {
+                    id: "broken".to_owned(),
+                    ..divide(measure("worked"), constant(0.0))
+                },
+            ],
+            level: level.into(),
+        }
+        .encode_to_vec();
+        let mut conn = pool.acquire().await.unwrap();
+        for _ in 0..2 {
+            report_requests::accept(&mut conn, std::iter::once(request.as_slice()))
+                .await
+                .unwrap();
+        }
+        job
+    }
+
+    async fn outcome(pool: &PgPool, job: Uuid) -> ReportOutcome {
+        let payloads: Vec<Vec<u8>> = sqlx::query_scalar(
+            "SELECT payload FROM outbox WHERE topic = 'worktime.report-results' AND key = $1",
+        )
+        .bind(job.to_string().into_bytes())
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(payloads.len(), 1);
+        ReportOutcome::decode(payloads[0].as_slice()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_request_is_cut_to_its_items_columns_and_expressions() {
+        let (_pg, pool) = db().await;
+        let (_rustfs, store) = s3().await;
+        seed(&pool, 3).await;
+        let input = synth::generate(synth::DEFAULT_SEED, 0, 2026);
+        let employment = input.employments[0].id.0;
+        let (from, to) = (date(2026, 2, 1), date(2026, 2, 14));
+        let job = order(
+            &pool,
+            &store,
+            &[ReportItem {
+                employment_id: employment.to_string(),
+                from: Some(day(from)),
+                to: Some(day(to)),
+            }],
+            Level::Day,
+        )
+        .await;
+
+        reports::process_next(&pool, &store, &threads())
+            .await
+            .unwrap();
+
+        let (state, _, error, _) = status(&pool, job).await;
+        assert_eq!(state, "done", "{error:?}");
+        let read = results(&store, job).await;
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].employment_id, employment.to_string());
+        assert!(read[0].periods.is_empty());
+        let expected: Vec<_> = reports::to_proto(
+            synth::person_id(0),
+            &engine::calculate(&input, year(), None),
+        )
+        .into_iter()
+        .filter(|r| r.employment_id == employment.to_string())
+        .flat_map(|r| r.days)
+        .filter(|d| {
+            let d = d.date.unwrap();
+            (day(from).month, day(from).day) <= (d.month, d.day)
+                && (d.month, d.day) <= (day(to).month, day(to).day)
+        })
+        .collect();
+        assert_eq!(read[0].days.len(), expected.len());
+        assert!(!expected.is_empty());
+        for (got, want) in read[0].days.iter().zip(&expected) {
+            assert_eq!(got.date, want.date);
+            let worked = want.measures.get("worked").copied();
+            assert_eq!(got.measures.get("worked").copied(), worked);
+            assert!(got.measures.keys().all(|k| k == "worked"));
+            #[allow(clippy::cast_precision_loss, reason = "test minutes")]
+            let hours = worked.unwrap_or(0) as f64 / 60.0;
+            assert_eq!(got.values.get("hours").copied(), Some(hours));
+            assert!(!got.values.contains_key("broken"));
+        }
+        let outcome = outcome(&pool, job).await;
+        assert_eq!(outcome.state, i32::from(ReportState::Done));
+        assert_eq!(outcome.path, reports::object_path(job).to_string());
+        assert_eq!(outcome.rows, i64::try_from(expected.len()).unwrap());
+    }
+
+    #[tokio::test]
+    async fn periods_are_kept_only_when_their_last_day_is_allowed() {
+        let (_pg, pool) = db().await;
+        let (_rustfs, store) = s3().await;
+        seed(&pool, 1).await;
+        let input = synth::generate(synth::DEFAULT_SEED, 0, 2026);
+        let employment = input.employments[0].id.0.to_string();
+        let job = order(
+            &pool,
+            &store,
+            &[ReportItem {
+                employment_id: employment.clone(),
+                from: Some(day(date(2026, 1, 1))),
+                to: Some(day(date(2026, 6, 15))),
+            }],
+            Level::Period,
+        )
+        .await;
+
+        reports::process_next(&pool, &store, &threads())
+            .await
+            .unwrap();
+
+        let read = results(&store, job).await;
+        assert!(read[0].days.is_empty());
+        assert!(!read[0].periods.is_empty());
+        for p in &read[0].periods {
+            let end = p.end.unwrap();
+            assert!((end.month, end.day) <= (6, 15), "{p:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn results_follow_the_order_of_the_items() {
+        let (_pg, pool) = db().await;
+        let (_rustfs, store) = s3().await;
+        seed(&pool, 3).await;
+        let employment = |i: u64| {
+            synth::generate(synth::DEFAULT_SEED, i, 2026).employments[0]
+                .id
+                .0
+                .to_string()
+        };
+        let item = |i: u64| ReportItem {
+            employment_id: employment(i),
+            from: Some(day(date(2026, 3, 1))),
+            to: Some(day(date(2026, 3, 2))),
+        };
+        let job = order(&pool, &store, &[item(2), item(0), item(1)], Level::Day).await;
+
+        reports::process_next(&pool, &store, &threads())
+            .await
+            .unwrap();
+
+        let read: Vec<String> = results(&store, job)
+            .await
+            .into_iter()
+            .map(|r| r.employment_id)
+            .collect();
+        assert_eq!(read, vec![employment(2), employment(0), employment(1)]);
+    }
+
+    #[tokio::test]
+    async fn a_request_whose_items_are_missing_fails_after_the_last_attempt() {
+        let (_pg, pool) = db().await;
+        let (_rustfs, store) = s3().await;
+        let job = Uuid::now_v7();
+        let request = ReportRequest {
+            id: job.to_string(),
+            items_path: "report-requests/missing.pb.zst".to_owned(),
+            item_count: 1,
+            columns: vec![],
+            level: Level::Day.into(),
+        }
+        .encode_to_vec();
+        let mut conn = pool.acquire().await.unwrap();
+        report_requests::accept(&mut conn, std::iter::once(request.as_slice()))
+            .await
+            .unwrap();
+
+        for _ in 0..reports::MAX_ATTEMPTS {
+            reports::process_next(&pool, &store, &threads())
+                .await
+                .unwrap();
+        }
+
+        let (state, _, _, _) = status(&pool, job).await;
+        assert_eq!(state, "failed");
+        let outcome = outcome(&pool, job).await;
+        assert_eq!(outcome.state, i32::from(ReportState::Failed));
+        assert!(!outcome.error.is_empty());
+    }
 }

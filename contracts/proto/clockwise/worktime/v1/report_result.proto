@@ -15,6 +15,7 @@ message EmploymentResult {
 message DayMeasures {
   clockwise.common.v1.Date date = 1;
   map<string, int64> measures = 2;
+  map<string, double> values = 3;
 }
 
 message PeriodMeasures {
@@ -22,10 +23,25 @@ message PeriodMeasures {
   clockwise.common.v1.Date end = 2;
   bool partial = 3;
   map<string, int64> measures = 4;
+  map<string, double> values = 5;
 }
 
 message Issue {
   string code = 1;
   clockwise.common.v1.Date date = 2;
   bool blocks_closing = 3;
+}
+
+enum ReportState {
+  REPORT_STATE_UNSPECIFIED = 0;
+  REPORT_STATE_DONE = 1;
+  REPORT_STATE_FAILED = 2;
+}
+
+message ReportOutcome {
+  string id = 1;
+  ReportState state = 2;
+  string path = 3;
+  int64 rows = 4;
+  string error = 5;
 }

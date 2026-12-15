@@ -6,4 +6,5 @@ use (
 	./services/organization
 	./services/absences
 	./services/schedules
+	./services/reports
 )

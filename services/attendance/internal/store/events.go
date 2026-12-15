@@ -25,6 +25,10 @@ const (
 	TopicBadges         = "organization.badges"
 	TopicBadgeKeys      = "organization.badge-keys"
 	TopicDevices        = "organization.devices"
+	TopicDepartments    = "organization.departments"
+	TopicEmployments    = "organization.employments"
+	TopicRoles          = "organization.roles"
+	TopicRoleAssignment = "organization.role-assignments"
 	attendanceEventType = "clockwise.attendance.attendance_event.v1"
 )
 

@@ -162,7 +162,8 @@ func TestR11ResetRebuildsCopiesAndRemovesOrphans(t *testing.T) {
 	}
 	defer client.Close()
 	if _, err := kadm.NewClient(client).CreateTopics(ctx, 1, 1, nil, store.TopicPersons, store.TopicIdentities,
-		store.TopicBadges, store.TopicBadgeKeys, store.TopicDevices); err != nil {
+		store.TopicBadges, store.TopicBadgeKeys, store.TopicDevices, store.TopicDepartments, store.TopicEmployments, store.TopicRoles,
+		store.TopicRoleAssignment); err != nil {
 		t.Fatal(err)
 	}
 	produce(t, client, store.TopicPersons, anna, &orgv1.Person{Id: anna.String(), FirstName: "Anna", Version: 1})
@@ -177,7 +178,7 @@ func TestR11ResetRebuildsCopiesAndRemovesOrphans(t *testing.T) {
 	for topic := range store.Handlers() {
 		consumed = append(consumed, topic)
 	}
-	if err := events.ResetCommand(ctx, e.pool, seed, []string{"organization.roles"}, consumed); !errors.Is(err, events.ErrUnknownTopic) {
+	if err := events.ResetCommand(ctx, e.pool, seed, []string{"schedules.plans"}, consumed); !errors.Is(err, events.ErrUnknownTopic) {
 		t.Fatalf("reset of a topic not consumed here: %v", err)
 	}
 	if err := events.ResetCommand(ctx, e.pool, seed, consumed, consumed); err != nil {

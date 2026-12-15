@@ -20,7 +20,11 @@ use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
 use crate::proto::clockwise::common::v1::Date;
-use crate::proto::clockwise::worktime::v1::{DayMeasures, EmploymentResult, Issue, PeriodMeasures};
+use crate::proto::clockwise::reports::v1::ReportRequest;
+use crate::proto::clockwise::worktime::v1::{
+    DayMeasures, EmploymentResult, Issue, PeriodMeasures, ReportState,
+};
+use crate::report_requests::{self, Shape};
 use crate::{LoadError, Loaded};
 
 pub const MAX_ATTEMPTS: i32 = 3;
@@ -34,6 +38,7 @@ pub struct Job {
     pub persons: Vec<PersonId>,
     pub range: DateRange,
     pub attempts: i32,
+    pub request: Option<Vec<u8>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -48,6 +53,8 @@ pub enum ReportError {
     Io(#[from] std::io::Error),
     #[error("calculation task: {0}")]
     Task(String),
+    #[error("report request: {0}")]
+    Request(String),
 }
 
 pub fn store(bucket: &str) -> Result<AmazonS3, object_store::Error> {
@@ -111,9 +118,9 @@ pub async fn claim(pool: &PgPool) -> sqlx::Result<Option<Job>> {
                SELECT id FROM report_jobs WHERE status = 'queued'
                ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
            )
-           RETURNING id, persons, attempts,
-                     lower(range) AS "start!: jiff_sqlx::Date",
-                     upper(range) AS "end_exclusive!: jiff_sqlx::Date""#
+           RETURNING id, persons, attempts, request,
+                     COALESCE(lower(range), DATE 'epoch') AS "start!: jiff_sqlx::Date",
+                     COALESCE(upper(range), DATE 'epoch' + 1) AS "end_exclusive!: jiff_sqlx::Date""#
     )
     .fetch_optional(pool)
     .await?;
@@ -125,35 +132,54 @@ pub async fn claim(pool: &PgPool) -> sqlx::Result<Option<Job>> {
             end: r.end_exclusive.to_jiff().saturating_sub(1.day()),
         },
         attempts: r.attempts,
+        request: r.request,
     }))
 }
 
-pub async fn finish(pool: &PgPool, id: Uuid, url: &str) -> sqlx::Result<()> {
+pub async fn finish(pool: &PgPool, job: &Job, url: &str, rows: i64) -> sqlx::Result<()> {
+    let mut tx = pool.begin().await?;
     sqlx::query!(
         "UPDATE report_jobs SET status = 'done', result_url = $2, error = NULL, finished_at = now()
          WHERE id = $1",
-        id,
+        job.id,
         url
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    if job.request.is_some() {
+        let path = object_path(job.id).to_string();
+        infra::events::enqueue(
+            &mut tx,
+            &report_requests::outcome(job.id, ReportState::Done, &path, rows, ""),
+        )
+        .await?;
+    }
+    tx.commit().await
 }
 
-pub async fn fail(pool: &PgPool, id: Uuid, error: &str) -> sqlx::Result<()> {
-    sqlx::query!(
+pub async fn fail(pool: &PgPool, job: &Job, error: &str) -> sqlx::Result<()> {
+    let mut tx = pool.begin().await?;
+    let status = sqlx::query_scalar!(
         "UPDATE report_jobs
          SET status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'queued' END,
              error = $2,
              finished_at = CASE WHEN attempts >= $3 THEN now() END
-         WHERE id = $1",
-        id,
+         WHERE id = $1
+         RETURNING status",
+        job.id,
         error,
         MAX_ATTEMPTS,
     )
-    .execute(pool)
+    .fetch_one(&mut *tx)
     .await?;
-    Ok(())
+    if status == "failed" && job.request.is_some() {
+        infra::events::enqueue(
+            &mut tx,
+            &report_requests::outcome(job.id, ReportState::Failed, "", 0, error),
+        )
+        .await?;
+    }
+    tx.commit().await
 }
 
 pub fn object_path(job: Uuid) -> Path {
@@ -168,14 +194,35 @@ pub async fn process_next(
     let Some(job) = claim(pool).await? else {
         return Ok(None);
     };
-    match run(pool, store, threads, &job, BATCH).await {
-        Ok(url) => finish(pool, job.id, &url).await?,
+    match shaped(pool, store, threads, &job).await {
+        Ok((url, rows)) => finish(pool, &job, &url, rows).await?,
         Err(e) => {
             tracing::error!(job = %job.id, error = %e, "report failed");
-            fail(pool, job.id, &e.to_string()).await?;
+            fail(pool, &job, &e.to_string()).await?;
         }
     }
     Ok(Some(job.id))
+}
+
+async fn shaped(
+    pool: &PgPool,
+    store: &Arc<AmazonS3>,
+    threads: &Arc<ThreadPool>,
+    job: &Job,
+) -> Result<(String, i64), ReportError> {
+    let Some(raw) = &job.request else {
+        return run(pool, store, threads, job, BATCH, None).await;
+    };
+    let request =
+        ReportRequest::decode(raw.as_slice()).map_err(|e| ReportError::Request(e.to_string()))?;
+    let today = crate::access::today();
+    let prepared = report_requests::prepare(pool, store.as_ref(), &request, today).await?;
+    let job = Job {
+        persons: prepared.persons,
+        range: prepared.range,
+        ..job.clone()
+    };
+    run(pool, store, threads, &job, BATCH, Some(&prepared.shape)).await
 }
 
 pub async fn run(
@@ -184,7 +231,10 @@ pub async fn run(
     threads: &Arc<ThreadPool>,
     job: &Job,
     batch: usize,
-) -> Result<String, ReportError> {
+    shape: Option<&Shape>,
+) -> Result<(String, i64), ReportError> {
+    let shape = shape.cloned().map(Arc::new);
+    let mut rows: u64 = 0;
     let path = object_path(job.id);
     let object: Arc<dyn ObjectStore> = store.clone();
     let mut writer = BufWriter::new(object, path.clone());
@@ -216,12 +266,20 @@ pub async fn run(
         let loaded = next.await.map_err(|e| ReportError::Task(e.to_string()))??;
         loading.extend(pending.next().map(load));
         let threads = threads.clone();
-        let (loaded, messages) = tokio::task::spawn_blocking(move || {
-            let messages = encode_batch(&threads, &loaded.0, &loaded.1, range);
-            (loaded, messages)
+        let batch_shape = shape.clone();
+        let (loaded, messages, counted) = tokio::task::spawn_blocking(move || {
+            let (messages, counted) = encode_batch(
+                &threads,
+                &loaded.0,
+                &loaded.1,
+                range,
+                batch_shape.as_deref(),
+            );
+            (loaded, messages, counted)
         })
         .await
         .map_err(|e| ReportError::Task(e.to_string()))?;
+        rows += counted;
         let encoder = write_compressed(&mut writer, compressing).await?;
         compressing = tokio::task::spawn_blocking(move || {
             drop(loaded);
@@ -234,7 +292,7 @@ pub async fn run(
     let url = store
         .signed_url(axum::http::Method::GET, &path, URL_VALIDITY)
         .await?;
-    Ok(url.to_string())
+    Ok((url.to_string(), i64::try_from(rows).unwrap_or(i64::MAX)))
 }
 
 type Encoder = zstd::Encoder<'static, Vec<u8>>;
@@ -266,25 +324,34 @@ fn encode_batch(
     loaded: &[Loaded],
     frozen: &Frozen,
     range: DateRange,
-) -> Vec<Vec<u8>> {
-    threads.install(|| {
+    shape: Option<&Shape>,
+) -> (Vec<Vec<u8>>, u64) {
+    let encoded: Vec<(Vec<u8>, u64)> = threads.install(|| {
         loaded
             .par_iter()
             .map(|l| {
                 let mut buf = Vec::new();
-                for message in person_results(
+                let mut rows = 0;
+                for mut message in person_results(
                     l,
                     frozen.get(&l.person.0).map_or(&[][..], Vec::as_slice),
                     range,
                 ) {
+                    rows += match shape {
+                        Some(s) => s.apply(&mut message),
+                        None => u64::try_from(message.days.len() + message.periods.len())
+                            .unwrap_or(u64::MAX),
+                    };
                     message
                         .encode_length_delimited(&mut buf)
                         .unwrap_or_default();
                 }
-                buf
+                (buf, rows)
             })
             .collect()
-    })
+    });
+    let rows = encoded.iter().map(|(_, r)| r).sum();
+    (encoded.into_iter().map(|(b, _)| b).collect(), rows)
 }
 
 pub fn to_proto(person: PersonId, calculation: &Calculation) -> Vec<EmploymentResult> {
@@ -295,6 +362,7 @@ pub fn to_proto(person: PersonId, calculation: &Calculation) -> Vec<EmploymentRe
             .push(DayMeasures {
                 date: Some(date(day.date)),
                 measures: measures(&day.measures),
+                values: Default::default(),
             });
     }
     for period in &calculation.periods {
@@ -305,6 +373,7 @@ pub fn to_proto(person: PersonId, calculation: &Calculation) -> Vec<EmploymentRe
                 end: Some(date(period.period.end)),
                 partial: period.partial,
                 measures: measures(&period.measures),
+                values: Default::default(),
             });
     }
     for issue in calculation

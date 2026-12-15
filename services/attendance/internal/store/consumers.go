@@ -16,11 +16,15 @@ import (
 
 func Handlers() map[string]events.Handler {
 	return map[string]events.Handler{
-		TopicPersons:    each(person),
-		TopicIdentities: each(identities),
-		TopicBadges:     each(badge),
-		TopicBadgeKeys:  each(badgeKey),
-		TopicDevices:    each(device),
+		TopicPersons:        each(person),
+		TopicIdentities:     each(identities),
+		TopicBadges:         each(badge),
+		TopicBadgeKeys:      each(badgeKey),
+		TopicDevices:        each(device),
+		TopicDepartments:    each(department),
+		TopicEmployments:    each(employment),
+		TopicRoles:          each(role),
+		TopicRoleAssignment: each(roleAssignment),
 	}
 }
 
@@ -42,13 +46,18 @@ func each(handle func(ctx context.Context, tx pgx.Tx, q *db.Queries, key uuid.UU
 
 func person(ctx context.Context, tx pgx.Tx, q *db.Queries, id uuid.UUID, payload []byte) error {
 	if payload != nil {
-		return nil
+		var m orgv1.Person
+		if err := proto.Unmarshal(payload, &m); err != nil {
+			return err
+		}
+		return q.UpsertPerson(ctx, db.UpsertPersonParams{ID: id, FirstName: m.FirstName, LastName: m.LastName, Version: m.Version})
 	}
 	ids, err := q.EventIDsOfPerson(ctx, id)
 	if err != nil {
 		return err
 	}
-	for _, step := range []func(context.Context, uuid.UUID) error{q.DeleteEventsOfPerson, q.DeleteIdentities, q.DeleteBadgesOfPerson} {
+	for _, step := range []func(context.Context, uuid.UUID) error{q.DeleteEventsOfPerson, q.DeleteIdentities, q.DeleteBadgesOfPerson,
+		q.DeletePersonCopy, q.DeleteEmploymentsOfPerson} {
 		if err := step(ctx, id); err != nil {
 			return err
 		}
