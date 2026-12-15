@@ -34,6 +34,31 @@ export const appRoutes: Route[] = [
     loadComponent: () => import('./features/settlement/settlement').then((m) => m.Settlement),
   },
   {
+    path: 'people',
+    canActivate: [signedIn, requirePermission('person.manage', 'employment.manage', 'person.read')],
+    loadComponent: () => import('./features/people/people').then((m) => m.People),
+  },
+  {
+    path: 'people/import',
+    canActivate: [signedIn, requirePermission('person.manage')],
+    loadComponent: () => import('./features/people/import').then((m) => m.PeopleImport),
+  },
+  {
+    path: 'people/:personId',
+    canActivate: [signedIn, requirePermission('person.manage', 'employment.manage', 'person.read')],
+    loadComponent: () => import('./features/people/person').then((m) => m.PersonCard),
+  },
+  {
+    path: 'holidays',
+    canActivate: [signedIn, requirePermission('holidays.configure')],
+    loadComponent: () => import('./features/holidays/holidays').then((m) => m.Holidays),
+  },
+  {
+    path: 'roles',
+    canActivate: [signedIn, requirePermission('role.manage', 'role_assignment.manage')],
+    loadComponent: () => import('./features/roles/roles').then((m) => m.Roles),
+  },
+  {
     path: 'people/:personId/period',
     canActivate: [signedIn, requirePermission('measures.read')],
     loadComponent: () => import('./features/my-period/my-period').then((m) => m.MyPeriod),

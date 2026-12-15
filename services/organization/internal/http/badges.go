@@ -289,3 +289,24 @@ func (a API) PrintBadges(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(pdf)
 }
+
+func (a API) ListBadgeKeys(w http.ResponseWriter, r *http.Request) {
+	acc, err := a.access(r)
+	if err == nil {
+		err = allow(acc.Anywhere(manageBadges))
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	keys, err := a.store.BadgeKeys(r.Context())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.BadgeKeyList{Items: make([]api.BadgeKey, 0, len(keys))}
+	for _, k := range keys {
+		out.Items = append(out.Items, api.BadgeKey{Id: k.ID, Status: api.BadgeKeyStatus(k.Status), ValidBadges: int(k.ValidBadges)})
+	}
+	reply(w, http.StatusOK, 0, out)
+}

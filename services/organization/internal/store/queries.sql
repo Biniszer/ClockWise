@@ -407,3 +407,10 @@ LIMIT sqlc.arg(max_rows);
 
 -- name: DeleteAuditAboutPerson :exec
 DELETE FROM assignment_audit WHERE subject_person_id = sqlc.arg(person_id)::uuid;
+
+-- name: BadgeKeyOverview :many
+SELECT k.id, k.status,
+    count(b.id) FILTER (WHERE b.revoked_from IS NULL OR b.revoked_from > now())::bigint AS valid_badges
+FROM badge_keys k LEFT JOIN badges b ON b.key_id = k.id
+GROUP BY k.id, k.status
+ORDER BY k.status, k.id;
