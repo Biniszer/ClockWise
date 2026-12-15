@@ -154,6 +154,46 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /v1/imports/persons:
+    post:
+      operationId: importPersons
+      description: >-
+        Upserts persons by employee number and their employments by start date from a CSV (UTF-8, header) or XLSX
+        (first sheet) file in one transaction. With dryRun the result is a preview and nothing is saved; the import
+        itself needs the counts of the preview it confirms (other counts: 409 import_changed). Any row with an error
+        rejects the whole file (422 with the preview).
+      parameters:
+        - { name: dryRun, in: query, schema: { type: boolean } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                createAccounts: { type: boolean, description: Request accounts for rows with a login. }
+                acknowledgedCounts: { type: string, description: JSON ImportCounts of the confirmed preview; required unless dryRun. }
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: Preview (dryRun) or result
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ImportPreview'
+                  - $ref: '#/components/schemas/ImportResult'
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422':
+          description: Rows with errors; nothing saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportPreview' }
   /v1/me:
     get:
       operationId: getMe
@@ -882,6 +922,43 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Device' }
   schemas:
+    ImportCounts:
+      type: object
+      required: [create, update, unchanged, error]
+      properties:
+        create: { type: integer }
+        update: { type: integer }
+        unchanged: { type: integer }
+        error: { type: integer }
+    ImportFieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field: { type: string }
+        code: { type: string, description: 'required, invalid, unknown_department, duplicate_row, login_taken, login_immutable, employee_number_taken or a rule code' }
+    ImportPreviewRow:
+      type: object
+      required: [row, employeeNumber, action, changes, errors]
+      properties:
+        row: { type: integer, description: Row number in the file (header = 1). }
+        employeeNumber: { type: string }
+        action: { type: string, enum: [create, update, unchanged, error] }
+        changes: { type: array, items: { type: string } }
+        errors: { type: array, items: { $ref: '#/components/schemas/ImportFieldError' } }
+    ImportPreview:
+      type: object
+      required: [rows, counts]
+      properties:
+        rows: { type: array, items: { $ref: '#/components/schemas/ImportPreviewRow' } }
+        counts: { $ref: '#/components/schemas/ImportCounts' }
+    ImportResult:
+      type: object
+      required: [created, updated, unchanged, accountsRequested]
+      properties:
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        accountsRequested: { type: integer }
     BadgeIssue:
       type: object
       required: [carrier]

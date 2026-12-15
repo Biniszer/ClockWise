@@ -8,6 +8,9 @@ SELECT * FROM persons WHERE id = $1;
 -- name: LockPerson :one
 SELECT * FROM persons WHERE id = $1 FOR UPDATE;
 
+-- name: LockPersonByEmployeeNumber :one
+SELECT * FROM persons WHERE employee_number = $1 FOR UPDATE;
+
 -- name: UpdatePerson :exec
 UPDATE persons SET first_name = $2, last_name = $3, email = $4, employee_number = $5, version = $6
 WHERE id = $1;

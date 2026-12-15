@@ -44,6 +44,22 @@ type Page struct {
 	Cursor string
 }
 
+// inTxWith runs fn in a transaction committed when fn succeeds.
+func (s *Store) inTxWith(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) inTx(ctx context.Context, fn func(q *db.Queries, publish func(events.Event, error) error) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
