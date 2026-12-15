@@ -30,7 +30,8 @@ type Context struct {
 	Employment   Employment
 	Types        map[uuid.UUID]Type
 	Others       []Absence
-	Entitlements map[int]int
+	Entitlements map[int]Entitlement
+	HistoryFrom  int
 	Calendar     Calendar
 	Bank         *Bank
 }
@@ -124,7 +125,7 @@ func Evaluate(ctx Context, a Absence) (Result, error) {
 		switch t.Limit {
 		case Pool:
 			r.pool(ctx, uses, year)
-			if t.Params.OnDemandDays != nil && daysOf(uses, year, func(x Absence) bool { return x.Type == t.ID }) > *t.Params.OnDemandDays {
+			if t.Params.OnDemandDays != nil && daysOf(uses, year, func(x Absence) bool { return x.Type == t.ID })+ctx.Entitlements[year].OnDemandOutside > *t.Params.OnDemandDays {
 				r.Blocks = append(r.Blocks, BlockOnDemand)
 			}
 		case Annual:
@@ -163,18 +164,26 @@ func (c Context) poolUsed(uses []use, year int) int {
 	return total
 }
 
+func (c Context) carryInto(uses []use, year int) int {
+	if e, ok := c.Entitlements[year]; ok && e.CarriedOver != nil {
+		return *e.CarriedOver
+	}
+	prev, ok := c.Entitlements[year-1]
+	if !ok || year-1 < c.HistoryFrom {
+		return 0
+	}
+	return max(0, c.carryInto(uses, year-1)+c.Employment.PoolMinutes(year-1, prev.Days)-prev.UsedOutside-c.poolUsed(uses, year-1))
+}
+
 func (r *Result) pool(ctx Context, uses []use, year int) {
-	days, set := ctx.Entitlements[year]
+	ent, set := ctx.Entitlements[year]
 	if !set {
 		r.Warnings = append(r.Warnings, Warning{Code: EntitlementMissing})
 	}
-	pool := ctx.Employment.PoolMinutes(year, days)
-	carry := 0
-	if prev, ok := ctx.Entitlements[year-1]; ok {
-		carry = max(0, ctx.Employment.PoolMinutes(year-1, prev)-ctx.poolUsed(uses, year-1))
-	}
+	pool := ctx.Employment.PoolMinutes(year, ent.Days)
+	carry := ctx.carryInto(uses, year)
 	deadline := time.Date(year, time.September, 30, 0, 0, 0, 0, time.UTC)
-	left, total, mine := carry, 0, false
+	left, total, mine := max(0, carry-ent.UsedOutside), ent.UsedOutside, false
 	for _, u := range uses {
 		if u.date.Year() != year || ctx.Types[u.absence.Type].Limit != Pool {
 			continue
@@ -227,9 +236,9 @@ func (r *Result) annual(ctx Context, t Type, a Absence, uses []use, year int) er
 }
 
 type PoolBalance struct {
-	Entitled, CarryOver, Used, Remaining int
-	Deadline                             time.Time
-	Set                                  bool
+	Entitled, CarryOver, UsedOutside, Used, Remaining int
+	Deadline                                          time.Time
+	Set                                               bool
 }
 
 func Balance(ctx Context, year int) (PoolBalance, error) {
@@ -246,13 +255,10 @@ func Balance(ctx Context, year int) (PoolBalance, error) {
 			uses = append(uses, use{date: d, minutes: m, absence: o})
 		}
 	}
-	days, set := ctx.Entitlements[year]
-	b := PoolBalance{Entitled: ctx.Employment.PoolMinutes(year, days), Set: set,
-		Deadline: time.Date(year, time.September, 30, 0, 0, 0, 0, time.UTC), Used: ctx.poolUsed(uses, year)}
-	if prev, ok := ctx.Entitlements[year-1]; ok {
-		b.CarryOver = max(0, ctx.Employment.PoolMinutes(year-1, prev)-ctx.poolUsed(uses, year-1))
-	}
-	b.Remaining = b.Entitled + b.CarryOver - b.Used
+	ent, set := ctx.Entitlements[year]
+	b := PoolBalance{Entitled: ctx.Employment.PoolMinutes(year, ent.Days), Set: set, UsedOutside: ent.UsedOutside,
+		Deadline: time.Date(year, time.September, 30, 0, 0, 0, 0, time.UTC), Used: ctx.poolUsed(uses, year), CarryOver: ctx.carryInto(uses, year)}
+	b.Remaining = b.Entitled + b.CarryOver - b.UsedOutside - b.Used
 	return b, nil
 }
 

@@ -92,7 +92,7 @@ func person(ctx context.Context, tx pgx.Tx, q *db.Queries, id uuid.UUID, payload
 		if err := proto.Unmarshal(payload, &m); err != nil {
 			return err
 		}
-		return q.UpsertPerson(ctx, db.UpsertPersonParams{ID: id, FirstName: m.FirstName, LastName: m.LastName, Version: m.Version})
+		return q.UpsertPerson(ctx, db.UpsertPersonParams{ID: id, FirstName: m.FirstName, LastName: m.LastName, Version: m.Version, EmployeeNumber: m.EmployeeNumber})
 	}
 	employments, err := q.DeleteEmploymentsOfPerson(ctx, id)
 	if err != nil {

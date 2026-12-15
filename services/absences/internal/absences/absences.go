@@ -297,8 +297,7 @@ func (e Employment) yearAverage(year int, value func(time.Time) float64) float64
 }
 
 func (e Employment) PoolMinutes(year, days int) int {
-	avg := e.yearAverage(year, func(d time.Time) float64 { return float64(e.normFte(d)) })
-	return ceilHour(float64(days) * avg)
+	return days * e.LeaveDayMinutes(year)
 }
 
 func (e Employment) AnnualHoursMinutes(year, hours int) int {
@@ -307,4 +306,51 @@ func (e Employment) AnnualHoursMinutes(year, hours int) int {
 		return float64(f.Numerator) / float64(f.Denominator)
 	})
 	return ceilHour(float64(hours*60) * avg)
+}
+
+type Entitlement struct {
+	Days            int
+	CarriedOver     *int
+	UsedOutside     int
+	OnDemandOutside int
+}
+
+const leaveDayMinutes = 8 * 60
+
+func (e Employment) LeaveDayMinutes(year int) int {
+	avg := e.yearAverage(year, func(d time.Time) float64 {
+		norm, _ := At(e.Norm, d)
+		return float64(min(norm, leaveDayMinutes))
+	})
+	if avg == 0 {
+		return leaveDayMinutes
+	}
+	return int(avg + 0.5)
+}
+
+func (e Entitlement) Check() error {
+	switch {
+	case e.Days < 0 || e.Days > 100:
+		return invalid("invalid_entitlement", "days: 0..100")
+	case e.CarriedOver != nil && *e.CarriedOver < 0, e.UsedOutside < 0:
+		return invalid("invalid_entitlement", "minutes must not be negative")
+	case e.OnDemandOutside < 0 || e.OnDemandOutside > 4:
+		return invalid("invalid_entitlement", "onDemandUsedOutside: 0..4")
+	}
+	return nil
+}
+
+func (e Entitlement) Changes(next Entitlement) []string {
+	var out []string
+	same := e.CarriedOver == nil && next.CarriedOver == nil || e.CarriedOver != nil && next.CarriedOver != nil && *e.CarriedOver == *next.CarriedOver
+	for _, c := range []struct {
+		field   string
+		changed bool
+	}{{"days", e.Days != next.Days}, {"carriedOver", !same}, {"usedOutside", e.UsedOutside != next.UsedOutside},
+		{"onDemandUsedOutside", e.OnDemandOutside != next.OnDemandOutside}} {
+		if c.changed {
+			out = append(out, c.field)
+		}
+	}
+	return out
 }

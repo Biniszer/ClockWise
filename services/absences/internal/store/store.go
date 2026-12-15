@@ -234,13 +234,13 @@ func (s *Store) evaluation(ctx context.Context, q *db.Queries, w world, e absenc
 	if err != nil {
 		return absences.Context{}, nil, err
 	}
-	since := time.Date(from.Year()-1, 1, 1, 0, 0, 0, 0, time.UTC)
+	since := time.Date(from.Year()-2, 1, 1, 0, 0, 0, 0, time.UTC)
 	until := time.Date(to.Year(), 12, 31, 0, 0, 0, 0, time.UTC)
 	rows, err := q.AbsencesOfEmployment(ctx, db.AbsencesOfEmploymentParams{EmploymentID: e.ID, Since: since, Until: until})
 	if err != nil {
 		return absences.Context{}, nil, fmt.Errorf("load absences: %w", err)
 	}
-	c := absences.Context{Employment: e, Types: types, Entitlements: map[int]int{},
+	c := absences.Context{Employment: e, Types: types, Entitlements: map[int]absences.Entitlement{}, HistoryFrom: since.Year(),
 		Calendar: absences.Calendar{Plans: map[absences.Key]int{}, Holidays: map[time.Time]bool{}, Zones: w.zones}}
 	for _, r := range rows {
 		c.Others = append(c.Others, absenceOf(r))
@@ -250,7 +250,8 @@ func (s *Store) evaluation(ctx context.Context, q *db.Queries, w world, e absenc
 		return absences.Context{}, nil, fmt.Errorf("load entitlements: %w", err)
 	}
 	for _, en := range ents {
-		c.Entitlements[int(en.Year)] = int(en.Days)
+		c.Entitlements[int(en.Year)] = absences.Entitlement{Days: int(en.Days), CarriedOver: intPtr(en.CarriedOverMinutes),
+			UsedOutside: int(en.UsedOutsideMinutes), OnDemandOutside: int(en.OnDemandUsedOutside)}
 	}
 	bank, err := q.TimeBankOf(ctx, e.ID)
 	if err != nil {
@@ -286,4 +287,12 @@ func (s *Store) evaluation(ctx context.Context, q *db.Queries, w world, e absenc
 		}
 	}
 	return c, rows, nil
+}
+
+func intPtr(v *int32) *int {
+	if v == nil {
+		return nil
+	}
+	n := int(*v)
+	return &n
 }

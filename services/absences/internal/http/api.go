@@ -208,11 +208,18 @@ func (a API) SetEntitlement(w http.ResponseWriter, r *http.Request, employment o
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Days < 0 || in.Days > 100 {
-		badRequest(w, r, errors.New("days: 0..100"))
+	ent := absences.Entitlement{Days: in.Days, CarriedOver: in.CarriedOverMinutes}
+	if in.UsedOutsideMinutes != nil {
+		ent.UsedOutside = *in.UsedOutsideMinutes
+	}
+	if in.OnDemandUsedOutside != nil {
+		ent.OnDemandOutside = *in.OnDemandUsedOutside
+	}
+	if err := ent.Check(); err != nil {
+		badRequest(w, r, err)
 		return
 	}
-	if err := a.store.SetEntitlement(r.Context(), actor(r), employment, year, in.Days); err != nil {
+	if err := a.store.SetEntitlement(r.Context(), actor(r), employment, year, ent); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -338,7 +345,7 @@ func (a API) GetPersonAbsences(w http.ResponseWriter, r *http.Request, person op
 		ab := api.Balance{EmploymentId: b.Employment, Year: params.Year, Limits: []api.LimitBalance{}}
 		if p := b.Pool; p != nil {
 			ab.Pool = &api.PoolBalance{EntitledMinutes: p.Entitled, CarryOverMinutes: p.CarryOver, CarryOverDeadline: date(p.Deadline),
-				UsedMinutes: p.Used, RemainingMinutes: p.Remaining, EntitlementSet: p.Set}
+				UsedOutsideMinutes: p.UsedOutside, UsedMinutes: p.Used, RemainingMinutes: p.Remaining, EntitlementSet: p.Set}
 		}
 		for _, l := range b.Limits {
 			lb := api.LimitBalance{TypeId: l.Type, Used: l.Used, Limit: l.Limit}
