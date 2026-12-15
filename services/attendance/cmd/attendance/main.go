@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -79,7 +80,7 @@ func migrate() error {
 	return partitions.Ensure(ctx, pool, window, time.Now(), store.PartitionedTables...)
 }
 
-func settings() (map[string]string, time.Duration, time.Duration, error) {
+func settings() (map[string]string, time.Duration, time.Duration, int, error) {
 	values := map[string]string{}
 	var problems []string
 	for _, n := range []string{"KAFKA_BROKERS", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL"} {
@@ -100,10 +101,18 @@ func settings() (map[string]string, time.Duration, time.Duration, error) {
 	}
 	drift := duration("ATTENDANCE_DRIFT", store.DefaultDrift)
 	multi := duration("ATTENDANCE_MULTI_DEVICE", store.DefaultMultiDevice)
-	if len(problems) > 0 {
-		return nil, 0, 0, errors.New("invalid configuration:\n" + strings.Join(problems, "\n"))
+	silence := store.DefaultSilenceHours
+	if v := strings.TrimSpace(os.Getenv("ATTENDANCE_DEVICE_SILENCE_HOURS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			problems = append(problems, fmt.Sprintf("ATTENDANCE_DEVICE_SILENCE_HOURS: %q is not a positive number of hours", v))
+		}
+		silence = n
 	}
-	return values, drift, multi, nil
+	if len(problems) > 0 {
+		return nil, 0, 0, 0, errors.New("invalid configuration:\n" + strings.Join(problems, "\n"))
+	}
+	return values, drift, multi, silence, nil
 }
 
 func serve() error {
@@ -111,7 +120,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	values, drift, multi, err := settings()
+	values, drift, multi, silence, err := settings()
 	if err != nil {
 		return err
 	}
@@ -151,6 +160,7 @@ func serve() error {
 		return err
 	}
 	s := store.New(pool, time.Now, drift, multi)
+	s.SilenceHours = silence
 	s.Window = window
 	var consumers []*events.Consumer
 	for topic, handle := range store.Handlers() {

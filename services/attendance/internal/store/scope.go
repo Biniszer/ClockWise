@@ -163,17 +163,23 @@ type Anomaly struct {
 	Device              *uuid.UUID
 }
 
-func (s *Store) Anomalies(ctx context.Context, actor uuid.UUID, since, until time.Time, after *Anomaly, limit int) ([]Anomaly, error) {
-	q := db.New(s.pool)
+type actorScope struct {
+	departments []scope.Department
+	mine        []scope.Employment
+	grants      []scope.Grant
+	today       time.Time
+}
+
+func (s *Store) actorScope(ctx context.Context, q *db.Queries, actor uuid.UUID) (actorScope, error) {
 	rows, err := q.AllDepartments(ctx)
 	if err != nil {
-		return nil, err
+		return actorScope{}, err
 	}
 	var departments []scope.Department
 	for _, r := range rows {
 		var parents []entry[*uuid.UUID]
 		if err := json.Unmarshal(r.Parent, &parents); err != nil {
-			return nil, err
+			return actorScope{}, err
 		}
 		d := scope.Department{ID: r.ID}
 		for _, p := range parents {
@@ -183,30 +189,49 @@ func (s *Store) Anomalies(ctx context.Context, actor uuid.UUID, since, until tim
 	}
 	grants, err := q.GrantsOfPerson(ctx, actor)
 	if err != nil {
-		return nil, err
+		return actorScope{}, err
 	}
 	var gs []scope.Grant
 	for _, g := range grants {
 		var sc scope.Scope
 		if err := json.Unmarshal(g.Scope, &sc); err != nil {
-			return nil, err
+			return actorScope{}, err
 		}
 		gs = append(gs, scope.Grant{Employment: g.EmploymentID, Permissions: g.Permissions, Scope: sc})
 	}
 	own, err := q.EmploymentsOfPersons(ctx, []uuid.UUID{actor})
 	if err != nil {
-		return nil, err
+		return actorScope{}, err
 	}
 	var mine []scope.Employment
 	for _, r := range own {
 		e, err := scopeEmployment(r)
 		if err != nil {
-			return nil, err
+			return actorScope{}, err
 		}
 		mine = append(mine, e)
 	}
 	now := s.now().UTC()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	return actorScope{departments: departments, mine: mine, grants: gs, today: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}, nil
+}
+
+// OrganizationWide reports whether the actor holds the permission with the organization scope.
+func (s *Store) OrganizationWide(ctx context.Context, actor uuid.UUID, permission string) (bool, error) {
+	a, err := s.actorScope(ctx, db.New(s.pool), actor)
+	if err != nil {
+		return false, err
+	}
+	all, _ := scope.New(a.departments, a.mine, a.grants, a.today).Departments(actor, permission, a.today)
+	return all, nil
+}
+
+func (s *Store) Anomalies(ctx context.Context, actor uuid.UUID, since, until time.Time, after *Anomaly, limit int) ([]Anomaly, error) {
+	q := db.New(s.pool)
+	a, err := s.actorScope(ctx, q, actor)
+	if err != nil {
+		return nil, err
+	}
+	departments, mine, gs, today := a.departments, a.mine, a.grants, a.today
 	base := scope.New(departments, mine, gs, today)
 	all, ids := base.Departments(actor, PermissionReports, today)
 	allowed := all || len(ids) > 0

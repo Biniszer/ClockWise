@@ -148,3 +148,13 @@ FROM attendance_events a LEFT JOIN persons_copy p ON p.id = a.person_id
 WHERE 'multi_device' = ANY (a.flags) AND a.at >= sqlc.arg(since)::timestamptz AND a.at < sqlc.arg(until)::timestamptz
     AND (sqlc.narg(after_at)::timestamptz IS NULL OR (a.at, a.id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY a.at, a.id LIMIT sqlc.arg(page_size);
+
+-- name: TouchDevice :exec
+INSERT INTO device_contacts (device_id, last_contact_at, last_batch_at)
+VALUES ($1, sqlc.arg(at)::timestamptz, CASE WHEN sqlc.arg(batch)::bool THEN sqlc.arg(at)::timestamptz END)
+ON CONFLICT (device_id) DO UPDATE SET
+    last_contact_at = GREATEST(device_contacts.last_contact_at, EXCLUDED.last_contact_at),
+    last_batch_at = GREATEST(device_contacts.last_batch_at, EXCLUDED.last_batch_at);
+
+-- name: DeviceContacts :many
+SELECT * FROM device_contacts WHERE device_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY device_id;

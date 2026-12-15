@@ -63,6 +63,21 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+  /v1/devices/contacts:
+    get:
+      operationId: listDeviceContacts
+      description: Last contact of kiosk devices (any authenticated kiosk request, written at most once a minute) and their last batch of events; devices never seen are left out. Needs device.manage with the organization scope.
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: array, items: { type: string, format: uuid }, minItems: 1, maxItems: 500 }, style: form, explode: true }
+      responses:
+        '200':
+          description: Contacts and the silence threshold of the instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceContacts' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /v1/anomalies:
     get:
       operationId: listAnomalies
@@ -93,6 +108,19 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    DeviceContacts:
+      type: object
+      required: [silenceHours, items]
+      properties:
+        silenceHours: { type: integer, description: Hours without contact after which a device is shown as silent (ATTENDANCE_DEVICE_SILENCE_HOURS). }
+        items: { type: array, items: { $ref: '#/components/schemas/DeviceContact' } }
+    DeviceContact:
+      type: object
+      required: [deviceId, lastContactAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        lastContactAt: { type: string, format: date-time }
+        lastBatchAt: { type: string, format: date-time }
     Problem:
       type: object
       required: [type, title, status, code, traceId]
