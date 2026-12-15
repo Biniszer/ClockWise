@@ -215,7 +215,6 @@ func (s *Store) actorScope(ctx context.Context, q *db.Queries, actor uuid.UUID) 
 	return actorScope{departments: departments, mine: mine, grants: gs, today: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}, nil
 }
 
-// OrganizationWide reports whether the actor holds the permission with the organization scope.
 func (s *Store) OrganizationWide(ctx context.Context, actor uuid.UUID, permission string) (bool, error) {
 	a, err := s.actorScope(ctx, db.New(s.pool), actor)
 	if err != nil {
