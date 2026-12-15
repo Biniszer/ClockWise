@@ -22,6 +22,8 @@ const (
 	AccountPending AccountState = "pending"
 	AccountInvited AccountState = "invited"
 	AccountFailed  AccountState = "failed"
+	AccountActive  AccountState = "active"
+	AccountBlocked AccountState = "blocked"
 )
 
 type Person struct {
@@ -59,4 +61,9 @@ func CheckLogin(login string) error {
 		return invalid("login %q must be 3-64 characters: lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit", login)
 	}
 	return nil
+}
+
+// HasAccount reports whether the person has an account in the identity provider.
+func (s AccountState) HasAccount() bool {
+	return s == AccountInvited || s == AccountActive || s == AccountBlocked
 }

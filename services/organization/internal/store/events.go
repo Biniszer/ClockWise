@@ -79,11 +79,13 @@ var accountStates = map[organization.AccountState]orgv1.AccountState{
 	organization.AccountPending: orgv1.AccountState_ACCOUNT_STATE_PENDING,
 	organization.AccountInvited: orgv1.AccountState_ACCOUNT_STATE_INVITED,
 	organization.AccountFailed:  orgv1.AccountState_ACCOUNT_STATE_FAILED,
+	organization.AccountActive:  orgv1.AccountState_ACCOUNT_STATE_ACTIVE,
+	organization.AccountBlocked: orgv1.AccountState_ACCOUNT_STATE_BLOCKED,
 }
 
-func identitiesEvent(person uuid.UUID, subjects []string, version int64) (events.Event, error) {
+func identitiesEvent(person uuid.UUID, subjects []string, version int64, blocked bool) (events.Event, error) {
 	return event(TopicIdentities, "identities", person.String(), &orgv1.Identities{
-		PersonId: person.String(), Subjects: subjects, Version: version,
+		PersonId: person.String(), Subjects: subjects, Version: version, Blocked: blocked,
 	})
 }
 

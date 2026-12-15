@@ -424,6 +424,7 @@ impl Handler for Identities {
                 let value = copies::Identities {
                     person: PersonId(id),
                     subjects: i.subjects,
+                    blocked: i.blocked,
                 };
                 Ok((
                     id,

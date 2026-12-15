@@ -150,7 +150,8 @@ UPDATE holidays SET days = $2, version = $3 WHERE year = $1;
 UPDATE persons SET account_state = $2, account_error = $3, version = $4, login = $5 WHERE id = $1;
 
 -- name: PersonBySubject :one
-SELECT person_id FROM identities WHERE subject = $1;
+SELECT i.person_id, p.account_state = 'blocked' AS blocked
+FROM identities i JOIN persons p ON p.id = i.person_id WHERE i.subject = $1;
 
 -- name: InsertIdentity :exec
 INSERT INTO identities (subject, person_id) VALUES ($1, $2);
@@ -166,6 +167,16 @@ INSERT INTO idp_jobs (id, person_id) VALUES ($1, sqlc.arg(person_id)::uuid);
 
 -- name: HasIdpJob :one
 SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid AND kind = 'create_account');
+
+-- name: InsertSyncBlockJob :exec
+INSERT INTO idp_jobs (id, person_id, kind) VALUES ($1, sqlc.arg(person_id)::uuid, 'sync_block');
+
+-- name: HasSyncBlockJob :one
+SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid AND kind = 'sync_block');
+
+-- name: InvitedSubjects :many
+SELECT i.person_id, i.subject FROM identities i JOIN persons p ON p.id = i.person_id
+WHERE p.account_state = 'invited' ORDER BY i.person_id, i.subject;
 
 -- name: ClaimIdpJob :one
 SELECT * FROM idp_jobs WHERE next_attempt_at <= now()
@@ -366,7 +377,7 @@ ORDER BY changed_at, year
 LIMIT sqlc.arg(max_rows);
 
 -- name: IdentitiesAfter :many
-SELECT p.id, p.changed_at, p.identities_version, array_agg(i.subject ORDER BY i.subject)::text[] AS subjects
+SELECT p.id, p.changed_at, p.identities_version, p.account_state = 'blocked' AS blocked, array_agg(i.subject ORDER BY i.subject)::text[] AS subjects
 FROM persons p JOIN identities i ON i.person_id = p.id
 WHERE (p.changed_at, p.id) > (sqlc.arg(after_changed_at)::timestamptz, sqlc.arg(after_id)::uuid)
 GROUP BY p.id

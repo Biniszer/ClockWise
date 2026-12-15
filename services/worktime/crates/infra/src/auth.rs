@@ -20,7 +20,15 @@ use crate::server::problem;
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 const LEEWAY: u64 = 60;
 
-type ResolveFuture = Pin<Box<dyn Future<Output = Result<Option<Uuid>, String>> + Send>>;
+/// What a token subject resolves to in the copy of identities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolved {
+    Person(Uuid),
+    Blocked,
+    Unknown,
+}
+
+type ResolveFuture = Pin<Box<dyn Future<Output = Result<Resolved, String>> + Send>>;
 pub type Resolver = Arc<dyn Fn(String) -> ResolveFuture + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,12 +177,18 @@ pub async fn middleware(
         }
     };
     match (auth.resolve)(subject).await {
-        Ok(Some(person)) => {
+        Ok(Resolved::Person(person)) => {
             request.extensions_mut().insert(Person(person));
             request.extensions_mut().insert(Expires(expires));
             next.run(request).await
         }
-        Ok(None) => problem(
+        Ok(Resolved::Blocked) => problem(
+            StatusCode::FORBIDDEN,
+            "account_blocked",
+            None,
+            serde_json::Map::new(),
+        ),
+        Ok(Resolved::Unknown) => problem(
             StatusCode::FORBIDDEN,
             "unknown_identity",
             None,

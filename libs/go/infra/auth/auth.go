@@ -97,6 +97,9 @@ func (k *KeySet) fetch(ctx context.Context) (jose.JSONWebKeySet, error) {
 	return keys, nil
 }
 
+// ErrBlocked is returned by a Resolver for a known subject whose account is blocked.
+var ErrBlocked = errors.New("account blocked")
+
 type Resolver func(ctx context.Context, subject string) (uuid.UUID, bool, error)
 
 type Authenticator struct {
@@ -152,6 +155,10 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		person, known, err := a.resolve(r.Context(), token.Subject)
+		if errors.Is(err, ErrBlocked) {
+			problem(w, r, http.StatusForbidden, "account_blocked")
+			return
+		}
 		if err != nil {
 			slog.ErrorContext(r.Context(), "resolve identity", "error", err)
 			problem(w, r, http.StatusInternalServerError, "internal")

@@ -10,15 +10,15 @@ DELETE FROM persons_copy WHERE id = $1;
 SELECT * FROM persons_copy WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: UpsertIdentities :exec
-INSERT INTO identities_copy (person_id, subjects, version) VALUES ($1, $2, $3)
-ON CONFLICT (person_id) DO UPDATE SET subjects = EXCLUDED.subjects, version = EXCLUDED.version
+INSERT INTO identities_copy (person_id, subjects, version, blocked) VALUES ($1, $2, $3, $4)
+ON CONFLICT (person_id) DO UPDATE SET subjects = EXCLUDED.subjects, version = EXCLUDED.version, blocked = EXCLUDED.blocked
 WHERE identities_copy.version < EXCLUDED.version;
 
 -- name: DeleteIdentities :exec
 DELETE FROM identities_copy WHERE person_id = $1;
 
 -- name: PersonBySubject :many
-SELECT person_id FROM identities_copy WHERE sqlc.arg(subject)::text = ANY(subjects);
+SELECT person_id, blocked FROM identities_copy WHERE sqlc.arg(subject)::text = ANY(subjects);
 
 -- name: UpsertDepartment :exec
 INSERT INTO departments_copy (id, parent, time_zone, version) VALUES ($1, $2, $3, $4)

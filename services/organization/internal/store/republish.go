@@ -70,7 +70,7 @@ func Sources() []events.Source {
 			},
 			func(r db.IdentitiesAfterRow) (time.Time, uuid.UUID) { return r.ChangedAt, r.ID },
 			func(r db.IdentitiesAfterRow) (events.Event, error) {
-				return identitiesEvent(r.ID, r.Subjects, r.IdentitiesVersion)
+				return identitiesEvent(r.ID, r.Subjects, r.IdentitiesVersion, r.Blocked)
 			}),
 		byID(TopicBadges, []string{"badges"},
 			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.Badge, error) {

@@ -17,6 +17,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use engine::{DateRange, PersonId};
+use infra::auth::Resolved;
 use infra::events::{self, Event, Relay};
 use jiff::civil::{Date, date};
 use prost::Message;
@@ -217,6 +218,7 @@ fn holidays(year: i16, version: i64, days: &[Date]) -> Vec<u8> {
             .map(|d| org::Holiday {
                 date: pb(*d),
                 name: "x".to_owned(),
+                ..Default::default()
             })
             .collect(),
         version,
@@ -301,6 +303,7 @@ async fn publish_organization(pool: &PgPool) {
             person_id: ORG.person.to_string(),
             subjects: vec![subject.to_owned()],
             version,
+            blocked: false,
         };
         publish(
             pool,
@@ -423,16 +426,37 @@ async fn organization_events_build_the_copies() {
     assert_eq!(persons, 1);
 
     assert_eq!(
-        adapters::copies::person_by_subject(&pool, "sub-new")
+        adapters::copies::resolve_subject(&pool, "sub-new")
             .await
             .unwrap(),
-        Some(PersonId(ORG.person))
+        Resolved::Person(ORG.person)
     );
     assert_eq!(
-        adapters::copies::person_by_subject(&pool, "sub-old")
+        adapters::copies::resolve_subject(&pool, "sub-old")
             .await
             .unwrap(),
-        None
+        Resolved::Unknown
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    adapters::copies::upsert_identities(
+        &mut conn,
+        &[adapters::copies::Versioned {
+            version: 3,
+            value: adapters::copies::Identities {
+                person: PersonId(ORG.person),
+                subjects: vec!["sub-new".to_owned()],
+                blocked: true,
+            },
+        }],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    assert_eq!(
+        adapters::copies::resolve_subject(&pool, "sub-new")
+            .await
+            .unwrap(),
+        Resolved::Blocked
     );
 
     let (kept, dropped, assignment) = (

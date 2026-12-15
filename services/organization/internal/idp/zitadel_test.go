@@ -87,3 +87,30 @@ func TestCreateUserAuthenticatesWithJWTProfile(t *testing.T) {
 		t.Fatalf("%d token requests", tokens)
 	}
 }
+
+func TestActivatedNeedsPasswordWithSecondFactorOrPasskey(t *testing.T) {
+	t.Parallel()
+	m := func(names ...string) []string {
+		out := make([]string, len(names))
+		for i, n := range names {
+			out[i] = "AUTHENTICATION_METHOD_TYPE_" + n
+		}
+		return out
+	}
+	for _, c := range []struct {
+		methods []string
+		want    bool
+	}{
+		{nil, false},
+		{m("PASSWORD"), false},
+		{m("TOTP"), false},
+		{m("PASSWORD", "OTP_EMAIL"), false},
+		{m("PASSWORD", "TOTP"), true},
+		{m("U2F", "PASSWORD"), true},
+		{m("PASSKEY"), true},
+	} {
+		if got := Activated(c.methods); got != c.want {
+			t.Errorf("Activated(%v) = %v", c.methods, got)
+		}
+	}
+}

@@ -99,6 +99,9 @@ type fakeProvider struct {
 	removed     []string
 	deactivated []string
 	deviceErr   error
+	reactivated []string
+	inactive    map[string]bool
+	methods     map[string][]string
 }
 
 func (f *fakeProvider) CreateMachineUser(_ context.Context, userID, _ string) error {
@@ -139,7 +142,34 @@ func (f *fakeProvider) DeactivateUser(_ context.Context, userID string) error {
 		return f.deviceErr
 	}
 	f.deactivated = append(f.deactivated, userID)
+	if f.inactive == nil {
+		f.inactive = map[string]bool{}
+	}
+	f.inactive[userID] = true
 	return nil
+}
+
+func (f *fakeProvider) ReactivateUser(_ context.Context, userID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reactivated = append(f.reactivated, userID)
+	delete(f.inactive, userID)
+	return nil
+}
+
+func (f *fakeProvider) UserState(_ context.Context, userID string) (idpapi.UserState, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.inactive[userID] {
+		return idpapi.UserInactive, nil
+	}
+	return idpapi.UserActive, nil
+}
+
+func (f *fakeProvider) AuthMethods(_ context.Context, userID string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.methods[userID], nil
 }
 
 func (f *fakeProvider) DeleteUser(_ context.Context, subject string) error {
@@ -431,4 +461,87 @@ func TestI09BootstrapCreatesTheFirstAdministratorOnce(t *testing.T) {
 	if len(events) < 3 {
 		t.Fatalf("published %d events", len(events))
 	}
+}
+
+func TestL09BlockedAccountIsRejectedAtOnceAndActivationNeedsMFA(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	p := e.requestAccount("ola.blok")
+	provider := &fakeProvider{methods: map[string][]string{}}
+	e.process(provider)
+	const subject = "zitadel-ola.blok"
+	path := "/v1/persons/" + p.Id.String() + "/account/"
+	state := func(want api.PersonAccountState) {
+		t.Helper()
+		got := into[api.Person](t, e.call("GET", "/v1/persons/"+p.Id.String(), nil).expect(t, http.StatusOK))
+		if got.AccountState != want {
+			t.Fatalf("account state = %s, want %s", got.AccountState, want)
+		}
+	}
+	identities := func() *orgv1.Identities {
+		t.Helper()
+		return last(t, e.outbox(store.TopicIdentities), &orgv1.Identities{})
+	}
+	activate := func() {
+		t.Helper()
+		if err := e.store.ActivateInvitedAccounts(ctx, provider); err != nil {
+			t.Fatal(err)
+		}
+	}
+	person := e
+	person.token = idp.token(subject)
+
+	none := e.person("Bezkonta", nil)
+	e.call("POST", "/v1/persons/"+none.Id.String()+"/account/block", nil).expectProblem(t, http.StatusUnprocessableEntity, "account_not_ready")
+	person.call("POST", path+"block", nil).expectProblem(t, http.StatusForbidden, "forbidden")
+
+	activate()
+	state(api.PersonAccountStateInvited)
+	provider.methods[subject] = []string{"AUTHENTICATION_METHOD_TYPE_PASSWORD"}
+	activate()
+	state(api.PersonAccountStateInvited)
+	provider.methods[subject] = append(provider.methods[subject], "AUTHENTICATION_METHOD_TYPE_TOTP")
+	activate()
+	state(api.PersonAccountStateActive)
+	if got := last(t, e.outbox(store.TopicPersons), &orgv1.Person{}); got.GetAccountState() != orgv1.AccountState_ACCOUNT_STATE_ACTIVE {
+		t.Fatalf("person event = %v", got)
+	}
+	person.call("GET", "/v1/me", nil).expect(t, http.StatusOK)
+
+	before := identities().GetVersion()
+	blocked := into[api.Person](t, e.call("POST", path+"block", nil).expect(t, http.StatusAccepted))
+	if blocked.AccountState != api.PersonAccountStateBlocked {
+		t.Fatalf("blocked = %+v", blocked)
+	}
+	if got := identities(); !got.GetBlocked() || got.GetVersion() != before+1 || !slices.Equal(got.GetSubjects(), []string{subject}) {
+		t.Fatalf("identities event = %v", got)
+	}
+	e.call("POST", path+"block", nil).expect(t, http.StatusOK)
+	person.call("GET", "/v1/me", nil).expectProblem(t, http.StatusForbidden, "account_blocked")
+	e.process(provider)
+	if !slices.Equal(provider.deactivated, []string{subject}) {
+		t.Fatalf("deactivated = %v", provider.deactivated)
+	}
+
+	unblocked := into[api.Person](t, e.call("POST", path+"unblock", nil).expect(t, http.StatusAccepted))
+	if unblocked.AccountState != api.PersonAccountStateInvited || identities().GetBlocked() {
+		t.Fatalf("unblocked = %+v, identities = %v", unblocked, identities())
+	}
+	e.call("POST", path+"unblock", nil).expect(t, http.StatusOK)
+	person.call("GET", "/v1/me", nil).expect(t, http.StatusOK)
+	e.process(provider)
+	if !slices.Equal(provider.reactivated, []string{subject}) {
+		t.Fatalf("reactivated = %v", provider.reactivated)
+	}
+	state(api.PersonAccountStateActive)
+
+	e.call("POST", path+"block", nil).expect(t, http.StatusAccepted)
+	e.call("POST", path+"unblock", nil).expect(t, http.StatusAccepted)
+	e.process(provider)
+	if len(provider.deactivated) != 1 {
+		t.Fatalf("block then unblock before the job deactivated the user: %v", provider.deactivated)
+	}
+	state(api.PersonAccountStateActive)
+	e.call("POST", "/v1/persons/"+uuid.Must(uuid.NewV7()).String()+"/account/block", nil).expectProblem(t, http.StatusNotFound, "not_found")
 }
