@@ -1,6 +1,6 @@
 module github.com/Biniszer/clockwise/services/attendance
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/Biniszer/clockwise/libs/go/infra v0.0.0
