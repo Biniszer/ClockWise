@@ -1,11 +1,17 @@
 package http
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
+	"github.com/Biniszer/clockwise/services/organization/internal/badgepdf"
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
@@ -231,4 +237,55 @@ func (a API) RetireDevice(w http.ResponseWriter, r *http.Request, id api.Id, par
 
 func (a API) BlockDevice(w http.ResponseWriter, r *http.Request, id api.Id, params api.BlockDeviceParams) {
 	a.updateDevice(w, r, id, params.IfMatch, func(d *organization.Device, _ time.Time) error { return d.Block() })
+}
+
+func (a API) PrintBadges(w http.ResponseWriter, r *http.Request) {
+	var in api.BadgePrint
+	if err := decode(r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	var persons []uuid.UUID
+	if in.PersonIds != nil {
+		persons = *in.PersonIds
+	}
+	switch {
+	case (in.PersonIds == nil) == (in.DepartmentId == nil):
+		badRequest(w, r, errors.New("exactly one of personIds and departmentId is required"))
+		return
+	case in.DepartmentId != nil:
+		var err error
+		if persons, err = a.store.PersonsOfDepartment(r.Context(), *in.DepartmentId, in.IncludeSubtree != nil && *in.IncludeSubtree); err != nil {
+			fail(w, r, err)
+			return
+		}
+	}
+	if len(persons) > badgepdf.MaxCards {
+		problem(w, r, http.StatusRequestEntityTooLarge, "too_many_badges", fmt.Sprintf("at most %d cards", badgepdf.MaxCards))
+		return
+	}
+	for _, id := range persons {
+		if err := a.person(r, id, false, manageBadges); err != nil {
+			fail(w, r, err)
+			return
+		}
+	}
+	cards, skipped, err := a.store.BadgeCards(r.Context(), persons)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if len(cards) == 0 {
+		problem(w, r, http.StatusUnprocessableEntity, "no_badges", "none of the persons has a valid plastic badge")
+		return
+	}
+	pdf, err := badgepdf.Render(cards, badgepdf.Layout(in.Layout))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("X-Badges-Skipped", strconv.Itoa(skipped))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdf)
 }

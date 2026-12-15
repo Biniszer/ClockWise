@@ -148,6 +148,7 @@ func newEnv(t *testing.T) env {
 }
 
 type response struct {
+	header  http.Header
 	status  int
 	etag    string
 	body    []byte
@@ -181,7 +182,7 @@ func (e env) call(method, path string, body any, ifMatch ...string) response {
 	if _, err := out.ReadFrom(resp.Body); err != nil {
 		e.t.Fatal(err)
 	}
-	r := response{status: resp.StatusCode, etag: resp.Header.Get("ETag"), body: out.Bytes()}
+	r := response{header: resp.Header, status: resp.StatusCode, etag: resp.Header.Get("ETag"), body: out.Bytes()}
 	if resp.StatusCode >= 400 {
 		_ = json.Unmarshal(r.body, &r.problem)
 	}
