@@ -74,6 +74,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusForbidden, "escalation", "")
 	case errors.Is(err, organization.ErrEditPastForbidden):
 		problem(w, r, http.StatusForbidden, "edit_past_forbidden", "")
+	case errors.Is(err, organization.ErrImportTooLarge):
+		problem(w, r, http.StatusRequestEntityTooLarge, "import_too_large", fmt.Sprintf("at most %d rows and %d MiB", organization.ImportMaxRows, organization.ImportMaxBytes>>20))
+	case errors.Is(err, organization.ErrImportChanged):
+		problem(w, r, http.StatusConflict, "import_changed", "the counts differ from the acknowledged preview")
 	case errors.Is(err, organization.ErrOwnAssignment):
 		problem(w, r, http.StatusConflict, "own_assignment", "")
 	case errors.Is(err, organization.ErrRoleInUse):

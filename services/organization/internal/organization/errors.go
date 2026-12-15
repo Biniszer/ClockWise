@@ -19,6 +19,8 @@ var (
 	ErrEscalation           = errors.New("escalation")
 	ErrOwnAssignment        = errors.New("own assignment")
 	ErrEditPastForbidden    = errors.New("edit past forbidden")
+	ErrImportTooLarge       = errors.New("import too large")
+	ErrImportChanged        = errors.New("import changed")
 )
 
 type InvalidError struct{ Reason string }
