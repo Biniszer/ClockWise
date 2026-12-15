@@ -30,7 +30,6 @@ func TestSeedE2EAllowedWithTestDataFlag(t *testing.T) {
 }
 
 func TestTOTP(t *testing.T) {
-	// RFC 6238 appendix B, SHA-1, T = 59 s (8 digits 94287082 → 6 digits).
 	if got := totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", time.Unix(59, 0)); got != "287082" {
 		t.Fatalf("totp = %q, want 287082", got)
 	}

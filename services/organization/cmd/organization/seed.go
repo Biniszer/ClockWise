@@ -27,7 +27,6 @@ import (
 
 const e2eInstance = "e2e"
 
-// webLogin is the Zitadel user id and login of the web e2e account (apps/web-e2e).
 const webLogin = "e2e-web"
 
 var (
@@ -176,9 +175,6 @@ func employ(ctx context.Context, s *store.Store, person, department uuid.UUID, t
 	return e.ID, nil
 }
 
-// webAccount sets up the Zitadel login of apps/web-e2e: a password (new on every run, no forced change) and a
-// verified TOTP (forced MFA in the login policy), plus a person with that identity, an employment in the root
-// department and the manager and HR roles over the organization (created once).
 func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.UUID, today organization.Date) (e2eWeb, error) {
 	random := make([]byte, 10)
 	if _, err := rand.Read(random); err != nil {
@@ -218,7 +214,6 @@ func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.U
 	return web, nil
 }
 
-// totp is the RFC 6238 code (SHA-1, 30 s, 6 digits) of a base32 secret.
 func totp(secret string, now time.Time) string {
 	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(strings.TrimRight(secret, "=")))
 	if err != nil {

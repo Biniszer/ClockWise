@@ -46,7 +46,6 @@ export const MyDayStore = signalStore(
     noEmployment: computed(() => {
       const c = store.calculation();
       const day = store.day();
-      // a day without facts has no entry in `days`; an employment still has a settlement period covering it
       return (
         c !== null &&
         !c.days.some((d) => d.date === day) &&

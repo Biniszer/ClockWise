@@ -662,7 +662,6 @@ func (z *Zitadel) upload(ctx context.Context, path, file string) error {
 	return nil
 }
 
-// PasswordUser creates the human user with id = login, or resets its password when it exists (seed-e2e).
 func (z *Zitadel) PasswordUser(ctx context.Context, u NewUser, password string) (string, error) {
 	pw := map[string]any{"password": password, "changeRequired": false}
 	err := z.call(ctx, http.MethodPost, "/v2/users/human", map[string]any{
@@ -681,7 +680,6 @@ func (z *Zitadel) PasswordUser(ctx context.Context, u NewUser, password string) 
 	return u.Login, nil
 }
 
-// RegisterTOTP replaces the user's TOTP generator and verifies it with code(secret); returns the base32 secret.
 func (z *Zitadel) RegisterTOTP(ctx context.Context, userID string, code func(secret string) string) (string, error) {
 	path := "/v2/users/" + url.PathEscape(userID) + "/totp"
 	var refused *PermanentError
