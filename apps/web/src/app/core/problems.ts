@@ -36,6 +36,14 @@ const messages: Record<string, () => string> = {
   own_assignment: () => $localize`:@@problem.ownAssignment:You cannot change your own grants.`,
   no_badges: () => $localize`:@@problem.noBadges:None of the selected people has a valid badge.`,
   too_many_badges: () => $localize`:@@problem.tooManyBadges:At most 1000 cards at once.`,
+  kp_violation: () => $localize`:@@problem.kpViolation:Some values break the Labour Code minimums. See the fields.`,
+  policy_archived: () => $localize`:@@problem.policyArchived:This policy is archived.`,
+  policy_in_use: () =>
+    $localize`:@@problem.policyInUse:The policy is still assigned from today on. Assign another one first.`,
+  assignment_before_current: () =>
+    $localize`:@@problem.assignmentBeforeCurrent:The date is before the current assignment. Pick a later date.`,
+  impact_changed: () =>
+    $localize`:@@problem.impactChanged:The affected data changed since the preview. Check the warning again.`,
 };
 
 export function problemMessage(status: number, code: string, traceId?: string): string {

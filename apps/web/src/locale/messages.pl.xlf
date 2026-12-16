@@ -2986,6 +2986,682 @@
           <context context-type="linenumber">311,312</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="organization.add" datatype="html">
+        <source>Add</source>
+        <target state="translated">Dodaj</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">199</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.allAssigned" datatype="html">
+        <source>All employments have a policy.</source>
+        <target state="translated">Wszystkie zatrudnienia mają politykę.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">180,182</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.archive" datatype="html">
+        <source>Archive</source>
+        <target state="translated">Archiwizuj</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">221</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.compare" datatype="html">
+        <source>Comparison</source>
+        <target state="translated">Porównanie</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">269,270</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.createPolicy" datatype="html">
+        <source>Create policy</source>
+        <target state="translated">Utwórz politykę</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">324</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.departmentPolicy" datatype="html">
+        <source>Department policy</source>
+        <target state="translated">Polityka działu</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">169,170</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.editFrom" datatype="html">
+        <source>Edit from here</source>
+        <target state="translated">Edytuj od tej wersji</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">248,249</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.move" datatype="html">
+        <source>Move</source>
+        <target state="translated">Przenieś</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">151</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.name" datatype="html">
+        <source>Name</source>
+        <target state="translated">Nazwa</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">191</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.newChild" datatype="html">
+        <source>New subdepartment</source>
+        <target state="translated">Nowy poddział</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">190,191</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.newPolicy" datatype="html">
+        <source>— new policy —</source>
+        <target state="translated">— nowa polityka —</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">210,211</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.noPolicy" datatype="html">
+        <source>— no policy —</source>
+        <target state="translated">— bez polityki —</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">194,195</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.on" datatype="html">
+        <source>Structure on</source>
+        <target state="translated">Struktura na dzień</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">120,121</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.parameter" datatype="html">
+        <source>Parameter</source>
+        <target state="translated">Parametr</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">273,275</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.parent" datatype="html">
+        <source>Place in the structure</source>
+        <target state="translated">Miejsce w strukturze</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">136,138</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.pick" datatype="html">
+        <source>Pick a department in the tree.</source>
+        <target state="translated">Wybierz dział w drzewie.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">203,206</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.policies" datatype="html">
+        <source>Policies</source>
+        <target state="translated">Polityki</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">207,209</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.policyName" datatype="html">
+        <source>Policy name</source>
+        <target state="translated">Nazwa polityki</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">230,231</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.rename" datatype="html">
+        <source>Rename</source>
+        <target state="translated">Zmień nazwę</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">134</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.retry" datatype="html">
+        <source>Assign the policy again</source>
+        <target state="translated">Przypisz politykę ponownie</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">110,111</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.retryText" datatype="html">
+        <source>The department <x id="INTERPOLATION" equiv-text="{{ r.department.name }}"/> was created, but the policy was not assigned.</source>
+        <target state="translated">Dział <x id="INTERPOLATION" equiv-text="{{ r.department.name }}"/> został utworzony, ale polityka nie została przypisana.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">107,108</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.saveAnyway" datatype="html">
+        <source>Save anyway</source>
+        <target state="translated">Zapisz mimo to</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">305,307</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.setZone" datatype="html">
+        <source>Set</source>
+        <target state="translated">Ustaw</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">163</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.since" datatype="html">
+        <source>Since <x id="INTERPOLATION" equiv-text="{{ d.startDate }}"/></source>
+        <target state="translated">Od <x id="INTERPOLATION" equiv-text="{{ d.startDate }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">130,131</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.timeZone" datatype="html">
+        <source>Time zone</source>
+        <target state="translated">Strefa czasowa</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">154,156</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.title" datatype="html">
+        <source>Departments and policies</source>
+        <target state="translated">Działy i polityki</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">101,103</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.unassigned" datatype="html">
+        <source>Employments without a policy (they block closing)</source>
+        <target state="translated">Zatrudnienia bez polityki (blokują zamknięcie)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">173,174</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.versionImpact" datatype="html">
+        <source>The past version touches <x id="INTERPOLATION" equiv-text="{{ i.affectedEmployments }}"/> employments and <x id="INTERPOLATION_1" equiv-text="{{ i.closedPeriods }}"/> closed periods (they will be marked changed after closing).</source>
+        <target state="translated">Wersja wstecz dotyka <x id="INTERPOLATION" equiv-text="{{ i.affectedEmployments }}"/> zatrudnień i <x id="INTERPOLATION_1" equiv-text="{{ i.closedPeriods }}"/> zamkniętych okresów (zostaną oznaczone jako zmienione po zamknięciu).</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">301,302</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="organization.versions" datatype="html">
+        <source>Versions</source>
+        <target state="translated">Wersje</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">240,241</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="person.policyOverride" datatype="html">
+        <source>Policy override</source>
+        <target state="translated">Nadpisanie polityki</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/people/person.ts</context>
+          <context context-type="linenumber">240,241</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.anchorMonth" datatype="html">
+        <source>Starting month</source>
+        <target state="translated">Miesiąc początkowy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">55</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policyAssignment.assign" datatype="html">
+        <source>Assign</source>
+        <target state="translated">Przypisz</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/ui/policy-assignment.ts</context>
+          <context context-type="linenumber">66,67</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policyAssignment.clear" datatype="html">
+        <source>— no override / no policy —</source>
+        <target state="translated">— bez nadpisania / bez polityki —</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/ui/policy-assignment.ts</context>
+          <context context-type="linenumber">57,58</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policyAssignment.confirm" datatype="html">
+        <source>Assign anyway</source>
+        <target state="translated">Przypisz mimo to</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/ui/policy-assignment.ts</context>
+          <context context-type="linenumber">77,79</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policyAssignment.impact" datatype="html">
+        <source>The past change touches <x id="INTERPOLATION" equiv-text="{{ i.affectedEmployments }}"/> employments and <x id="INTERPOLATION_1" equiv-text="{{ i.closedPeriods }}"/> closed periods (they will be marked changed after closing).</source>
+        <target state="translated">Zmiana wstecz dotyka <x id="INTERPOLATION" equiv-text="{{ i.affectedEmployments }}"/> zatrudnień i <x id="INTERPOLATION_1" equiv-text="{{ i.closedPeriods }}"/> zamkniętych okresów (zostaną oznaczone jako zmienione po zamknięciu).</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/ui/policy-assignment.ts</context>
+          <context context-type="linenumber">73,74</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policyAssignment.none" datatype="html">
+        <source>No policy assigned.</source>
+        <target state="translated">Brak przypisanej polityki.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/ui/policy-assignment.ts</context>
+          <context context-type="linenumber">52,55</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.atLeast" datatype="html">
+        <source>Labour Code requires at least <x id="min" equiv-text="v.minimum"/>.</source>
+        <target state="translated">Kodeks pracy wymaga co najmniej <x id="min" equiv-text="v.minimum"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">215</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.atMost" datatype="html">
+        <source>Labour Code allows at most <x id="max" equiv-text="v.maximum"/>.</source>
+        <target state="translated">Kodeks pracy dopuszcza najwyżej <x id="max" equiv-text="v.maximum"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">217</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.bankAtEnd" datatype="html">
+        <source>Bank at period end</source>
+        <target state="translated">Bank na koniec okresu</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.basic" datatype="html">
+        <source>basic</source>
+        <target state="translated">podstawowy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">124</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.between" datatype="html">
+        <source>Labour Code allows <x id="min" equiv-text="v.minimum"/>–<x id="max" equiv-text="v.maximum"/>.</source>
+        <target state="translated">Kodeks pracy dopuszcza <x id="min" equiv-text="v.minimum"/>–<x id="max" equiv-text="v.maximum"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">212</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.carryOver" datatype="html">
+        <source>carried over</source>
+        <target state="translated">przechodzi dalej</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">132</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.closingRequiresHr" datatype="html">
+        <source>Closing needs HR</source>
+        <target state="translated">Zamknięcie wymaga kadr</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.deductPerPlan" datatype="html">
+        <source>deduct as planned</source>
+        <target state="translated">odliczana wg planu</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">128</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.duplicates" datatype="html">
+        <source>Merge duplicates within</source>
+        <target state="translated">Scalaj powtórzone odbicia w ciągu</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">66</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.equivalent" datatype="html">
+        <source>equivalent</source>
+        <target state="translated">równoważny</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">125</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.flexibleTime" datatype="html">
+        <source>Flexible time</source>
+        <target state="translated">Ruchomy czas pracy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">46</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.higherSupplement" datatype="html">
+        <source>higher supplement</source>
+        <target state="translated">dodatek wyższy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">133</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.interrupted" datatype="html">
+        <source>interrupted</source>
+        <target state="translated">przerywany</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">126</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.lateness" datatype="html">
+        <source>Lateness tolerance</source>
+        <target state="translated">Tolerancja spóźnienia</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.managerial" datatype="html">
+        <source>Managerial staff</source>
+        <target state="translated">Kadra kierownicza</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.maxDaily" datatype="html">
+        <source>Equivalent: max daily</source>
+        <target state="translated">Równoważny: maks. na dobę</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.min" datatype="html">
+        <source>min</source>
+        <target state="translated">min</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">141</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.nightStart" datatype="html">
+        <source>Night time starts</source>
+        <target state="translated">Początek pory nocnej</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">117</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.notDeducted" datatype="html">
+        <source>not deducted</source>
+        <target state="translated">nieodliczana</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">129</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.offPlan" datatype="html">
+        <source>Off-plan threshold</source>
+        <target state="translated">Próg pracy poza planem</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.overtimeDefault" datatype="html">
+        <source>Overtime by default</source>
+        <target state="translated">Nadgodziny domyślnie</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">93</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.paidBreak" datatype="html">
+        <source>Paid break</source>
+        <target state="translated">Przerwa płatna</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">74</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.payout" datatype="html">
+        <source>paid out</source>
+        <target state="translated">wypłata</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">131</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.periodMonths" datatype="html">
+        <source>Months</source>
+        <target state="translated">Miesiące</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.privateExit" datatype="html">
+        <source>Private exits count</source>
+        <target state="translated">Wyjścia prywatne liczone</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.rateHigher" datatype="html">
+        <source>Higher supplement</source>
+        <target state="translated">Dodatek wyższy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">88</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.rateLower" datatype="html">
+        <source>Lower supplement</source>
+        <target state="translated">Dodatek niższy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">87</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.saveVersion" datatype="html">
+        <source>Save version</source>
+        <target state="translated">Zapisz wersję</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/organization.ts</context>
+          <context context-type="linenumber">323</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">315</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.sectionBank" datatype="html">
+        <source>Time bank</source>
+        <target state="translated">Bank godzin</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">104</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.sectionBreaks" datatype="html">
+        <source>Breaks</source>
+        <target state="translated">Przerwy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">72</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.sectionEvents" datatype="html">
+        <source>Attendance events</source>
+        <target state="translated">Odbicia</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.sectionNight" datatype="html">
+        <source>Night and Sunday time</source>
+        <target state="translated">Pora nocna i niedziela</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">115</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.sectionOvertime" datatype="html">
+        <source>Overtime</source>
+        <target state="translated">Nadgodziny</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">85</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.sectionPeriod" datatype="html">
+        <source>Settlement period</source>
+        <target state="translated">Okres rozliczeniowy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.sectionSystem" datatype="html">
+        <source>Working time system</source>
+        <target state="translated">System czasu pracy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.sundayStart" datatype="html">
+        <source>Sunday starts</source>
+        <target state="translated">Początek doby niedzielnej</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">118</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.system" datatype="html">
+        <source>System</source>
+        <target state="translated">System</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">43</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.task" datatype="html">
+        <source>task-based</source>
+        <target state="translated">zadaniowy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">127</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.toBank" datatype="html">
+        <source>to the time bank</source>
+        <target state="translated">do banku godzin</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">130</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.unpaidBreak" datatype="html">
+        <source>Unpaid break</source>
+        <target state="translated">Przerwa niepłatna</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">75</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.unpaidWithoutEvent" datatype="html">
+        <source>Unpaid break without an event</source>
+        <target state="translated">Przerwa niepłatna bez odbicia</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">80</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.unreturnedDayOff" datatype="html">
+        <source>Day off not given back</source>
+        <target state="translated">Nieoddany dzień wolny</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="policy.validFrom" datatype="html">
+        <source>Valid from</source>
+        <target state="translated">Obowiązuje od</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/organization/policy-editor.ts</context>
+          <context context-type="linenumber">300,301</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.assignmentBeforeCurrent" datatype="html">
+        <source>The date is before the current assignment. Pick a later date.</source>
+        <target state="translated">Data jest wcześniejsza niż bieżące przypisanie. Wybierz późniejszą.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.impactChanged" datatype="html">
+        <source>The affected data changed since the preview. Check the warning again.</source>
+        <target state="translated">Dane zmieniły się od podglądu. Sprawdź ostrzeżenie jeszcze raz.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">46</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.kpViolation" datatype="html">
+        <source>Some values break the Labour Code minimums. See the fields.</source>
+        <target state="translated">Niektóre wartości łamią minima Kodeksu pracy. Zobacz pola.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.policyArchived" datatype="html">
+        <source>This policy is archived.</source>
+        <target state="translated">Ta polityka jest zarchiwizowana.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">40</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.policyInUse" datatype="html">
+        <source>The policy is still assigned from today on. Assign another one first.</source>
+        <target state="translated">Polityka jest przypisana od dziś. Najpierw przypisz inną.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">42</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

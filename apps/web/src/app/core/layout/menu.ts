@@ -89,7 +89,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.departments:Departments and policies`,
     section: 'hr',
     permissions: ['department.manage', 'policy.configure'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 14,
