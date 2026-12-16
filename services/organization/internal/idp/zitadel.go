@@ -661,3 +661,39 @@ func (z *Zitadel) upload(ctx context.Context, path, file string) error {
 	}
 	return nil
 }
+
+func (z *Zitadel) PasswordUser(ctx context.Context, u NewUser, password string) (string, error) {
+	pw := map[string]any{"password": password, "changeRequired": false}
+	err := z.call(ctx, http.MethodPost, "/v2/users/human", map[string]any{
+		"userId":   u.Login,
+		"username": u.Login,
+		"profile":  map[string]string{"givenName": u.FirstName, "familyName": u.LastName},
+		"email":    map[string]any{"email": z.technicalEmail(u.Login), "isVerified": true},
+		"password": pw,
+	}, nil)
+	if alreadyExists(err) {
+		err = z.call(ctx, http.MethodPost, "/v2/users/"+url.PathEscape(u.Login)+"/password", map[string]any{"newPassword": pw}, nil)
+	}
+	if err != nil {
+		return "", fmt.Errorf("password user: %w", err)
+	}
+	return u.Login, nil
+}
+
+func (z *Zitadel) RegisterTOTP(ctx context.Context, userID string, code func(secret string) string) (string, error) {
+	path := "/v2/users/" + url.PathEscape(userID) + "/totp"
+	var refused *PermanentError
+	if err := z.call(ctx, http.MethodDelete, path, nil, nil); err != nil && !errors.As(err, &refused) {
+		return "", fmt.Errorf("remove totp: %w", err)
+	}
+	var out struct {
+		Secret string `json:"secret"`
+	}
+	if err := z.call(ctx, http.MethodPost, path, map[string]any{}, &out); err != nil {
+		return "", fmt.Errorf("register totp: %w", err)
+	}
+	if err := z.call(ctx, http.MethodPost, path+"/verify", map[string]string{"code": code(out.Secret)}, nil); err != nil {
+		return "", fmt.Errorf("verify totp: %w", err)
+	}
+	return out.Secret, nil
+}

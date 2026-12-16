@@ -1,40 +1,26 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
-import { interval, map } from 'rxjs';
+import { firstValueFrom, interval, map } from 'rxjs';
+
+import { DefaultService as WorktimeApi, Issue, Op, OriginalEvent } from '../../../api/worktime';
 
 import { SessionStore } from '../../core/session.store';
+import { hoursAndMinutes, issueText } from '../../shared/format';
 import { DayTimeline } from '../../shared/ui/day-timeline';
+import { RequestDialog, RequestDraft, RequestMode } from '../../shared/ui/request-dialog';
+import { uuidv7 } from '../../shared/uuid';
+import { atOn, describe, kindText, opForIssue } from '../my-requests/requests';
 import { CLOCK, elapsed, isoDay, shiftDay } from './day';
 import { MyDayStore } from './my-day.store';
-
-const issueTexts: Record<string, () => string> = {
-  missing_out: () => $localize`:@@issue.missingOut:Missing exit`,
-  missing_in: () => $localize`:@@issue.missingIn:Missing entry`,
-  extra_in: () => $localize`:@@issue.extraIn:Extra entry`,
-  extra_out: () => $localize`:@@issue.extraOut:Extra exit`,
-  open_break: () => $localize`:@@issue.openBreak:Break without return`,
-  exit_without_return: () => $localize`:@@issue.exitWithoutReturn:Exit without return`,
-  unmatched_attendance_event: () => $localize`:@@issue.unmatched:Punch without a pair`,
-  uncertain_attendance_event: () => $localize`:@@issue.uncertainEvent:Punch with an uncertain time`,
-  uncertain_segment: () => $localize`:@@issue.uncertainSegment:Uncertain work period`,
-  multi_day_pair: () => $localize`:@@issue.multiDayPair:Work period spanning several days`,
-  no_presence_or_absence: () => $localize`:@@issue.noPresence:No presence or absence`,
-  absence_overlap: () => $localize`:@@issue.absenceOverlap:Presence during an absence`,
-  no_policy: () => $localize`:@@issue.noPolicy:No working time policy`,
-};
-
-export function hoursAndMinutes(minutes: number): string {
-  const sign = minutes < 0 ? '−' : '';
-  const total = Math.abs(Math.round(minutes));
-  return `${sign}${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-}
 
 @Component({
   selector: 'cw-my-day',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, MessageModule, DayTimeline],
+  imports: [ButtonModule, MessageModule, DayTimeline, RequestDialog, DatePipe],
   template: `
     <section class="day">
       <header>
@@ -97,14 +83,64 @@ export function hoursAndMinutes(minutes: number): string {
         </dl>
       }
 
-      @if (store.issues().length > 0) {
+      @if (store.dayIssues().length > 0) {
         <h2 i18n="@@myDay.issues">Issues</h2>
         <ul class="issues">
-          @for (code of store.issues(); track $index) {
-            <li>{{ issueText(code) }}</li>
+          @for (issue of store.dayIssues(); track $index) {
+            <li>
+              {{ issueText(issue.code) }}
+              @if (opFor(issue); as op) {
+                <p-button
+                  label="Request a correction"
+                  [text]="true"
+                  size="small"
+                  data-test="issue-request"
+                  (onClick)="ask(op)"
+                  i18n-label="@@myDay.requestFix"
+                />
+              }
+            </li>
           }
         </ul>
       }
+
+      <h2 i18n="@@myDay.punches">Punches</h2>
+      <ul class="punches" data-test="punches">
+        @for (e of punches.hasValue() ? punches.value() : []; track e.id) {
+          <li [class.cancelled]="e.cancelledBy || e.replacedBy">
+            {{ e.at | date: 'HH:mm' }} {{ kindText(e.kind) }}
+            @if (!e.cancelledBy && !e.replacedBy) {
+              <p-button
+                label="Change time"
+                [text]="true"
+                size="small"
+                (onClick)="change(e)"
+                i18n-label="@@myDay.changeTime"
+              />
+              <p-button label="Remove" [text]="true" size="small" (onClick)="remove(e)" i18n-label="@@myDay.remove" />
+            }
+          </li>
+        }
+      </ul>
+      <p-button
+        label="Add a missing punch"
+        [outlined]="true"
+        data-test="add-punch"
+        (onClick)="add()"
+        i18n-label="@@myDay.addPunch"
+      />
+      @if (filed()) {
+        <p-message severity="success" data-test="filed" i18n="@@myDay.filed"
+          >Request submitted — see My correction requests.</p-message
+        >
+      }
+      <cw-request-dialog
+        [(visible)]="dialog"
+        [title]="dialogTitle()"
+        [description]="dialogText()"
+        [mode]="dialogMode()"
+        (submitted)="file($event)"
+      />
     </section>
   `,
   styles: `
@@ -155,6 +191,25 @@ export function hoursAndMinutes(minutes: number): string {
 })
 export class MyDay implements OnDestroy {
   protected readonly store = inject(MyDayStore);
+  private readonly api = inject(WorktimeApi);
+  private readonly zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  protected readonly kindText = kindText;
+  protected readonly dialog = signal(false);
+  protected readonly dialogTitle = signal('');
+  protected readonly dialogText = signal('');
+  protected readonly dialogMode = signal<RequestMode>('fixed');
+  protected readonly filed = signal(false);
+  private build: (draft: RequestDraft) => Op = () => {
+    throw new Error('no request');
+  };
+  protected readonly punches = rxResource({
+    params: () => {
+      const id = this.store.personId();
+      return id ? { id, day: this.store.day(), calculation: this.store.calculation() } : undefined;
+    },
+    stream: ({ params }) =>
+      this.api.originalEvents({ id: params.id, from: params.day, to: params.day }).pipe(map((r) => r.items)),
+  });
   private readonly session = inject(SessionStore);
   private readonly clock = inject(CLOCK);
   private readonly now = toSignal(interval(1000).pipe(map(() => this.clock())), { initialValue: this.clock() });
@@ -180,6 +235,10 @@ export class MyDay implements OnDestroy {
         this.store.open(person.personId);
       }
     });
+    const day = inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.get('day');
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      this.store.setDay(day);
+    }
   }
 
   ngOnDestroy(): void {
@@ -191,7 +250,70 @@ export class MyDay implements OnDestroy {
   }
 
   protected issueText(code: string): string {
-    return issueTexts[code]?.() ?? code;
+    return issueText(code);
+  }
+
+  protected opFor(issue: Issue): Op | null {
+    return opForIssue(issue);
+  }
+
+  private open(title: string, mode: RequestMode, build: (draft: RequestDraft) => Op, text = ''): void {
+    this.filed.set(false);
+    this.dialogTitle.set(title);
+    this.dialogMode.set(mode);
+    this.dialogText.set(text);
+    this.build = build;
+    this.dialog.set(true);
+  }
+
+  protected ask(op: Op): void {
+    this.open($localize`:@@myDay.requestTitle:Correction request`, 'fixed', () => op, describe(op, this.zone));
+  }
+
+  protected change(e: OriginalEvent): void {
+    this.open(
+      $localize`:@@myDay.changeTitle:Change the punch time`,
+      'time',
+      (d) =>
+        ({
+          kind: 'replace_attendance_event',
+          cancel: e.id,
+          add: { kind: e.kind, at: atOn(this.store.day(), d.time ?? '00:00', this.zone), remote: e.remote },
+        }) as Op,
+    );
+  }
+
+  protected remove(e: OriginalEvent): void {
+    this.open(
+      $localize`:@@myDay.removeTitle:Remove the punch`,
+      'fixed',
+      () => ({ kind: 'cancel_attendance_event', attendanceEvent: e.id }) as Op,
+    );
+  }
+
+  protected add(): void {
+    this.open(
+      $localize`:@@myDay.addTitle:Add a missing punch`,
+      'add',
+      (d) =>
+        ({
+          kind: 'add_attendance_event',
+          attendanceEvent: {
+            kind: d.kind ?? 'in',
+            at: atOn(this.store.day(), d.time ?? '00:00', this.zone),
+            remote: false,
+          },
+        }) as Op,
+    );
+  }
+
+  protected async file(draft: RequestDraft): Promise<void> {
+    await firstValueFrom(
+      this.api.createRequest({
+        newCorrectionRequest: { id: uuidv7(), op: this.build(draft), reason: draft.reason },
+      }),
+    );
+    this.filed.set(true);
   }
 
   protected move(days: number): void {

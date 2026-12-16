@@ -2,10 +2,16 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha1" //nolint:gosec // RFC 6238 TOTP, as Zitadel verifies it
+	"encoding/base32"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -14,11 +20,26 @@ import (
 
 	"github.com/Biniszer/clockwise/libs/go/infra/config"
 	"github.com/Biniszer/clockwise/services/organization/gen/permissions"
+	"github.com/Biniszer/clockwise/services/organization/internal/idp"
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
 const e2eInstance = "e2e"
+
+const webLogin = "e2e-web"
+
+var (
+	managerRole = uuid.MustParse("019a3a00-0000-7000-8000-000000000002")
+	hrRole      = uuid.MustParse("019a3a00-0000-7000-8000-000000000003")
+)
+
+type e2eWeb struct {
+	Login      string    `json:"login"`
+	Password   string    `json:"password"`
+	TOTPSecret string    `json:"totpSecret"`
+	PersonID   uuid.UUID `json:"personId"`
+}
 
 type e2eSeed struct {
 	DepartmentID uuid.UUID `json:"departmentId"`
@@ -28,6 +49,7 @@ type e2eSeed struct {
 	QR           string    `json:"qr"`
 	DeviceID     uuid.UUID `json:"deviceId"`
 	PairingCode  string    `json:"pairingCode"`
+	Web          e2eWeb    `json:"web"`
 }
 
 func seedE2E() error {
@@ -46,6 +68,7 @@ func seedE2E() error {
 	if err != nil {
 		return err
 	}
+	provider.Instance = cfg.Instance
 	keys, err := store.ParseBadgeKeys(os.Getenv("ORGANIZATION_BADGE_KEYS"))
 	if err != nil {
 		return fmt.Errorf("invalid configuration:\nORGANIZATION_BADGE_KEYS: %w", err)
@@ -58,8 +81,12 @@ func seedE2E() error {
 	}
 	defer pool.Close()
 	s := store.New(pool, permissions.All, time.Now).WithBadgeKeys(keys)
-	out, err := seed(ctx, s, provider.Subject(), organization.DateOf(time.Now()))
+	today := organization.DateOf(time.Now())
+	out, err := seed(ctx, s, provider.Subject(), today)
 	if err != nil {
+		return err
+	}
+	if out.Web, err = webAccount(ctx, s, provider, out.DepartmentID, today); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
@@ -146,4 +173,55 @@ func employ(ctx context.Context, s *store.Store, person, department uuid.UUID, t
 		return uuid.UUID{}, fmt.Errorf("create employment: %w", err)
 	}
 	return e.ID, nil
+}
+
+func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.UUID, today organization.Date) (e2eWeb, error) {
+	random := make([]byte, 10)
+	if _, err := rand.Read(random); err != nil {
+		return e2eWeb{}, err
+	}
+	password := "E2e!" + base32.StdEncoding.EncodeToString(random) + "a1"
+	subject, err := z.PasswordUser(ctx, idp.NewUser{Login: webLogin, FirstName: "E2E", LastName: "Web"}, password)
+	if err != nil {
+		return e2eWeb{}, err
+	}
+	secret, err := z.RegisterTOTP(ctx, subject, func(secret string) string { return totp(secret, time.Now()) })
+	if err != nil {
+		return e2eWeb{}, err
+	}
+	web := e2eWeb{Login: webLogin, Password: password, TOTPSecret: secret}
+	if person, ok, err := s.PersonBySubject(ctx, subject); err != nil || ok {
+		web.PersonID = person
+		return web, err
+	}
+	p, err := s.CreatePerson(ctx, organization.PersonData{FirstName: "E2E", LastName: "Web"})
+	if err != nil {
+		return e2eWeb{}, fmt.Errorf("create web person: %w", err)
+	}
+	employment, err := employ(ctx, s, p.ID, root, today)
+	if err != nil {
+		return e2eWeb{}, err
+	}
+	for _, role := range []uuid.UUID{managerRole, hrRole} {
+		if _, err := s.CreateRoleAssignment(ctx, employment, role, &organization.Scope{Kind: organization.ScopeOrganization}); err != nil {
+			return e2eWeb{}, fmt.Errorf("assign web role: %w", err)
+		}
+	}
+	if err := s.AddIdentity(ctx, p.ID, subject); err != nil {
+		return e2eWeb{}, fmt.Errorf("add web identity: %w", err)
+	}
+	web.PersonID = p.ID
+	return web, nil
+}
+
+func totp(secret string, now time.Time) string {
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(strings.TrimRight(secret, "=")))
+	if err != nil {
+		return ""
+	}
+	mac := hmac.New(sha1.New, key)
+	_ = binary.Write(mac, binary.BigEndian, uint64(now.Unix()/30)) //nolint:gosec
+	sum := mac.Sum(nil)
+	offset := sum[len(sum)-1] & 0xf
+	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[offset:])&0x7fffffff%1_000_000)
 }

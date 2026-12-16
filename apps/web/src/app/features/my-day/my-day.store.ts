@@ -37,6 +37,7 @@ export const MyDayStore = signalStore(
       const c = store.calculation();
       return c ? issueCodes(c, store.day()) : [];
     }),
+    dayIssues: computed(() => store.calculation()?.issues.filter((i) => i.date === store.day()) ?? []),
     segments: computed(() => store.calculation()?.segments.filter((s) => s.workDate === store.day()) ?? []),
   })),
   withComputed((store) => ({
@@ -44,7 +45,13 @@ export const MyDayStore = signalStore(
     noPolicy: computed(() => store.issues().includes('no_policy')),
     noEmployment: computed(() => {
       const c = store.calculation();
-      return c !== null && !c.days.some((d) => d.date === store.day()) && !store.issues().includes('no_policy');
+      const day = store.day();
+      return (
+        c !== null &&
+        !c.days.some((d) => d.date === day) &&
+        !c.periods.some((p) => p.start <= day && day <= p.end) &&
+        !store.issues().includes('no_policy')
+      );
     }),
   })),
   withMethods((store, api = inject(WorktimeApi), changes = inject(PERSON_CHANGES), clock = inject(CLOCK)) => {

@@ -15,7 +15,10 @@ const day = { date: '2026-12-02', employmentId: 'e1', measures: { worked: 133, d
 async function render(calculation: Calculation) {
   TestBed.configureTestingModule({
     providers: [
-      { provide: WorktimeApi, useValue: { calculation: () => of(calculation) } },
+      {
+        provide: WorktimeApi,
+        useValue: { calculation: () => of(calculation), originalEvents: () => of({ items: [] }) },
+      },
       { provide: PERSON_CHANGES, useValue: { changes: () => NEVER } },
       { provide: CLOCK, useValue: () => now },
       {
@@ -77,5 +80,63 @@ describe('WB-05 my day', () => {
   it('says there is no employment on the day', async () => {
     const { text } = await render({ days: [], issues: [], periods: [], segments: [] });
     expect(text('[data-test=no-employment]')).toBe('No employment on this day.');
+  });
+
+  it('does not say so for an employed person without events on the day', async () => {
+    const period = { employmentId: 'e', start: '1900-01-01', end: '9999-12-31', measures: {}, partial: false };
+    const { text } = await render({ days: [], issues: [], periods: [period], segments: [] });
+    expect(text('[data-test=no-employment]')).toBeFalsy();
+  });
+});
+
+describe('WB-05 my day requests', () => {
+  it('files a request for an issue with a ready correction', async () => {
+    const createRequest = vi.fn(() => of({}));
+    const calculation: Calculation = {
+      segments: [],
+      days: [],
+      periods: [],
+      issues: [
+        {
+          code: 'missing_out',
+          date: new Date().toISOString().slice(0, 10),
+          blocksClosing: true,
+          suggestion: { key: { anchor: 'a1', missing: 'out' }, at: '', kind: 'out' },
+        } as never,
+      ],
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: CLOCK, useValue: () => new Date() },
+        {
+          provide: WorktimeApi,
+          useValue: { calculation: () => of(calculation), originalEvents: () => of({ items: [] }), createRequest },
+        },
+        { provide: PERSON_CHANGES, useValue: { changes: () => NEVER } },
+        {
+          provide: SessionStore,
+          useValue: { person: signal({ personId: 'p1', firstName: 'A', lastName: 'B', permissions: [] }) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(MyDay);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-test=issue-request] button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const dialog = document.querySelector('textarea[name=reason]') as HTMLTextAreaElement;
+    dialog.value = 'zapomniałem wyjść';
+    dialog.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (document.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(createRequest).toHaveBeenCalledWith({
+      newCorrectionRequest: expect.objectContaining({
+        op: { kind: 'accept_suggestion', anchor: 'a1', missing: 'out' },
+        reason: 'zapomniałem wyjść',
+      }),
+    });
   });
 });

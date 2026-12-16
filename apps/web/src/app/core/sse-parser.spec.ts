@@ -1,4 +1,4 @@
-import { SseParser } from './person-changes';
+import { SseParser } from './changes';
 
 describe('WB-02 SseParser', () => {
   it('joins events split between chunks', () => {
