@@ -1,5 +1,7 @@
 import { Directive, TemplateRef, ViewContainerRef, computed, effect, inject, input } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { CanActivateFn, Router } from '@angular/router';
+import { filter, map, take } from 'rxjs';
 
 import { SessionStore } from './session.store';
 
@@ -10,7 +12,16 @@ export function hasAny(granted: readonly string[], wanted: readonly string[]): b
 export function requirePermission(...wanted: string[]): CanActivateFn {
   return () => {
     const session = inject(SessionStore);
-    return hasAny(session.person()?.permissions ?? [], wanted) || inject(Router).parseUrl('/');
+    const router = inject(Router);
+    const settled = computed(() => {
+      const auth = session.auth();
+      return auth !== 'checking' && (auth !== 'in' || !['idle', 'loading'].includes(session.status()));
+    });
+    return toObservable(settled).pipe(
+      filter(Boolean),
+      take(1),
+      map(() => hasAny(session.person()?.permissions ?? [], wanted) || router.parseUrl('/')),
+    );
   };
 }
 

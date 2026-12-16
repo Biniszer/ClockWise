@@ -3,7 +3,7 @@ import { inject } from '@angular/core';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { switchMap, take } from 'rxjs';
 
-const apis = ['/organization/', '/worktime/', '/absences/', '/schedules/', '/reports/'];
+const apis = ['/organization/', '/attendance/', '/worktime/', '/absences/', '/schedules/', '/reports/'];
 
 export function isApi(url: string): boolean {
   return apis.some((prefix) => url.startsWith(prefix));

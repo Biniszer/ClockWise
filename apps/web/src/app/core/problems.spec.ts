@@ -72,4 +72,14 @@ describe('WB-06 interceptors', () => {
     toIdp.flush({});
     await Promise.all([api, config, external]);
   });
+
+  it('sends the token to every service the web calls', async () => {
+    for (const service of ['organization', 'attendance', 'worktime', 'absences', 'schedules', 'reports']) {
+      const call = firstValueFrom(http.get(`/${service}/v1/x`));
+      const request = backend.expectOne(`/${service}/v1/x`);
+      expect(request.request.headers.get('Authorization')).toBe('Bearer token-1');
+      request.flush({});
+      await call;
+    }
+  });
 });

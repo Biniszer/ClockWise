@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
+	"github.com/Biniszer/clockwise/services/organization/gen/permissions"
 	orgv1 "github.com/Biniszer/clockwise/services/organization/gen/proto/clockwise/organization/v1"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 	"github.com/Biniszer/clockwise/services/organization/migrations"
@@ -379,5 +380,24 @@ func TestA22AssignmentAuditRecordsChangesAndForgetsDeletedPersons(t *testing.T) 
 	}
 	if byBolek != 1 || len(annas.Items) != 4 {
 		t.Fatalf("audit of Anna = %+v", annas.Items)
+	}
+}
+
+func TestMigrateKeepsTheAdministratorRoleOnTheWholeCatalog(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `UPDATE roles SET permissions = array_remove(permissions, 'policy.edit_past') WHERE id = $1`, store.AdministratorRole); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.Up(ctx, e.pool); err != nil {
+		t.Fatal(err)
+	}
+	var granted []string
+	if err := e.pool.QueryRow(ctx, `SELECT permissions FROM roles WHERE id = $1`, store.AdministratorRole).Scan(&granted); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(granted, "policy.edit_past") || len(granted) != len(permissions.All) {
+		t.Fatalf("administrator = %v", granted)
 	}
 }
