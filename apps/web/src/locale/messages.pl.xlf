@@ -2626,6 +2626,366 @@
           <context context-type="linenumber">418</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="badgeKey.active" datatype="html">
+        <source>active</source>
+        <target state="translated">aktywny</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badgeKey.retired" datatype="html">
+        <source>retired</source>
+        <target state="translated">wygaszany</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badgeKey.revoked" datatype="html">
+        <source>revoked</source>
+        <target state="translated">unieważniony</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.carrier" datatype="html">
+        <source>Carrier</source>
+        <target state="translated">Nośnik</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">157,158</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.download" datatype="html">
+        <source>Download PDF</source>
+        <target state="translated">Pobierz PDF</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">239,240</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.issue" datatype="html">
+        <source>Issue badge</source>
+        <target state="translated">Wydaj plakietkę</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.issued" datatype="html">
+        <source>Issued</source>
+        <target state="translated">Wydana</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">158,159</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.key" datatype="html">
+        <source>Key</source>
+        <target state="translated">Klucz</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">160</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">253</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.keys" datatype="html">
+        <source>Signing keys</source>
+        <target state="translated">Klucze podpisu</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">248,249</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.layoutA4" datatype="html">
+        <source>A4 sheet</source>
+        <target state="translated">Arkusz A4</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">224,225</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.layoutCard" datatype="html">
+        <source>Card printer</source>
+        <target state="translated">Drukarka kart</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">225,227</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.none" datatype="html">
+        <source>No badges.</source>
+        <target state="translated">Brak plakietek.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">199,201</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.ofPerson" datatype="html">
+        <source>Badges</source>
+        <target state="translated">Plakietki</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">153,154</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.people" datatype="html">
+        <source>Badges of people</source>
+        <target state="translated">Plakietki osób</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">117,118</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.print" datatype="html">
+        <source>Print</source>
+        <target state="translated">Druk</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">207,208</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.printChosen" datatype="html">
+        <source>Chosen people (<x id="INTERPOLATION" equiv-text="{{ chosen().size }}"/>)</source>
+        <target state="translated">Wybrane osoby (<x id="INTERPOLATION" equiv-text="{{ chosen().size }}"/>)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">211,212</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.printDepartment" datatype="html">
+        <source>Department</source>
+        <target state="translated">Dział</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">221,223</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.reissue" datatype="html">
+        <source>Reissue</source>
+        <target state="translated">Wydaj ponownie</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">189</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.revoke" datatype="html">
+        <source>Revoke</source>
+        <target state="translated">Unieważnij</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">181</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.revokedFrom" datatype="html">
+        <source>revoked from <x id="INTERPOLATION" equiv-text="{{ b.revokedFrom }}"/></source>
+        <target state="translated">unieważniona od <x id="INTERPOLATION" equiv-text="{{ b.revokedFrom }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">174,175</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.show" datatype="html">
+        <source>Badges</source>
+        <target state="translated">Plakietki</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">141</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.skipped" datatype="html">
+        <source>Skipped <x id="count" equiv-text="skipped"/> people without a valid badge.</source>
+        <target state="translated">Pominięto osoby bez ważnej plakietki: <x id="count" equiv-text="skipped"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">463</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.state" datatype="html">
+        <source>State</source>
+        <target state="translated">Stan</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">160,161</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">253,254</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">299,300</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.subtree" datatype="html">
+        <source>With subdepartments</source>
+        <target state="translated">Z poddziałami</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">234,236</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.title" datatype="html">
+        <source>Badges and devices</source>
+        <target state="translated">Plakietki i urządzenia</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">108,109</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.valid" datatype="html">
+        <source>valid</source>
+        <target state="translated">ważna</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">172,173</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="badges.validBadges" datatype="html">
+        <source>Valid badges</source>
+        <target state="translated">Ważne plakietki</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">254,256</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="device.active" datatype="html">
+        <source>active</source>
+        <target state="translated">aktywne</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="device.blocked" datatype="html">
+        <source>blocked</source>
+        <target state="translated">zablokowane</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="device.pending" datatype="html">
+        <source>waiting for pairing</source>
+        <target state="translated">czeka na parowanie</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="device.retiring" datatype="html">
+        <source>retiring</source>
+        <target state="translated">wycofywane</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">27</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.add" datatype="html">
+        <source>Add device</source>
+        <target state="translated">Dodaj urządzenie</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">279</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.block" datatype="html">
+        <source>Block</source>
+        <target state="translated">Zablokuj</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">343</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.code" datatype="html">
+        <source>Code:</source>
+        <target state="translated">Kod:</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">289</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.codeExpires" datatype="html">
+        <source>Valid until <x id="INTERPOLATION" equiv-text="{{ p.code.expiresAt }}"/></source>
+        <target state="translated">Ważny do <x id="INTERPOLATION" equiv-text="{{ p.code.expiresAt }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">291,292</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.lastContact" datatype="html">
+        <source>Last contact</source>
+        <target state="translated">Ostatni kontakt</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">300,302</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.name" datatype="html">
+        <source>Device name</source>
+        <target state="translated">Nazwa urządzenia</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">275,276</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">298,299</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.pair" datatype="html">
+        <source>Pairing code</source>
+        <target state="translated">Kod parowania</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">323,324</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.pairingQr" datatype="html">
+        <source>Pairing QR code</source>
+        <target state="translated">Kod QR parowania</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">283</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.retire" datatype="html">
+        <source>Retire</source>
+        <target state="translated">Wycofaj</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">334</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.silent" datatype="html">
+        <source>(no contact for over <x id="INTERPOLATION" equiv-text="{{ contacts.value()?.silenceHours }}"/> h)</source>
+        <target state="translated">(brak kontaktu ponad <x id="INTERPOLATION" equiv-text="{{ contacts.value()?.silenceHours }}"/> h)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">317,318</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.title" datatype="html">
+        <source>Devices</source>
+        <target state="translated">Urządzenia</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">270,271</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="devices.until" datatype="html">
+        <source>until <x id="INTERPOLATION" equiv-text="{{ d.retiringUntil }}"/></source>
+        <target state="translated">do <x id="INTERPOLATION" equiv-text="{{ d.retiringUntil }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
+          <context context-type="linenumber">311,312</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

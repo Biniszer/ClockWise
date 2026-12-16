@@ -49,6 +49,11 @@ export const appRoutes: Route[] = [
     loadComponent: () => import('./features/people/person').then((m) => m.PersonCard),
   },
   {
+    path: 'badges',
+    canActivate: [signedIn, requirePermission('badge.manage', 'device.manage')],
+    loadComponent: () => import('./features/badges/badges').then((m) => m.Badges),
+  },
+  {
     path: 'holidays',
     canActivate: [signedIn, requirePermission('holidays.configure')],
     loadComponent: () => import('./features/holidays/holidays').then((m) => m.Holidays),
