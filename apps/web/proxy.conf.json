@@ -1,5 +1,6 @@
 {
   "/organization": { "target": "http://localhost:8088", "secure": false },
+  "/attendance": { "target": "http://localhost:8088", "secure": false },
   "/worktime": { "target": "http://localhost:8088", "secure": false },
   "/absences": { "target": "http://localhost:8088", "secure": false },
   "/schedules": { "target": "http://localhost:8088", "secure": false },

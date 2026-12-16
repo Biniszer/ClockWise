@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -192,7 +193,14 @@ func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.U
 	web := e2eWeb{Login: webLogin, Password: password, TOTPSecret: secret}
 	if person, ok, err := s.PersonBySubject(ctx, subject); err != nil || ok {
 		web.PersonID = person
-		return web, err
+		if err != nil {
+			return web, err
+		}
+		employments, _, err := s.ListEmployments(ctx, store.EmploymentFilter{PersonID: &person}, store.Page{Limit: 1})
+		if err != nil || len(employments) == 0 {
+			return web, err
+		}
+		return web, grantWebRoles(ctx, s, employments[0].ID)
 	}
 	p, err := s.CreatePerson(ctx, organization.PersonData{FirstName: "E2E", LastName: "Web"})
 	if err != nil {
@@ -202,10 +210,8 @@ func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.U
 	if err != nil {
 		return e2eWeb{}, err
 	}
-	for _, role := range []uuid.UUID{managerRole, hrRole} {
-		if _, err := s.CreateRoleAssignment(ctx, employment, role, &organization.Scope{Kind: organization.ScopeOrganization}); err != nil {
-			return e2eWeb{}, fmt.Errorf("assign web role: %w", err)
-		}
+	if err := grantWebRoles(ctx, s, employment); err != nil {
+		return e2eWeb{}, err
 	}
 	if err := s.AddIdentity(ctx, p.ID, subject); err != nil {
 		return e2eWeb{}, fmt.Errorf("add web identity: %w", err)
@@ -224,4 +230,20 @@ func totp(secret string, now time.Time) string {
 	sum := mac.Sum(nil)
 	offset := sum[len(sum)-1] & 0xf
 	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[offset:])&0x7fffffff%1_000_000)
+}
+
+func grantWebRoles(ctx context.Context, s *store.Store, employment uuid.UUID) error {
+	held, _, err := s.ListRoleAssignments(ctx, store.RoleAssignmentFilter{EmploymentID: &employment}, store.Page{Limit: 100})
+	if err != nil {
+		return fmt.Errorf("list web roles: %w", err)
+	}
+	for _, role := range []uuid.UUID{managerRole, hrRole, store.AdministratorRole} {
+		if slices.ContainsFunc(held, func(a organization.RoleAssignment) bool { return a.RoleID == role }) {
+			continue
+		}
+		if _, err := s.CreateRoleAssignment(ctx, employment, role, &organization.Scope{Kind: organization.ScopeOrganization}); err != nil {
+			return fmt.Errorf("assign web role: %w", err)
+		}
+	}
+	return nil
 }

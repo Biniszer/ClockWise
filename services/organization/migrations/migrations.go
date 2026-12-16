@@ -38,7 +38,19 @@ func Up(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	return nil
+	return fullAdministrator(ctx, db)
+}
+
+func fullAdministrator(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin administrator sync: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := changeStarter(ctx, tx, StarterRoles[3].ID, func([]string) []string { return permissions.All }); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 var StarterRoles = []struct {
