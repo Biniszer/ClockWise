@@ -1276,3 +1276,60 @@ async fn pa01_pa09_plans_and_absences_build_the_copies() {
         .collect();
     assert_eq!(plans_and_absences(&replayed).await, expected, "PA-09");
 }
+
+async fn closing_job(pool: &PgPool, id: Uuid) -> adapters::closings::Job {
+    adapters::closings::job(pool, id).await.unwrap().unwrap().1
+}
+
+#[tokio::test]
+async fn d033_closing_waits_until_the_copies_reach_the_offsets_seen_at_request() {
+    let env = env().await;
+    let pool = env.database("closing").await;
+    adapters::closings::set_brokers(&env.brokers);
+    publish_organization(&pool).await;
+    relay_all(&pool, &env.brokers).await;
+
+    let id = adapters::closings::request(
+        &pool,
+        Uuid::now_v7(),
+        &[ORG.employment],
+        date(2026, 1, 15),
+        false,
+    )
+    .await
+    .unwrap();
+    let persons: i64 = sqlx::query_scalar(
+        "SELECT (snapshot -> 'organization.persons' ->> '0')::bigint FROM closing_jobs WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        persons > 0,
+        "the snapshot holds the end offsets of the consumed topics"
+    );
+    let job = closing_job(&pool, id).await;
+    assert!(job.waiting_for_copies && !job.done, "{job:?}");
+    let today = date(2026, 3, 1);
+    assert_eq!(
+        adapters::closings::process_jobs(&pool, today)
+            .await
+            .unwrap(),
+        0,
+        "no closing on stale copies"
+    );
+
+    run_until(&pool, &env.brokers, async || {
+        !closing_job(&pool, id).await.waiting_for_copies
+    })
+    .await;
+    assert_eq!(
+        adapters::closings::process_jobs(&pool, today)
+            .await
+            .unwrap(),
+        1
+    );
+    let job = closing_job(&pool, id).await;
+    assert!(job.done && job.result.is_some(), "{job:?}");
+}

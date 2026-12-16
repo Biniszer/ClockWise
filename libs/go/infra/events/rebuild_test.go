@@ -301,3 +301,18 @@ func TestRebuildSurvivesRestartAndLostKeys(t *testing.T) {
 		t.Fatal("orphan kept")
 	}
 }
+
+func TestResetRightAfterTheConsumerStopsFindsTheLockFree(t *testing.T) {
+	t.Parallel()
+	pool, name := rebuildFixture(t, 10)
+	for i := range 20 {
+		_, stop := rebuildConsumer(t, pool, name, copying)
+		eventually(t, "the consumer holding the topic", func() bool {
+			return errors.Is(ResetOffsets(context.Background(), pool, brokers, name, true), ErrConsumerRunning)
+		})
+		stop()
+		if err := ResetOffsets(context.Background(), pool, brokers, name, true); err != nil {
+			t.Fatalf("round %d: %v", i, err)
+		}
+	}
+}
