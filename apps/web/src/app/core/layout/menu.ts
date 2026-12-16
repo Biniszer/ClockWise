@@ -49,7 +49,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.department:Department`,
     section: 'manager',
     permissions: ['measures.read'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 9,
@@ -73,7 +73,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.settlement:Settlement approval`,
     section: 'manager',
     permissions: ['settlement.approve', 'period.close'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 12,

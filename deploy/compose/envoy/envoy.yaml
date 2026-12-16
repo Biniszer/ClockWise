@@ -26,6 +26,8 @@ static_resources:
                           route: { cluster: schedules, prefix_rewrite: /v1/changes, timeout: 0s, idle_timeout: 60s }
                         - match: { prefix: /schedules/v1/ }
                           route: { cluster: schedules, prefix_rewrite: /v1/ }
+                        - match: { path: /worktime/v1/changes }
+                          route: { cluster: worktime, prefix_rewrite: /v1/changes, timeout: 0s, idle_timeout: 60s }
                         - match: { path: /absences/v1/changes }
                           route: { cluster: absences, prefix_rewrite: /v1/changes, timeout: 0s, idle_timeout: 60s }
                         - match: { prefix: /absences/v1/ }

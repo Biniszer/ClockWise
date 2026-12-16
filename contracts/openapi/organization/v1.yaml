@@ -25,6 +25,7 @@ paths:
       operationId: listPersons
       parameters:
         - { name: q, in: query, schema: { type: string } }
+        - { name: id, in: query, style: form, explode: true, description: '1–500 persons, without q and cursor', schema: { type: array, maxItems: 500, items: { type: string, format: uuid } } }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:

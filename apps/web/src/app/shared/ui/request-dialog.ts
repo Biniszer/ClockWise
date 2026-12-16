@@ -1,15 +1,22 @@
-import { ChangeDetectionStrategy, Component, input, model, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, output, signal } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 
 import { KINDS, kindText } from '../../features/my-requests/requests';
 
-export type RequestMode = 'fixed' | 'time' | 'add';
+export type RequestMode = 'fixed' | 'time' | 'add' | 'span';
+
+export interface Choice {
+  value: string;
+  label: string;
+}
 
 export interface RequestDraft {
   reason: string;
   time?: string;
   kind?: string;
+  until?: string;
+  choice?: string;
 }
 
 @Component({
@@ -36,6 +43,22 @@ export interface RequestDraft {
           <label
             ><span i18n="@@request.time">Time</span>
             <input type="time" name="time" required [value]="time()" (input)="time.set($any($event.target).value)" />
+          </label>
+        }
+        @if (mode() === 'span') {
+          <label
+            ><span i18n="@@request.until">Until</span>
+            <input type="time" name="until" required [value]="until()" (input)="until.set($any($event.target).value)" />
+          </label>
+        }
+        @if (choices().length > 0) {
+          <label
+            ><span>{{ choiceLabel() }}</span>
+            <select name="choice" [value]="picked()" (change)="choice.set($any($event.target).value)">
+              @for (c of choices(); track c.value) {
+                <option [value]="c.value">{{ c.label }}</option>
+              }
+            </select>
           </label>
         }
         <label
@@ -69,6 +92,8 @@ export class RequestDialog {
   readonly title = input.required<string>();
   readonly description = input('');
   readonly mode = input<RequestMode>('fixed');
+  readonly choices = input<readonly Choice[]>([]);
+  readonly choiceLabel = input('');
   readonly submitted = output<RequestDraft>();
 
   protected readonly kinds = KINDS;
@@ -76,9 +101,19 @@ export class RequestDialog {
   protected readonly reason = signal('');
   protected readonly time = signal('');
   protected readonly kind = signal('in');
+  protected readonly until = signal('');
+  protected readonly choice = signal('');
+  protected readonly picked = computed(() =>
+    this.choices().some((c) => c.value === this.choice()) ? this.choice() : (this.choices()[0]?.value ?? ''),
+  );
 
   protected ready(): boolean {
-    return this.reason().trim().length > 0 && (this.mode() === 'fixed' || /^\d{2}:\d{2}$/.test(this.time()));
+    const clock = /^\d{2}:\d{2}$/;
+    return (
+      this.reason().trim().length > 0 &&
+      (this.mode() === 'fixed' || clock.test(this.time())) &&
+      (this.mode() !== 'span' || clock.test(this.until()))
+    );
   }
 
   protected send(event: Event): void {
@@ -90,6 +125,8 @@ export class RequestDialog {
       reason: this.reason().trim(),
       time: this.mode() === 'fixed' ? undefined : this.time(),
       kind: this.mode() === 'add' ? this.kind() : undefined,
+      until: this.mode() === 'span' ? this.until() : undefined,
+      choice: this.choices().length > 0 ? this.picked() : undefined,
     });
     this.reason.set('');
     this.time.set('');

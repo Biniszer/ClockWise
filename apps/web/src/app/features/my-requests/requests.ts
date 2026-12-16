@@ -41,6 +41,14 @@ export function describe(op: Op, zone?: string): string {
       return $localize`:@@op.confirm:Confirm a punch`;
     case 'assign_segment':
       return $localize`:@@op.assign:Assign a work period to an employment`;
+    case 'approve_off_plan':
+      return $localize`:@@op.offPlan:Approve time outside the plan ${clock(op.start, zone)}:start: – ${clock(op.end, zone)}:end:`;
+    case 'set_overtime_destination':
+      return op.destination === 'bank'
+        ? $localize`:@@op.toBank:Overtime of ${op.date}:date: to the time bank`
+        : $localize`:@@op.toPayout:Overtime of ${op.date}:date: paid out`;
+    case 'accept_dst_warning':
+      return $localize`:@@op.dst:Accept the clock change on the working day`;
     default:
       return $localize`:@@op.other:Other correction`;
   }
@@ -60,6 +68,13 @@ export function opForIssue(issue: Issue): Op | null {
   }
   if ((code === 'extra_in' || code === 'extra_out') && issue.attendanceEvent) {
     return { kind: 'cancel_attendance_event', attendanceEvent: issue.attendanceEvent } as Op;
+  }
+  if (code === 'dst_working_day' && issue.workingDayStart && issue.employmentId) {
+    return {
+      kind: 'accept_dst_warning',
+      employmentId: issue.employmentId,
+      workingDayStart: issue.workingDayStart,
+    } as Op;
   }
   return null;
 }

@@ -28,6 +28,7 @@ WHERE (sqlc.arg(visible_all)::bool
   AND (sqlc.narg(prefix)::text IS NULL
        OR lower(last_name) LIKE sqlc.narg(prefix)::text
        OR employee_number = sqlc.narg(exact)::text)
+  AND (sqlc.narg(ids)::uuid[] IS NULL OR p.id = ANY (sqlc.narg(ids)::uuid[]))
   AND (lower(last_name), id) > (sqlc.arg(after_name)::text, sqlc.arg(after_id)::uuid)
 ORDER BY lower(last_name), id
 LIMIT sqlc.arg(max_rows);

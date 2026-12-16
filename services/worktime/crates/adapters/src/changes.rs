@@ -39,6 +39,12 @@ impl Drop for Subscription {
     }
 }
 
+pub struct Group {
+    pub receivers: Vec<(Uuid, broadcast::Receiver<()>)>,
+    pub stop: watch::Receiver<bool>,
+    pub permit: OwnedSemaphorePermit,
+}
+
 impl Changes {
     pub fn new(max_streams: usize, stop: watch::Receiver<bool>) -> Self {
         Self {
@@ -66,14 +72,41 @@ impl Changes {
         })
     }
 
-    pub fn notify(&self, person: Uuid) {
-        if let Some(s) = self
+    pub fn subscribe_many(&self, persons: &[Uuid]) -> Option<Group> {
+        let permit = self.streams.clone().try_acquire_owned().ok()?;
+        let mut subscribers = self
             .subscribers
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner);
+        let receivers = persons
+            .iter()
+            .map(|p| {
+                (
+                    *p,
+                    subscribers
+                        .entry(*p)
+                        .or_insert_with(|| broadcast::channel(1).0)
+                        .subscribe(),
+                )
+            })
+            .collect();
+        Some(Group {
+            receivers,
+            stop: self.stop.clone(),
+            permit,
+        })
+    }
+
+    pub fn notify(&self, person: Uuid) {
+        let mut subscribers = self
+            .subscribers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if subscribers
             .get(&person)
+            .is_some_and(|s| s.send(()).is_err())
         {
-            let _ = s.send(());
+            subscribers.remove(&person);
         }
     }
 

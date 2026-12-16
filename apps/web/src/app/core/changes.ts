@@ -49,7 +49,7 @@ export class SseParser {
 export function streamUrl(service: Service, persons: readonly string[]): string {
   switch (service) {
     case 'worktime':
-      return `/worktime/v1/persons/${encodeURIComponent(persons[0] ?? '')}/changes`;
+      return `/worktime/v1/changes?${persons.map((p) => `person=${encodeURIComponent(p)}`).join('&')}`;
     case 'reports':
       return '/reports/v1/changes';
     case 'absences':

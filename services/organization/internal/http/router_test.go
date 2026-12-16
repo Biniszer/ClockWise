@@ -687,3 +687,16 @@ func TestStarterRolesMatchTheCatalog(t *testing.T) {
 		t.Fatalf("administrator = %v, catalog = %v", admin.Permissions, catalog)
 	}
 }
+
+func TestPersonsByIDsSkipThoseOutOfScope(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a, b := e.person("Kowalski", nil), e.person("Nowak", nil)
+	missing := uuid.New()
+	page := into[api.PersonPage](t, e.call("GET", "/v1/persons?id="+a.Id.String()+"&id="+b.Id.String()+"&id="+missing.String(), nil).
+		expect(t, http.StatusOK))
+	if len(page.Items) != 2 || page.NextCursor != nil {
+		t.Fatalf("page = %+v", page)
+	}
+	e.call("GET", "/v1/persons?id="+a.Id.String()+"&q=kow", nil).expectProblem(t, http.StatusBadRequest, "validation")
+}
