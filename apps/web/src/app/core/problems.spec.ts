@@ -36,6 +36,18 @@ describe('WB-06 interceptors', () => {
     expect((error as ApiProblem).message).toBe('You do not have access to this data.');
   });
 
+  it('reads problems of blob responses', async () => {
+    const result = firstValueFrom(http.post('/organization/v1/badges/print', {}, { responseType: 'blob' }));
+    backend
+      .expectOne('/organization/v1/badges/print')
+      .flush(new Blob([JSON.stringify({ code: 'no_badges', status: 422 })], { type: 'application/problem+json' }), {
+        status: 422,
+        statusText: 'Unprocessable Entity',
+      });
+    const error = await result.catch((e: unknown) => e);
+    expect((error as ApiProblem).code).toBe('no_badges');
+  });
+
   it('adds the trace id to server errors', async () => {
     const result = firstValueFrom(http.get('/organization/v1/me'));
     backend

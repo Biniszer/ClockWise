@@ -105,7 +105,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.badges:Badges and devices`,
     section: 'hr',
     permissions: ['badge.manage', 'device.manage'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 16,

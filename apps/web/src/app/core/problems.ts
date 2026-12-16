@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { catchError, throwError } from 'rxjs';
+import { catchError, from, switchMap, throwError } from 'rxjs';
 
 export class ApiProblem extends Error {
   constructor(
@@ -57,7 +57,38 @@ export function toProblem(error: HttpErrorResponse): ApiProblem {
   return new ApiProblem(error.status, code, traceId, problemMessage(error.status, code, traceId), body);
 }
 
+function textOf(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+}
+
+async function withJsonBody(error: HttpErrorResponse): Promise<HttpErrorResponse> {
+  if (!(error.error instanceof Blob)) {
+    return error;
+  }
+  try {
+    const body: unknown = JSON.parse(await textOf(error.error));
+    return new HttpErrorResponse({
+      error: body,
+      headers: error.headers,
+      status: error.status,
+      statusText: error.statusText,
+      url: error.url ?? undefined,
+    });
+  } catch {
+    return error;
+  }
+}
+
 export const problemsInterceptor: HttpInterceptorFn = (request, next) =>
   next(request).pipe(
-    catchError((error: unknown) => throwError(() => (error instanceof HttpErrorResponse ? toProblem(error) : error))),
+    catchError((error: unknown) =>
+      error instanceof HttpErrorResponse
+        ? from(withJsonBody(error)).pipe(switchMap((e) => throwError(() => toProblem(e))))
+        : throwError(() => error),
+    ),
   );
