@@ -3,7 +3,7 @@ import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, catchError, firstValueFrom, of } from 'rxjs';
 
 import { DefaultService as AbsencesApi } from '../../../api/absences';
 import {
@@ -14,9 +14,11 @@ import {
   Person,
   Warning,
 } from '../../../api/organization';
+import { PolicyStatus, DefaultService as WorktimeApi } from '../../../api/worktime';
 import { Can } from '../../core/permissions';
 import { ApiProblem } from '../../core/problems';
 import { tree } from '../../shared/tree';
+import { PolicyAssignment } from '../../shared/ui/policy-assignment';
 import { accountText } from './people';
 
 export function valueOn<T extends { from: string }>(entries: readonly T[], day: string): T | undefined {
@@ -67,7 +69,7 @@ type AxisKind = 'department' | 'fte' | 'end';
 @Component({
   selector: 'cw-person',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, Can, MessageModule, RouterLink],
+  imports: [ButtonModule, Can, MessageModule, PolicyAssignment, RouterLink],
   styles: `
     :host {
       display: block;
@@ -234,6 +236,14 @@ type AxisKind = 'department' | 'fte' | 'end';
           </tbody>
         </table>
 
+        <ng-container *cwCan="['policy.configure']">
+          <h3 i18n="@@person.policyOverride">Policy override</h3>
+          @for (e of employmentList(); track e.id) {
+            <p>{{ e.startDate }} – {{ e.endDate ?? '…' }}</p>
+            <cw-policy-assignment [target]="{ kind: 'employment', id: e.id }" [policies]="policies.value() ?? []" />
+          }
+        </ng-container>
+
         <form *cwCan="['employment.manage']" (submit)="change($event)" class="change" data-test="change">
           <select name="employment" required>
             @for (e of employmentList(); track e.id) {
@@ -332,6 +342,10 @@ type AxisKind = 'department' | 'fte' | 'end';
 export class PersonCard {
   private readonly organization = inject(OrganizationApi);
   private readonly absences = inject(AbsencesApi);
+  private readonly worktime = inject(WorktimeApi);
+  readonly policies = rxResource({
+    stream: () => this.worktime.listPolicies({ status: PolicyStatus.Active }).pipe(catchError(() => of([]))),
+  });
   private readonly router = inject(Router);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap);
   readonly personId = computed(() => this.params()?.get('personId') ?? '');
