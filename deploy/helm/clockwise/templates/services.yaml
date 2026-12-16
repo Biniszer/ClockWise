@@ -1,5 +1,6 @@
 {{- $root := . }}
 {{- $auth := printf "http://%s:%v" .Values.domain .Values.gateway.authPort }}
+{{- $public := printf "http://%s:%v" .Values.domain .Values.gateway.apiPort }}
 {{- range $name, $svc := .Values.services }}
 {{- $image := default $name $svc.image }}
 {{- $db := regexReplaceAll "-.*" $name "" }}
@@ -55,6 +56,7 @@ spec:
             {{- if eq $db "organization" }}
             - { name: ZITADEL_URL, value: {{ $auth }} }
             - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-adapter.json }
+            - { name: ORGANIZATION_PUBLIC_URL, value: {{ $public }} }
             - name: ORGANIZATION_BADGE_KEYS
               valueFrom: { secretKeyRef: { name: clockwise-badge-keys, key: keys } }
             {{- end }}

@@ -1066,10 +1066,11 @@ components:
         nextCursor: { type: string }
     PairingCode:
       type: object
-      required: [code, expiresAt]
+      required: [code, expiresAt, qr]
       properties:
         code: { type: string }
         expiresAt: { type: string, format: date-time }
+        qr: { type: string, format: byte, description: "PNG with the QR code of {url, code}" }
     PairingRequest:
       type: object
       required: [code, publicKey]
@@ -1136,11 +1137,12 @@ components:
         login: { type: string }
     ActivationCode:
       type: object
-      required: [code, url, expiresAt]
+      required: [code, url, expiresAt, qr]
       properties:
         code: { type: string }
         url: { type: string, format: uri }
         expiresAt: { type: string, format: date-time }
+        qr: { type: string, format: byte, description: "PNG with the QR code of url" }
     Me:
       type: object
       required: [personId, firstName, lastName, permissions]

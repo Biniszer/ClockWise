@@ -145,7 +145,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	values, err := env("KAFKA_BROKERS", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL", "ZITADEL_URL", "ZITADEL_KEY_FILE")
+	values, err := env("KAFKA_BROKERS", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL", "ZITADEL_URL", "ZITADEL_KEY_FILE", "ORGANIZATION_PUBLIC_URL")
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func serve() error {
 	}
 	authenticator := auth.New(values["OIDC_ISSUER"], values["OIDC_AUDIENCE"], &auth.KeySet{URL: values["OIDC_JWKS_URL"]}, s.PersonBySubject)
 	router := orghttp.NewRouter(pool, s, authenticator, orghttp.Pairing{
-		Provider: provider, Issuer: values["OIDC_ISSUER"], Project: values["OIDC_AUDIENCE"], Now: time.Now,
+		Provider: provider, Issuer: values["OIDC_ISSUER"], Project: values["OIDC_AUDIENCE"], PublicURL: values["ORGANIZATION_PUBLIC_URL"], Now: time.Now,
 	})
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return server.Run(ctx, ln, router, cfg.ShutdownTimeout) })

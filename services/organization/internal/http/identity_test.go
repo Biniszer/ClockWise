@@ -281,6 +281,7 @@ func TestL05ActivationCodeNeedsAnInvitedAccountAndPersonManage(t *testing.T) {
 	if code.Code == "" || !strings.Contains(code.Url, "userId=zitadel-kodowa") || !code.ExpiresAt.Equal(today.Add(7*24*time.Hour)) {
 		t.Fatalf("code = %+v", code)
 	}
+	expectQR(t, code.Qr, code.Url)
 	again := into[api.ActivationCode](t, e.call("POST", path, nil).expect(t, http.StatusOK))
 	if again.Code == code.Code {
 		t.Fatalf("same code twice: %s", code.Code)

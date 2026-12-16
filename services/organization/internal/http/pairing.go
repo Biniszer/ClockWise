@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,10 +14,11 @@ import (
 )
 
 type Pairing struct {
-	Provider store.IdentityProvider
-	Issuer   string
-	Project  string
-	Now      func() time.Time
+	Provider  store.IdentityProvider
+	Issuer    string
+	Project   string
+	PublicURL string
+	Now       func() time.Time
 }
 
 const maxFailedPairings = 20
@@ -55,7 +57,20 @@ func (a API) CreatePairingCode(w http.ResponseWriter, r *http.Request, id api.Id
 		fail(w, r, err)
 		return
 	}
-	reply(w, http.StatusCreated, 0, api.PairingCode{Code: code, ExpiresAt: expires})
+	content, err := json.Marshal(struct {
+		URL  string `json:"url"`
+		Code string `json:"code"`
+	}{a.pairing.PublicURL, code})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	png, err := qrPNG(string(content))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusCreated, 0, api.PairingCode{Code: code, ExpiresAt: expires, Qr: png})
 }
 
 func (a API) PairDevice(w http.ResponseWriter, r *http.Request) {
