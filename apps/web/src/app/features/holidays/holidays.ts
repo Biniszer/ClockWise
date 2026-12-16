@@ -115,10 +115,14 @@ export class Holidays {
     params: () => this.year(),
     stream: ({ params }) => this.organization.getHolidays({ year: params }),
   });
-  readonly changes = computed(() => changedDates(this.holidays.value()?.days ?? [], this.draft()));
+  readonly changes = computed(() =>
+    changedDates((this.holidays.hasValue() ? this.holidays.value() : undefined)?.days ?? [], this.draft()),
+  );
   readonly saturdays = computed(() => this.draft().filter((d) => weekday(d.date) === 5));
   readonly marks = computed(() => {
-    const saved = new Map((this.holidays.value()?.days ?? []).map((d) => [d.date, d]));
+    const saved = new Map(
+      ((this.holidays.hasValue() ? this.holidays.value() : undefined)?.days ?? []).map((d) => [d.date, d]),
+    );
     const out = new Map<string, DayMark>();
     for (const d of this.draft()) {
       const kind = this.changes().includes(d.date) ? 'changed' : (saved.get(d.date)?.source ?? 'generated');
@@ -134,7 +138,7 @@ export class Holidays {
 
   constructor() {
     effect(() => {
-      this.draft.set([...(this.holidays.value()?.days ?? [])]);
+      this.draft.set([...((this.holidays.hasValue() ? this.holidays.value() : undefined)?.days ?? [])]);
       this.impact.set(null);
     });
   }
@@ -164,7 +168,7 @@ export class Holidays {
   }
 
   async save(confirmed = false): Promise<void> {
-    const saved = this.holidays.value();
+    const saved = this.holidays.hasValue() ? this.holidays.value() : undefined;
     if (!saved) {
       return;
     }

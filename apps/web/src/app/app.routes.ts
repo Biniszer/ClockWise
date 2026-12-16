@@ -49,6 +49,16 @@ export const appRoutes: Route[] = [
     loadComponent: () => import('./features/people/person').then((m) => m.PersonCard),
   },
   {
+    path: 'reports',
+    canActivate: [signedIn, requirePermission('report.run', 'export.run')],
+    loadComponent: () => import('./features/reports/reports').then((m) => m.Reports),
+  },
+  {
+    path: 'closings',
+    canActivate: [signedIn, requirePermission('period.close')],
+    loadComponent: () => import('./features/periods/periods').then((m) => m.Periods),
+  },
+  {
     path: 'departments',
     canActivate: [signedIn, requirePermission('department.manage', 'policy.configure')],
     loadComponent: () => import('./features/organization/organization').then((m) => m.Organization),

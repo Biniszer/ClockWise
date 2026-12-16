@@ -493,6 +493,11 @@ paths:
         schema:
           type: string
           format: date
+      - name: subtree
+        in: query
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: OK
@@ -1787,12 +1792,29 @@ components:
       - approve
       - reject
       - withdraw
+    DepartmentCounts:
+      type: object
+      required:
+      - departmentId
+      - counts
+      properties:
+        counts:
+          $ref: '#/components/schemas/Counts'
+        departmentId:
+          type: string
+          format: uuid
     DepartmentSettlements:
       type: object
       required:
       - items
       - counts
       properties:
+        byDepartment:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/DepartmentCounts'
         counts:
           $ref: '#/components/schemas/Counts'
         items:

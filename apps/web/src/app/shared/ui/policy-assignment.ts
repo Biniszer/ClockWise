@@ -44,7 +44,7 @@ export function isImpact(result: AssignResult): result is PolicyImpact {
   `,
   template: `
     <ul data-test="timeline">
-      @for (e of timeline.value() ?? []; track e.from) {
+      @for (e of (timeline.hasValue() ? timeline.value() : undefined) ?? []; track e.from) {
         <li>
           {{ e.from }} – {{ e.until ?? '…' }}: <strong>{{ nameOf(e.policyId) }}</strong>
         </li>

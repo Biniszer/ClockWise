@@ -127,7 +127,7 @@ export function personsOf(api: OrganizationApi, filter: Filter, today: string): 
             </tr>
           </thead>
           <tbody>
-            @for (p of people.value() ?? []; track p.id) {
+            @for (p of (people.hasValue() ? people.value() : undefined) ?? []; track p.id) {
               <tr>
                 <td>
                   <a [routerLink]="['/people', p.id]">{{ p.lastName }} {{ p.firstName }}</a>
@@ -156,7 +156,9 @@ export class People {
   readonly accountText = accountText;
 
   private readonly departments = rxResource({ stream: () => this.api.listDepartments() });
-  readonly nodes = computed(() => tree(this.departments.value() ?? [], this.today));
+  readonly nodes = computed(() =>
+    tree((this.departments.hasValue() ? this.departments.value() : undefined) ?? [], this.today),
+  );
   readonly filter = computed<Filter>(() => {
     if (this.due()) {
       return { kind: 'due' };

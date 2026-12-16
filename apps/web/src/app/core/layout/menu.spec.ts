@@ -6,6 +6,6 @@ describe('visibleMenu', () => {
   });
 
   it('hides screens that are not ready', () => {
-    expect(visibleMenu(['report.run']).flatMap((s) => s.items.map((i) => i.screen))).toEqual([2, 3, 4]);
+    expect(visibleMenu(['report.run']).flatMap((s) => s.items.map((i) => i.screen))).toEqual([2, 3, 4, 18]);
   });
 });

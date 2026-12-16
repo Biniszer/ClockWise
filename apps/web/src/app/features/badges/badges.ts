@@ -18,6 +18,7 @@ import {
 } from '../../../api/organization';
 import { Can } from '../../core/permissions';
 import { ApiProblem } from '../../core/problems';
+import { download } from '../../shared/download';
 import { tree } from '../../shared/tree';
 import { DepartmentTree } from '../../shared/ui/department-tree';
 
@@ -126,7 +127,7 @@ function contactsOf(api: AttendanceApi, devices: readonly Device[]): Observable<
       </div>
       <table data-test="found">
         <tbody>
-          @for (p of found.value() ?? []; track p.id) {
+          @for (p of (found.hasValue() ? found.value() : undefined) ?? []; track p.id) {
             <tr>
               <td>
                 <label>
@@ -162,7 +163,7 @@ function contactsOf(api: AttendanceApi, devices: readonly Device[]): Observable<
             </tr>
           </thead>
           <tbody>
-            @for (b of badges.value() ?? []; track b.id) {
+            @for (b of (badges.hasValue() ? badges.value() : undefined) ?? []; track b.id) {
               <tr>
                 <td>{{ b.carrier }}</td>
                 <td>{{ b.issuedAt }}</td>
@@ -255,7 +256,7 @@ function contactsOf(api: AttendanceApi, devices: readonly Device[]): Observable<
           </tr>
         </thead>
         <tbody>
-          @for (k of keys.value() ?? []; track k.id) {
+          @for (k of (keys.hasValue() ? keys.value() : undefined) ?? []; track k.id) {
             <tr [class.warn]="k.status !== 'active' && k.validBadges > 0">
               <td>{{ k.id }}</td>
               <td>{{ keyText(k.status) }}</td>
@@ -302,7 +303,7 @@ function contactsOf(api: AttendanceApi, devices: readonly Device[]): Observable<
           </tr>
         </thead>
         <tbody>
-          @for (d of devices.value() ?? []; track d.id) {
+          @for (d of (devices.hasValue() ? devices.value() : undefined) ?? []; track d.id) {
             <tr>
               <td>{{ d.name }}</td>
               <td>
@@ -312,9 +313,12 @@ function contactsOf(api: AttendanceApi, devices: readonly Device[]): Observable<
                 }
               </td>
               <td [class.warn]="isSilent(d)" [attr.data-test]="isSilent(d) ? 'silent' : null">
-                {{ contacts.value()?.byDevice?.get(d.id)?.lastContactAt ?? '—' }}
+                {{ (contacts.hasValue() ? contacts.value() : undefined)?.byDevice?.get(d.id)?.lastContactAt ?? '—' }}
                 @if (isSilent(d)) {
-                  <span i18n="@@devices.silent">(no contact for over {{ contacts.value()?.silenceHours }} h)</span>
+                  <span i18n="@@devices.silent"
+                    >(no contact for over
+                    {{ (contacts.hasValue() ? contacts.value() : undefined)?.silenceHours }} h)</span
+                  >
                 }
               </td>
               <td>
@@ -386,12 +390,14 @@ export class Badges {
   });
   readonly keys = rxResource({ stream: () => this.organization.listBadgeKeys().pipe(map((k) => k.items)) });
   private readonly departments = rxResource({ stream: () => this.organization.listDepartments() });
-  readonly nodes = computed(() => tree(this.departments.value() ?? [], this.today));
+  readonly nodes = computed(() =>
+    tree((this.departments.hasValue() ? this.departments.value() : undefined) ?? [], this.today),
+  );
   readonly devices = rxResource({
     stream: () => this.organization.listDevices({ limit: 500 }).pipe(map((p) => p.items)),
   });
   readonly contacts = rxResource({
-    params: () => this.devices.value(),
+    params: () => (this.devices.hasValue() ? this.devices.value() : undefined),
     stream: ({ params }) => contactsOf(this.attendance, params),
   });
   readonly canPrint = computed(() => (this.byDepartment() ? !!this.department() : this.chosen().size > 0));
@@ -401,7 +407,7 @@ export class Badges {
   }
 
   isSilent(d: Device): boolean {
-    const c = this.contacts.value();
+    const c = this.contacts.hasValue() ? this.contacts.value() : undefined;
     return !!c && silent(d, c.byDevice.get(d.id), c.silenceHours, new Date());
   }
 
@@ -452,12 +458,7 @@ export class Badges {
           ? { departmentId: department, includeSubtree: this.subtree(), layout: this.layout() }
           : { personIds: [...this.chosen().keys()], layout: this.layout() };
       const response = await firstValueFrom(this.organization.printBadges({ badgePrint }, 'response'));
-      const url = URL.createObjectURL(response.body ?? new Blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'badges.pdf';
-      link.click();
-      URL.revokeObjectURL(url);
+      download(response.body ?? new Blob(), 'badges.pdf');
       const skipped = skippedOf(response);
       this.notice.set(
         skipped > 0 ? $localize`:@@badges.skipped:Skipped ${skipped}:count: people without a valid badge.` : null,

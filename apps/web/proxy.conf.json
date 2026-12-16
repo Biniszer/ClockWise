@@ -1,8 +1,8 @@
 {
-  "/organization": { "target": "http://localhost:8088", "secure": false },
-  "/attendance": { "target": "http://localhost:8088", "secure": false },
-  "/worktime": { "target": "http://localhost:8088", "secure": false },
-  "/absences": { "target": "http://localhost:8088", "secure": false },
-  "/schedules": { "target": "http://localhost:8088", "secure": false },
-  "/reports": { "target": "http://localhost:8088", "secure": false }
+  "/organization/v1": { "target": "http://localhost:8088", "secure": false },
+  "/attendance/v1": { "target": "http://localhost:8088", "secure": false },
+  "/worktime/v1": { "target": "http://localhost:8088", "secure": false },
+  "/absences/v1": { "target": "http://localhost:8088", "secure": false },
+  "/schedules/v1": { "target": "http://localhost:8088", "secure": false },
+  "/reports/v1": { "target": "http://localhost:8088", "secure": false }
 }
