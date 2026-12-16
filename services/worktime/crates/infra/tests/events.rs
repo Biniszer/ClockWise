@@ -923,3 +923,41 @@ async fn auto_since_is_the_latest_change_minus_the_window() {
 
     assert_eq!(since, Some("2026-11-13T12:00:00Z".parse().unwrap()));
 }
+
+#[tokio::test]
+async fn end_offsets_follow_published_events_per_partition() {
+    let env = env().await;
+    assert!(
+        events::end_offsets(&env.brokers, "missing")
+            .unwrap()
+            .is_empty(),
+        "a missing topic has no offsets yet"
+    );
+    topic(&env.brokers, "ends", 3).await;
+    assert_eq!(
+        events::end_offsets(&env.brokers, "ends")
+            .unwrap()
+            .values()
+            .sum::<i64>(),
+        0,
+        "a fresh topic answers right after creation"
+    );
+    for i in 0..30 {
+        enqueue(&env.pool, "ends", &format!("k{i}"), "v", true).await;
+    }
+    let _relay = relay(&env);
+    eventually("an empty outbox", async || {
+        count(&env.pool, "SELECT count(*) FROM outbox").await == 0
+    })
+    .await;
+    let ends = events::end_offsets(&env.brokers, "ends").unwrap();
+    assert_eq!(ends.keys().copied().collect::<Vec<_>>(), vec![0, 1, 2]);
+    assert_eq!(ends.values().sum::<i64>(), 30);
+    for _ in 0..20 {
+        assert_eq!(
+            events::end_offsets(&env.brokers, "ends").unwrap(),
+            ends,
+            "every fresh client sees the same ends"
+        );
+    }
+}

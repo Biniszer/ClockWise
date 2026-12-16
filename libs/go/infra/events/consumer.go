@@ -68,8 +68,14 @@ func (c *Consumer) lead(ctx context.Context) error {
 		return fmt.Errorf("acquire: %w", err)
 	}
 	conn := pooled.Hijack()
-	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	var locked bool
+	defer func() {
+		quiet := context.WithoutCancel(ctx)
+		if locked {
+			_, _ = conn.Exec(quiet, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, c.Topic)
+		}
+		_ = conn.Close(quiet)
+	}()
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, c.Topic).Scan(&locked); err != nil {
 		return fmt.Errorf("lock: %w", err)
 	}
