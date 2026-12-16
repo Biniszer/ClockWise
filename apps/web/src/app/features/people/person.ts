@@ -199,6 +199,14 @@ type AxisKind = 'department' | 'fte' | 'end';
               <strong>{{ c.code }}</strong> — <a [href]="c.url">{{ c.url }}</a>
               <span i18n="@@person.codeExpires">(valid until {{ c.expiresAt }})</span>
             </p>
+            <img
+              [src]="'data:image/png;base64,' + c.qr"
+              alt="Activation QR code"
+              i18n-alt="@@person.activationQr"
+              width="256"
+              height="256"
+              data-test="activation-qr"
+            />
           }
         </div>
 

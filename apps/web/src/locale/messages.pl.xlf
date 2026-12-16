@@ -1466,6 +1466,14 @@
           <context context-type="linenumber">161,162</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="person.activationQr" datatype="html">
+        <source>Activation QR code</source>
+        <target state="translated">Kod QR aktywacji</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/people/person.ts</context>
+          <context context-type="linenumber">202</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="person.employments" datatype="html">
         <source>Employments</source>
         <target state="translated">Zatrudnienia</target>

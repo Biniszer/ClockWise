@@ -142,7 +142,7 @@ func newEnv(t *testing.T) env {
 	now := func() time.Time { return time.Unix(0, clock.Load()).UTC() }
 	s := store.New(p, permissions.All, now)
 	devices := &fakeProvider{}
-	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s), Pairing{Provider: devices, Issuer: testIssuer, Project: testAudience, Now: now}))
+	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s), Pairing{Provider: devices, Issuer: testIssuer, Project: testAudience, PublicURL: testPublicURL, Now: now}))
 	t.Cleanup(srv.Close)
 	return env{t: t, pool: p, url: srv.URL, store: s, token: idp.token("tester"), clock: clock, devices: devices}
 }

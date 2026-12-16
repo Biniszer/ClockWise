@@ -1019,7 +1019,12 @@ func (a API) IssueActivationCode(w http.ResponseWriter, r *http.Request, id api.
 		fail(w, r, err)
 		return
 	}
-	reply(w, http.StatusOK, 0, api.ActivationCode{Code: code.Code, Url: code.URL, ExpiresAt: code.ExpiresAt})
+	png, err := qrPNG(code.URL)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusOK, 0, api.ActivationCode{Code: code.Code, Url: code.URL, ExpiresAt: code.ExpiresAt, Qr: png})
 }
 
 func (a API) GetMe(w http.ResponseWriter, r *http.Request) {
