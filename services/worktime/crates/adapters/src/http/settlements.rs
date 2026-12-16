@@ -42,6 +42,7 @@ fn person(actor: Actor) -> Result<Uuid, ApiError> {
 pub(super) struct PeriodQuery {
     #[param(value_type = String, format = Date)]
     period_containing: Date,
+    subtree: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema, Default)]
@@ -59,9 +60,18 @@ pub(super) struct Counts {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+pub(super) struct DepartmentCounts {
+    department_id: Uuid,
+    counts: Counts,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct DepartmentSettlements {
     items: Vec<PeriodView>,
     counts: Counts,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by_department: Option<Vec<DepartmentCounts>>,
 }
 
 pub(super) async fn subtree(
@@ -113,20 +123,16 @@ pub(super) async fn department_settlements(
             "department_not_found",
         ));
     };
-    let employments: Vec<(Uuid, Uuid)> = sqlx::query!(
+    let employments: Vec<(Uuid, Uuid, Uuid)> = sqlx::query!(
         r#"SELECT id, person_id, data AS "data: Jsonb<EmploymentData>" FROM employments_copy"#
     )
     .fetch_all(&pool)
     .await?
     .into_iter()
-    .filter(|r| {
-        r.data
-            .0
-            .department
-            .at(day)
-            .is_some_and(|d| departments.contains(d))
+    .filter_map(|r| {
+        let d = *r.data.0.department.at(day)?;
+        departments.contains(&d).then_some((r.id, r.person_id, d))
     })
-    .map(|r| (r.id, r.person_id))
     .collect();
     let persons: Vec<Uuid> = employments.iter().map(|e| e.1).collect();
     let model = access::model(&pool, actor, &persons).await?;
@@ -144,8 +150,37 @@ pub(super) async fn department_settlements(
     if visible.is_empty() && total > 0 {
         return Err(ApiError::Forbidden);
     }
+    let counts = count(visible.iter());
+    if query.subtree.unwrap_or(false) {
+        let of: std::collections::HashMap<Uuid, Uuid> =
+            employments.iter().map(|e| (e.0, e.2)).collect();
+        let by_department = departments
+            .iter()
+            .map(|d| DepartmentCounts {
+                department_id: *d,
+                counts: count(
+                    visible
+                        .iter()
+                        .filter(|v| of.get(&v.employment_id) == Some(d)),
+                ),
+            })
+            .collect();
+        return Ok(Json(DepartmentSettlements {
+            items: Vec::new(),
+            counts,
+            by_department: Some(by_department),
+        }));
+    }
+    Ok(Json(DepartmentSettlements {
+        items: visible,
+        counts,
+        by_department: None,
+    }))
+}
+
+fn count<'a>(views: impl Iterator<Item = &'a PeriodView>) -> Counts {
     let mut counts = Counts::default();
-    for v in &visible {
+    for v in views {
         match v.state {
             SettlementState::Open => counts.open += 1,
             SettlementState::Accepted => counts.accepted += 1,
@@ -157,10 +192,7 @@ pub(super) async fn department_settlements(
         counts.blocked += usize::from(!v.blocking.is_empty());
         counts.overdue += usize::from(v.overdue);
     }
-    Ok(Json(DepartmentSettlements {
-        items: visible,
-        counts,
-    }))
+    counts
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -12,6 +12,8 @@ services:
       - effective_cache_size=4GB
       - -c
       - max_wal_size=4GB
+      - -c
+      - max_connections=300
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       CLOCKWISE_INSTANCE: ${CLOCKWISE_INSTANCE}

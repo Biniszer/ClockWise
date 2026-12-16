@@ -172,7 +172,7 @@ interface PendingAssignment {
 
             <h3 i18n="@@organization.unassigned">Employments without a policy (they block closing)</h3>
             <ul data-test="unassigned">
-              @for (u of unassigned.value() ?? []; track u.employmentId) {
+              @for (u of (unassigned.hasValue() ? unassigned.value() : undefined) ?? []; track u.employmentId) {
                 <li>
                   <a [routerLink]="['/people', u.personId]">{{ u.name }}</a>
                 </li>
@@ -208,13 +208,13 @@ interface PendingAssignment {
           <div class="row">
             <select (change)="pickPolicy($any($event.target).value)" data-test="policy-select">
               <option value="" i18n="@@organization.newPolicy">— new policy —</option>
-              @for (p of policies.value() ?? []; track p.id) {
+              @for (p of (policies.hasValue() ? policies.value() : undefined) ?? []; track p.id) {
                 <option [value]="p.id" [selected]="p.id === policyId()">
                   {{ p.name }}{{ p.status === 'archived' ? ' (archived)' : '' }}
                 </option>
               }
             </select>
-            @if (policy.value(); as p) {
+            @if (policy.hasValue() ? policy.value() : undefined; as p) {
               @if (p.status === 'active') {
                 <p-button
                   label="Archive"
@@ -236,7 +236,7 @@ interface PendingAssignment {
             }
           </div>
 
-          @if (policy.value(); as p) {
+          @if (policy.hasValue() ? policy.value() : undefined; as p) {
             <h3 i18n="@@organization.versions">Versions</h3>
             <table data-test="versions">
               <tbody>
@@ -293,7 +293,7 @@ interface PendingAssignment {
             [violations]="violations()"
             [minDate]="minDate()"
             [busy]="busy()"
-            [submitLabel]="policy.value() ? saveVersionLabel : createLabel"
+            [submitLabel]="(policy.hasValue() ? policy.value() : undefined) ? saveVersionLabel : createLabel"
             (saved)="save($event)"
           />
           @if (impact(); as i) {
@@ -340,10 +340,18 @@ export class Organization {
   );
 
   readonly departments = rxResource({ stream: () => this.organization.listDepartments() });
-  readonly nodes = computed(() => tree(this.departments.value() ?? [], this.day()));
-  readonly selected = computed(() => this.departments.value()?.find((d) => d.id === this.selectedId()) ?? null);
+  readonly nodes = computed(() =>
+    tree((this.departments.hasValue() ? this.departments.value() : undefined) ?? [], this.day()),
+  );
+  readonly selected = computed(
+    () =>
+      (this.departments.hasValue() ? this.departments.value() : undefined)?.find((d) => d.id === this.selectedId()) ??
+      null,
+  );
   readonly policies = rxResource({ stream: () => this.worktime.listPolicies() });
-  readonly activePolicies = computed(() => (this.policies.value() ?? []).filter((p) => p.status === 'active'));
+  readonly activePolicies = computed(() =>
+    ((this.policies.hasValue() ? this.policies.value() : undefined) ?? []).filter((p) => p.status === 'active'),
+  );
   readonly policy = rxResource({
     params: () => this.policyId() ?? undefined,
     stream: ({ params }) => this.worktime.getPolicy({ id: params }),
@@ -353,19 +361,21 @@ export class Organization {
     stream: ({ params }) => unassignedIn(this.worktime, this.organization, params, this.today),
   });
   readonly editorStart = computed<PolicyVersion>(() => {
-    const versions = this.policy.value()?.versions ?? [];
+    const versions = (this.policy.hasValue() ? this.policy.value() : undefined)?.versions ?? [];
     const i = this.base() ?? versions.length - 1;
     return versions[i]?.content ?? defaultVersion;
   });
   readonly comparison = computed(() => {
-    const versions = this.policy.value()?.versions ?? [];
+    const versions = (this.policy.hasValue() ? this.policy.value() : undefined)?.versions ?? [];
     const a = versions[this.compareA() ?? -1];
     const b = versions[this.compareB() ?? -1];
     return a && b ? diff(a.content, b.content) : null;
   });
 
   nameOf(id: string | null): string {
-    return id ? (this.departments.value()?.find((d) => d.id === id)?.name ?? id) : '—';
+    return id
+      ? ((this.departments.hasValue() ? this.departments.value() : undefined)?.find((d) => d.id === id)?.name ?? id)
+      : '—';
   }
 
   isRoot(d: Department): boolean {

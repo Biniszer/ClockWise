@@ -112,7 +112,7 @@ type AxisKind = 'department' | 'fte' | 'end';
   template: `
     <section class="person">
       <a routerLink="/people" i18n="@@people.back">← People</a>
-      @if (person.value(); as p) {
+      @if (person.hasValue() ? person.value() : undefined; as p) {
         <h1>{{ p.lastName }} {{ p.firstName }}</h1>
         @if (error(); as e) {
           <p-message severity="error" data-test="error">{{ e }}</p-message>
@@ -240,7 +240,10 @@ type AxisKind = 'department' | 'fte' | 'end';
           <h3 i18n="@@person.policyOverride">Policy override</h3>
           @for (e of employmentList(); track e.id) {
             <p>{{ e.startDate }} – {{ e.endDate ?? '…' }}</p>
-            <cw-policy-assignment [target]="{ kind: 'employment', id: e.id }" [policies]="policies.value() ?? []" />
+            <cw-policy-assignment
+              [target]="{ kind: 'employment', id: e.id }"
+              [policies]="(policies.hasValue() ? policies.value() : undefined) ?? []"
+            />
           }
         </ng-container>
 
@@ -368,20 +371,28 @@ export class PersonCard {
     params: () => this.personId(),
     stream: ({ params }) => this.organization.listEmployments({ personId: params, limit: 100 }),
   });
-  readonly employmentList = computed(() => this.employments.value()?.items ?? []);
+  readonly employmentList = computed(
+    () => (this.employments.hasValue() ? this.employments.value() : undefined)?.items ?? [],
+  );
   private readonly departments = rxResource({ stream: () => this.organization.listDepartments() });
-  readonly nodes = computed(() => tree(this.departments.value() ?? [], this.today));
+  readonly nodes = computed(() =>
+    tree((this.departments.hasValue() ? this.departments.value() : undefined) ?? [], this.today),
+  );
   readonly pools = rxResource({
     params: () => ({ person: this.personId(), year: this.year() }),
     stream: ({ params }) => this.absences.getPersonAbsences({ personId: params.person, year: params.year }),
   });
 
   departmentName(id: string | undefined): string {
-    return (this.departments.value() ?? []).find((d) => d.id === id)?.name ?? '';
+    return (
+      ((this.departments.hasValue() ? this.departments.value() : undefined) ?? []).find((d) => d.id === id)?.name ?? ''
+    );
   }
 
   poolText(employment: string): string {
-    const pool = this.pools.value()?.balances.find((b) => b.employmentId === employment)?.pool;
+    const pool = (this.pools.hasValue() ? this.pools.value() : undefined)?.balances.find(
+      (b) => b.employmentId === employment,
+    )?.pool;
     if (!pool) {
       return '';
     }

@@ -443,6 +443,21 @@ async fn department_table_shows_states_and_counts_in_scope() {
     assert_eq!(people, expected);
     assert_eq!(out["counts"]["accepted"], 1);
     assert_eq!(out["counts"]["blocked"], 1);
+    let (status, tree) = call(&pool, PIOTR, "GET", &format!("{uri}&subtree=true"), None).await;
+    assert_eq!(status, StatusCode::OK, "{tree}");
+    assert_eq!(tree["items"].as_array().map(Vec::len), Some(0));
+    let by_department = tree["byDepartment"].as_array().unwrap();
+    assert!(
+        by_department
+            .iter()
+            .any(|d| d["departmentId"] == id(PRODUCTION).to_string())
+    );
+    let accepted: i64 = by_department
+        .iter()
+        .map(|d| d["counts"]["accepted"].as_i64().unwrap())
+        .sum();
+    assert_eq!(accepted, 1);
+    assert_eq!(tree["counts"], out["counts"]);
     let (status, _) = call(&pool, EWA, "GET", &uri, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }

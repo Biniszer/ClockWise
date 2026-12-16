@@ -121,7 +121,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.closings:Periods and closings`,
     section: 'hr',
     permissions: ['period.close'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 18,
@@ -129,7 +129,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.reports:Reports`,
     section: 'hr',
     permissions: ['report.run', 'export.run'],
-    ready: false,
+    ready: true,
   },
 ];
 

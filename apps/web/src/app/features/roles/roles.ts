@@ -129,7 +129,7 @@ const viaTexts: Record<string, () => string> = {
       @case ('roles') {
         <div class="split">
           <ul>
-            @for (r of roles.value() ?? []; track r.id) {
+            @for (r of (roles.hasValue() ? roles.value() : undefined) ?? []; track r.id) {
               <li>
                 <a href="" (click)="$event.preventDefault(); editing.set(r)">{{ r.name }}</a>
               </li>
@@ -195,7 +195,7 @@ const viaTexts: Record<string, () => string> = {
             </tr>
           </thead>
           <tbody>
-            @for (a of grants.value() ?? []; track a.id) {
+            @for (a of (grants.hasValue() ? grants.value() : undefined) ?? []; track a.id) {
               <tr>
                 <td>{{ employmentStart(a.employmentId) }}</td>
                 <td>{{ roleName(a.roleId) }}</td>
@@ -216,12 +216,12 @@ const viaTexts: Record<string, () => string> = {
         @if (personId()) {
           <form (submit)="grant($event)" data-test="grant">
             <select name="employment" required>
-              @for (e of employments.value() ?? []; track e.id) {
+              @for (e of (employments.hasValue() ? employments.value() : undefined) ?? []; track e.id) {
                 <option [value]="e.id">{{ e.startDate }}{{ e.endDate ? ' – ' + e.endDate : '' }}</option>
               }
             </select>
             <select name="role" required>
-              @for (r of roles.value() ?? []; track r.id) {
+              @for (r of (roles.hasValue() ? roles.value() : undefined) ?? []; track r.id) {
                 <option [value]="r.id">{{ r.name }}</option>
               }
             </select>
@@ -264,7 +264,7 @@ const viaTexts: Record<string, () => string> = {
                 </tr>
               </thead>
               <tbody>
-                @for (a of access.value() ?? []; track a.assignmentId) {
+                @for (a of (access.hasValue() ? access.value() : undefined) ?? []; track a.assignmentId) {
                   <tr>
                     <td>{{ nameOf(a.personId) }}</td>
                     <td>{{ roleName(a.roleId) }}</td>
@@ -287,7 +287,7 @@ const viaTexts: Record<string, () => string> = {
             </tr>
           </thead>
           <tbody>
-            @for (e of audit.value() ?? []; track e.id) {
+            @for (e of (audit.hasValue() ? audit.value() : undefined) ?? []; track e.id) {
               <tr>
                 <td>{{ e.at | date: 'dd.MM.yyyy HH:mm' }}</td>
                 <td>{{ e.actorPersonId ? nameOf(e.actorPersonId) : '—' }}</td>
@@ -320,13 +320,15 @@ export class Roles {
 
   readonly roles = rxResource({ stream: () => this.api.listRoles({ limit: 200 }).pipe(map((p) => p.items)) });
   private readonly departments = rxResource({ stream: () => this.api.listDepartments() });
-  readonly nodes = computed(() => tree(this.departments.value() ?? [], this.today));
+  readonly nodes = computed(() =>
+    tree((this.departments.hasValue() ? this.departments.value() : undefined) ?? [], this.today),
+  );
   readonly employments = rxResource({
     params: () => this.personId() ?? undefined,
     stream: ({ params }) => this.api.listEmployments({ personId: params, limit: 100 }).pipe(map((p) => p.items)),
   });
   readonly grants = rxResource({
-    params: () => (this.employments.value() ?? []).map((e) => e.id),
+    params: () => ((this.employments.hasValue() ? this.employments.value() : undefined) ?? []).map((e) => e.id),
     stream: ({ params }) =>
       params.length === 0
         ? of([] as RoleAssignment[])
@@ -381,11 +383,16 @@ export class Roles {
   }
 
   roleName(id: string): string {
-    return (this.roles.value() ?? []).find((r) => r.id === id)?.name ?? id.slice(0, 8);
+    return (
+      ((this.roles.hasValue() ? this.roles.value() : undefined) ?? []).find((r) => r.id === id)?.name ?? id.slice(0, 8)
+    );
   }
 
   employmentStart(id: string): string {
-    return (this.employments.value() ?? []).find((e) => e.id === id)?.startDate ?? id.slice(0, 8);
+    return (
+      ((this.employments.hasValue() ? this.employments.value() : undefined) ?? []).find((e) => e.id === id)
+        ?.startDate ?? id.slice(0, 8)
+    );
   }
 
   scopeText(s: Scope): string {
@@ -396,8 +403,9 @@ export class Roles {
         return (s.departments ?? [])
           .map(
             (d) =>
-              (this.departments.value() ?? []).find((x) => x.id === d.departmentId)?.name +
-              (d.includeSubtree ? ' +' : ''),
+              ((this.departments.hasValue() ? this.departments.value() : undefined) ?? []).find(
+                (x) => x.id === d.departmentId,
+              )?.name + (d.includeSubtree ? ' +' : ''),
           )
           .join(', ');
       default:

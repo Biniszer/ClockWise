@@ -391,70 +391,70 @@
         <source>waiting for pairing</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">25</context>
+          <context context-type="linenumber">26</context>
         </context-group>
       </trans-unit>
       <trans-unit id="device.active" datatype="html">
         <source>active</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">26</context>
+          <context context-type="linenumber">27</context>
         </context-group>
       </trans-unit>
       <trans-unit id="device.retiring" datatype="html">
         <source>retiring</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">27</context>
+          <context context-type="linenumber">28</context>
         </context-group>
       </trans-unit>
       <trans-unit id="device.blocked" datatype="html">
         <source>blocked</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">28</context>
+          <context context-type="linenumber">29</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badgeKey.active" datatype="html">
         <source>active</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">32</context>
+          <context context-type="linenumber">33</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badgeKey.retired" datatype="html">
         <source>retired</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">33</context>
+          <context context-type="linenumber">34</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badgeKey.revoked" datatype="html">
         <source>revoked</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">34</context>
+          <context context-type="linenumber">35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.title" datatype="html">
         <source>Badges and devices</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">108,109</context>
+          <context context-type="linenumber">109,110</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.people" datatype="html">
         <source>Badges of people</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">117,118</context>
+          <context context-type="linenumber">118,119</context>
         </context-group>
       </trans-unit>
       <trans-unit id="people.search" datatype="html">
         <source>Surname, employee number or login</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">121,122</context>
+          <context context-type="linenumber">122,123</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/people.ts</context>
@@ -465,254 +465,254 @@
         <source>Badges</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">141</context>
+          <context context-type="linenumber">142</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.ofPerson" datatype="html">
         <source>Badges</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">153,154</context>
+          <context context-type="linenumber">154,155</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.carrier" datatype="html">
         <source>Carrier</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">157,158</context>
+          <context context-type="linenumber">158,159</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.issued" datatype="html">
         <source>Issued</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">158,159</context>
+          <context context-type="linenumber">159,160</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.key" datatype="html">
         <source>Key</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">160</context>
+          <context context-type="linenumber">161</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">253</context>
+          <context context-type="linenumber">254</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.state" datatype="html">
         <source>State</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">160,161</context>
+          <context context-type="linenumber">161,162</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">253,254</context>
+          <context context-type="linenumber">254,255</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">299,300</context>
+          <context context-type="linenumber">300,301</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.valid" datatype="html">
         <source>valid</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">172,173</context>
+          <context context-type="linenumber">173,174</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.revokedFrom" datatype="html">
         <source>revoked from <x id="INTERPOLATION" equiv-text="{{ b.revokedFrom }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">174,175</context>
+          <context context-type="linenumber">175,176</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.revoke" datatype="html">
         <source>Revoke</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">181</context>
+          <context context-type="linenumber">182</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.reissue" datatype="html">
         <source>Reissue</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">189</context>
+          <context context-type="linenumber">190</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.none" datatype="html">
         <source>No badges.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">199,201</context>
+          <context context-type="linenumber">200,202</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.issue" datatype="html">
         <source>Issue badge</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">204</context>
+          <context context-type="linenumber">205</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.print" datatype="html">
         <source>Print</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">207,208</context>
+          <context context-type="linenumber">208,209</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.printChosen" datatype="html">
         <source>Chosen people (<x id="INTERPOLATION" equiv-text="{{ chosen().size }}"/>)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">211,212</context>
+          <context context-type="linenumber">212,213</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.printDepartment" datatype="html">
         <source>Department</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">221,223</context>
+          <context context-type="linenumber">222,224</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.layoutA4" datatype="html">
         <source>A4 sheet</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">224,225</context>
+          <context context-type="linenumber">225,226</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.layoutCard" datatype="html">
         <source>Card printer</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">225,227</context>
+          <context context-type="linenumber">226,228</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.subtree" datatype="html">
         <source>With subdepartments</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">234,236</context>
+          <context context-type="linenumber">235,237</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.download" datatype="html">
         <source>Download PDF</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">239,240</context>
+          <context context-type="linenumber">240,241</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.keys" datatype="html">
         <source>Signing keys</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">248,249</context>
+          <context context-type="linenumber">249,250</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.validBadges" datatype="html">
         <source>Valid badges</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">254,256</context>
+          <context context-type="linenumber">255,257</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.title" datatype="html">
         <source>Devices</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">270,271</context>
+          <context context-type="linenumber">271,272</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.name" datatype="html">
         <source>Device name</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">275,276</context>
+          <context context-type="linenumber">276,277</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">298,299</context>
+          <context context-type="linenumber">299,300</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.add" datatype="html">
         <source>Add device</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">279</context>
+          <context context-type="linenumber">280</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.pairingQr" datatype="html">
         <source>Pairing QR code</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">283</context>
+          <context context-type="linenumber">284</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.code" datatype="html">
         <source>Code:</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">289</context>
+          <context context-type="linenumber">290</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.codeExpires" datatype="html">
         <source>Valid until <x id="INTERPOLATION" equiv-text="{{ p.code.expiresAt }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">291,292</context>
+          <context context-type="linenumber">292,293</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.lastContact" datatype="html">
         <source>Last contact</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">300,302</context>
+          <context context-type="linenumber">301,303</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.until" datatype="html">
         <source>until <x id="INTERPOLATION" equiv-text="{{ d.retiringUntil }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">311,312</context>
+          <context context-type="linenumber">312,313</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.silent" datatype="html">
         <source>(no contact for over <x id="INTERPOLATION" equiv-text="{{ contacts.value()?.silenceHours }}"/> h)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">317,318</context>
+          <context context-type="linenumber">318,319</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.pair" datatype="html">
         <source>Pairing code</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">323,324</context>
+          <context context-type="linenumber">324,325</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.retire" datatype="html">
         <source>Retire</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">334</context>
+          <context context-type="linenumber">335</context>
         </context-group>
       </trans-unit>
       <trans-unit id="devices.block" datatype="html">
         <source>Block</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">343</context>
+          <context context-type="linenumber">344</context>
         </context-group>
       </trans-unit>
       <trans-unit id="badges.skipped" datatype="html">
         <source>Skipped <x id="count" equiv-text="skipped"/> people without a valid badge.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/badges/badges.ts</context>
-          <context context-type="linenumber">463</context>
+          <context context-type="linenumber">459</context>
         </context-group>
       </trans-unit>
       <trans-unit id="today.atWork" datatype="html">
@@ -837,6 +837,14 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/people.ts</context>
           <context context-type="linenumber">123,124</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">191,192</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/anomalies.ts</context>
+          <context context-type="linenumber">37,38</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/roles/roles.ts</context>
@@ -2409,6 +2417,237 @@
           <context context-type="linenumber">537</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="periods.closed" datatype="html">
+        <source>Closed</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.accepted" datatype="html">
+        <source>Accepted</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.open" datatype="html">
+        <source>Without approval</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">27</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.awaitingHr" datatype="html">
+        <source>Passed to HR</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.blocked" datatype="html">
+        <source>Blocked</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.overdue" datatype="html">
+        <source>Overdue</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">30</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.changedAfterClose" datatype="html">
+        <source>Changed after closing</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.rejectOwn" datatype="html">
+        <source>own settlement</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.rejectForbidden" datatype="html">
+        <source>outside your scope</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">36</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.rejectNotEnded" datatype="html">
+        <source>the period has not ended</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.rejectClosed" datatype="html">
+        <source>already closed</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">38</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.rejectUnknown" datatype="html">
+        <source>no settlement period</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.rejectAwaitingHr" datatype="html">
+        <source>waits for HR</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">40</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.rejectNotAccepted" datatype="html">
+        <source>not accepted</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.title" datatype="html">
+        <source>Periods and closings</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">115,116</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.periodContaining" datatype="html">
+        <source>Period containing</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">117,118</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.department" datatype="html">
+        <source>Department</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">127,128</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.closeDepartment" datatype="html">
+        <source>Close department</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">152,154</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.toApproval" datatype="html">
+        <source>Settlement approval</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">158,160</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.waitingForCopies" datatype="html">
+        <source>Waiting for the copies to catch up…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">164,166</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.closing" datatype="html">
+        <source>Closing…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">166,168</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.jobDone" datatype="html">
+        <source>Closed <x id="INTERPOLATION" equiv-text="{{ r.closed.length }}"/>, refused <x id="INTERPOLATION_1" equiv-text="{{ r.rejected.length }}"/>.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">171,172</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.period" datatype="html">
+        <source>Period</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">192,193</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.state" datatype="html">
+        <source>State</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">193,195</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.overdueTag" datatype="html">
+        <source>overdue</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">205,207</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.diff" datatype="html">
+        <source>Difference</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">214,215</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.closeOne" datatype="html">
+        <source>Close without approval</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">222,223</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.verify" datatype="html">
+        <source>Ask HR to verify</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">229,230</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.reason" datatype="html">
+        <source>Reason</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">253</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.reopen" datatype="html">
+        <source>Reopen</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">256</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.carryOver" datatype="html">
+        <source>Carry the difference over</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">261,262</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.none" datatype="html">
+        <source>No employments in this period.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">272,274</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="periods.verifyComment" datatype="html">
+        <source>What should HR check?</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/periods/periods.ts</context>
+          <context context-type="linenumber">357</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="record.period" datatype="html">
         <source>Period</source>
         <context-group purpose="location">
@@ -2642,6 +2881,613 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/person-record/record.ts</context>
           <context context-type="linenumber">570</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="anomalies.help" datatype="html">
+        <source>Attendance events of one person sent by more than one device at the same time.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/anomalies.ts</context>
+          <context context-type="linenumber">29,31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="anomalies.at" datatype="html">
+        <source>Time</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/anomalies.ts</context>
+          <context context-type="linenumber">38,39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="anomalies.device" datatype="html">
+        <source>Device</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/anomalies.ts</context>
+          <context context-type="linenumber">39,41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="anomalies.none" datatype="html">
+        <source>No anomalies in this range.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/anomalies.ts</context>
+          <context context-type="linenumber">51,53</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.notClosed" datatype="html">
+        <source>not closed</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.reopened" datatype="html">
+        <source>reopened</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">49</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.changedAfterClose" datatype="html">
+        <source>changed after closing</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.template" datatype="html">
+        <source>Export template</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">87,88</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">209,210</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.newTemplate" datatype="html">
+        <source>— new template —</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">90,91</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.name" datatype="html">
+        <source>Name</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">97</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.hours" datatype="html">
+        <source>hours</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">107,108</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.minutes" datatype="html">
+        <source>minutes</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">108,110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.header" datatype="html">
+        <source>Header row</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">129,131</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.code" datatype="html">
+        <source>Payroll code</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">148,149</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.addColumn" datatype="html">
+        <source>Add column</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">156</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.saveTemplate" datatype="html">
+        <source>Save template</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">164,166</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.periodContaining" datatype="html">
+        <source>Period containing</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">179,180</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">210,211</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.allInScope" datatype="html">
+        <source>— everyone in my scope —</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">183,184</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">45,46</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.run" datatype="html">
+        <source>Run export</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">188</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.blocked" datatype="html">
+        <source>The export waits for closings:</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">195,196</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.toClosings" datatype="html">
+        <source>open Periods and closings</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">196,198</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.history" datatype="html">
+        <source>History</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">205,206</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.createdAt" datatype="html">
+        <source>Created</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">211,212</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.items" datatype="html">
+        <source>Rows</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">212,214</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.corrective" datatype="html">
+        <source>corrective</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">222,224</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.sourceMeasure" datatype="html">
+        <source>measure</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">341</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.sourceBankBalance" datatype="html">
+        <source>time bank balance</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">342</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.sourceBankPayout" datatype="html">
+        <source>time bank payout</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">343</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.sourceEmployeeNumber" datatype="html">
+        <source>employee number</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">344</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.sourceLastName" datatype="html">
+        <source>last name</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">345</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.sourceFirstName" datatype="html">
+        <source>first name</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">346</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.sourcePeriodFrom" datatype="html">
+        <source>period from</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">347</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="exports.sourcePeriodTo" datatype="html">
+        <source>period to</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/exports.ts</context>
+          <context context-type="linenumber">348</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="expression.measure" datatype="html">
+        <source>Measure</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/expression.ts</context>
+          <context context-type="linenumber">153,154</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="expression.number" datatype="html">
+        <source>Number</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/expression.ts</context>
+          <context context-type="linenumber">161,162</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="expression.mainLevel" datatype="html">
+        <source>Main level</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/expression.ts</context>
+          <context context-type="linenumber">176,178</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="expression.closeGroup" datatype="html">
+        <source>Close group</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/expression.ts</context>
+          <context context-type="linenumber">183,185</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.queued" datatype="html">
+        <source>queued</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.running" datatype="html">
+        <source>running</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.done" datatype="html">
+        <source>ready</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">27</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.failed" datatype="html">
+        <source>failed</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.order" datatype="html">
+        <source>Order</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.template" datatype="html">
+        <source>Template</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">58,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.range" datatype="html">
+        <source>Range</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">59,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.state" datatype="html">
+        <source>State</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">60,61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.rows" datatype="html">
+        <source>Rows</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">61,62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.expires" datatype="html">
+        <source>Expires</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">62,64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.expiresIn" datatype="html">
+        <source>in <x id="INTERPOLATION" equiv-text="{{ daysLeft(r.expiresAt) }}"/> days</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">73,74</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.show" datatype="html">
+        <source>Show</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">76</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.tooBig" datatype="html">
+        <source>HTML and PDF up to 10 000 rows — use CSV or XLSX.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">88,90</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.previous" datatype="html">
+        <source>Previous</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">119,121</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.next" datatype="html">
+        <source>Next</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/orders.ts</context>
+          <context context-type="linenumber">127,128</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.title" datatype="html">
+        <source>Reports</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/reports.ts</context>
+          <context context-type="linenumber">39,41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.tabOrders" datatype="html">
+        <source> Reports </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/reports.ts</context>
+          <context context-type="linenumber">49,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.tabTemplates" datatype="html">
+        <source> Templates </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/reports.ts</context>
+          <context context-type="linenumber">58,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.tabExports" datatype="html">
+        <source> Payroll export </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/reports.ts</context>
+          <context context-type="linenumber">69,71</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="reports.tabAnomalies" datatype="html">
+        <source> Attendance anomalies </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/reports.ts</context>
+          <context context-type="linenumber">80,82</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.new" datatype="html">
+        <source>— new template —</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">129,130</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.name" datatype="html">
+        <source>Template name</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">137,138</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.shared" datatype="html">
+        <source>Shared</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">145,147</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.levelPeriod" datatype="html">
+        <source>per period</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">148,149</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.levelDay" datatype="html">
+        <source>per day</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">149,151</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.byEmployment" datatype="html">
+        <source>by employment</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">152,153</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.byDepartment" datatype="html">
+        <source>by department</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">153,154</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.noGrouping" datatype="html">
+        <source>no grouping</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">154,156</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.column" datatype="html">
+        <source>Column <x id="INTERPOLATION" equiv-text="{{ i + 1 }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">160,161</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.header" datatype="html">
+        <source>Header</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">164</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.kindMeasure" datatype="html">
+        <source>measure</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">170,171</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.kindAttribute" datatype="html">
+        <source>attribute</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">171,172</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.kindExpression" datatype="html">
+        <source>calculation</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">172,174</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.addColumn" datatype="html">
+        <source>Add column</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">207,209</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.filters" datatype="html">
+        <source>Departments (empty: everyone in scope)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">215,216</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.preview" datatype="html">
+        <source>Preview on a few people</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">225,226</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.searchPerson" datatype="html">
+        <source>Surname</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">230</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.runPreview" datatype="html">
+        <source>Preview</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">251</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.save" datatype="html">
+        <source>Save template</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">284,286</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.delete" datatype="html">
+        <source>Delete</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">291</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="templates.sharedBy" datatype="html">
+        <source>shared</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">304</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="attribute.date" datatype="html">
+        <source>Date</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">436</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="attribute.lastName" datatype="html">
+        <source>Last name</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">437</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="attribute.firstName" datatype="html">
+        <source>First name</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">438</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="attribute.employeeNumber" datatype="html">
+        <source>Employee number</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">439</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="attribute.department" datatype="html">
+        <source>Department</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">440</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="attribute.fte" datatype="html">
+        <source>FTE</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">441</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="attribute.absence" datatype="html">
+        <source>Absence</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/reports/templates.ts</context>
+          <context context-type="linenumber">442</context>
         </context-group>
       </trans-unit>
       <trans-unit id="permission.attendance_event.correct" datatype="html">
@@ -3405,46 +4251,235 @@
           <context context-type="linenumber">37</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="measure.presenceGross" datatype="html">
+        <source>Presence (gross)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">38</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.privateExits" datatype="html">
+        <source>Private exits</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.businessExits" datatype="html">
+        <source>Business exits</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">40</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.presenceNet" datatype="html">
+        <source>Presence (net)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.dayNorm" datatype="html">
+        <source>Day norm</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.offPlanUnapproved" datatype="html">
+        <source>Unapproved time outside the plan</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">43</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.additionalHours" datatype="html">
+        <source>Additional hours</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.dayOffWork" datatype="html">
+        <source>Work on a day off</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.lateness" datatype="html">
+        <source>Lateness</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">46</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.earlyLeave" datatype="html">
+        <source>Early leave</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.paidBreaks" datatype="html">
+        <source>Paid breaks</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.breakOverrun" datatype="html">
+        <source>Break overrun</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">49</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.interruptedGap" datatype="html">
+        <source>Interrupted time gap</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absenceAnnualLeave" datatype="html">
+        <source>Annual leave</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absencePaid" datatype="html">
+        <source>Paid absence</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absenceSick" datatype="html">
+        <source>Sick leave</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">53</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absenceUnpaid" datatype="html">
+        <source>Unpaid absence</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absenceUnexcused" datatype="html">
+        <source>Unexcused absence</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">55</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absenceOvertime11" datatype="html">
+        <source>Time off for overtime 1:1</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">56</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absenceOvertime15" datatype="html">
+        <source>Time off for overtime 1:1.5</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absenceDayOff" datatype="html">
+        <source>Day off for work on a day off</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">58</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.absenceWorkEquivalent" datatype="html">
+        <source>Absence counted as work</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.timeBankPayout" datatype="html">
+        <source>Time bank payout</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.presenceDays" datatype="html">
+        <source>Days present</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.dailyRest" datatype="html">
+        <source>Daily rest violations</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.weeklyRest" datatype="html">
+        <source>Weekly rest violations</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">63</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="measure.remoteDays" datatype="html">
+        <source>Remote work days</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
+          <context context-type="linenumber">64</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="period.open" datatype="html">
         <source>Open</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
-          <context context-type="linenumber">45</context>
+          <context context-type="linenumber">72</context>
         </context-group>
       </trans-unit>
       <trans-unit id="period.accepted" datatype="html">
         <source>Accepted</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
-          <context context-type="linenumber">46</context>
+          <context context-type="linenumber">73</context>
         </context-group>
       </trans-unit>
       <trans-unit id="period.awaitingHr" datatype="html">
         <source>Waiting for HR</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
-          <context context-type="linenumber">47</context>
+          <context context-type="linenumber">74</context>
         </context-group>
       </trans-unit>
       <trans-unit id="period.closed" datatype="html">
         <source>Closed</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
-          <context context-type="linenumber">48</context>
+          <context context-type="linenumber">75</context>
         </context-group>
       </trans-unit>
       <trans-unit id="period.changedAfterClose" datatype="html">
         <source>Changed after closing</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
-          <context context-type="linenumber">49</context>
+          <context context-type="linenumber">76</context>
         </context-group>
       </trans-unit>
       <trans-unit id="period.reopened" datatype="html">
         <source>Reopened</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/shared/format.ts</context>
-          <context context-type="linenumber">50</context>
+          <context context-type="linenumber">77</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.action.create" datatype="html">

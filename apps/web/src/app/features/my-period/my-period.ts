@@ -21,7 +21,7 @@ import { SUMMARY, addDays, blocking, calendar, details } from './period';
     <section class="period">
       <header>
         <h1 i18n="@@myPeriod.title">My period</h1>
-        @if (periods.value(); as list) {
+        @if (periods.hasValue() ? periods.value() : undefined; as list) {
           @if (list.length > 1) {
             <nav class="tabs" data-test="employments">
               @for (p of list; track p.employmentId; let i = $index) {
@@ -55,7 +55,7 @@ import { SUMMARY, addDays, blocking, calendar, details } from './period';
           @if (p.partial) {
             <p-tag severity="secondary" value="Partial period" i18n-value="@@myPeriod.partial" />
           }
-          @if (state.value(); as s) {
+          @if (state.hasValue() ? state.value() : undefined; as s) {
             <p-tag data-test="state" [value]="stateText(s.state)" />
           }
           @if (blocks() > 0) {
@@ -184,7 +184,7 @@ export class MyPeriod {
   });
 
   protected readonly selected = computed(() => {
-    const list = this.periods.value() ?? [];
+    const list = (this.periods.hasValue() ? this.periods.value() : undefined) ?? [];
     return list.find((p) => p.employmentId === this.employment()) ?? list[0] ?? null;
   });
 
@@ -210,18 +210,18 @@ export class MyPeriod {
   });
 
   protected readonly weeks = computed(() => {
-    const c = this.detail.value();
+    const c = this.detail.hasValue() ? this.detail.value() : undefined;
     const p = this.selected();
     return c && p ? calendar(c, p) : [];
   });
   protected readonly measures = computed(() => {
-    const c = this.detail.value();
+    const c = this.detail.hasValue() ? this.detail.value() : undefined;
     const p = this.selected();
     return c?.periods.find((x) => x.employmentId === p?.employmentId && x.start === p.start)?.measures ?? {};
   });
   protected readonly rest = computed(() => details(this.measures()));
   protected readonly blocks = computed(() => {
-    const c = this.detail.value();
+    const c = this.detail.hasValue() ? this.detail.value() : undefined;
     const p = this.selected();
     return c && p ? blocking(c, p) : 0;
   });

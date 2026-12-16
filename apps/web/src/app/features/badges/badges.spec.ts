@@ -1,7 +1,7 @@
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { DefaultService as AttendanceApi } from '../../../api/attendance';
 import { Device, DeviceStatusEnum, DefaultService as OrganizationApi, Person } from '../../../api/organization';
@@ -64,5 +64,29 @@ describe('Badges', () => {
     expect(listDeviceContacts).toHaveBeenCalledWith({ id: ['d1'] });
     const html = fixture.nativeElement as HTMLElement;
     expect(html.querySelector('[data-test="silent"]')).not.toBeNull();
+  });
+});
+
+describe('Badges with a failing API', () => {
+  it('renders without throwing when a list cannot be loaded', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SessionStore, useValue: { person: () => ({ permissions: ['badge.manage', 'device.manage'] }) } },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
+        {
+          provide: OrganizationApi,
+          useValue: {
+            listPersons: () => of({ items: [] }),
+            listBadgeKeys: () => throwError(() => new Error('down')),
+            listDepartments: () => throwError(() => new Error('down')),
+            listDevices: () => throwError(() => new Error('down')),
+          },
+        },
+        { provide: AttendanceApi, useValue: { listDeviceContacts: () => of({ silenceHours: 24, items: [] }) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Badges);
+    await fixture.whenStable();
+    expect(() => fixture.detectChanges()).not.toThrow();
   });
 });
