@@ -4,6 +4,28 @@ ClockWise is a time and attendance system: attendance recording, work schedules,
 settlement and reports. It is built as microservices — the calculation engine in Rust, the remaining
 services in Go — communicating through REST at the edge and Kafka events between services.
 
+## Status
+
+Development follows numbered stages; each ends with a working, tested increment.
+
+| Stage | Scope | State |
+|---|---|---|
+| 0 | Foundation: toolchain, instance prefix, routing, CI | done |
+| 1 | Calculation engine (Rust) and its benchmark | done |
+| 2 | Working time on the database: data copies, bulk loading, policies, report output | done |
+| 3 | Events, organization service, authentication and authorization (Zitadel) | done |
+| 4 | Attendance: kiosk and online punches, corrections and requests | done |
+| — | Web vertical slice and trial instance (Helm chart, point-in-time restore) | done |
+| 5 | Schedules and absences | done |
+| 6 | Period settlement and reports | done |
+| 7 | Frontend: Angular web app with all MVP screens, kiosk app | in progress |
+| 8 | Readiness: security, rollout strategy, per-customer installer, backups and archiving | planned |
+
+Stage 7: the web app has navigation by permissions and the manager screens (department, person record, settlement
+approval), with Playwright end-to-end tests per screen. HR screens (people and import, absence entitlements, badges and
+devices, organization and policies), closings and reports, schedules and absences are in review; the kiosk app follows.
+A native mobile app for employees is outside the MVP.
+
 ## Requirements
 
 | Tool | Version | Notes |
@@ -73,6 +95,7 @@ reports 8106.
 | schedules | Go | `pnpm nx run schedules:serve` | 8103 |
 | absences | Go | `pnpm nx run absences:serve` | 8104 |
 | worktime | Rust | `pnpm nx run worktime:serve` | 8105 |
+| reports | Go | `pnpm nx run reports:serve` | 8106 |
 
 `serve` runs the service on the host against `deploy:up`, with `DATABASE_URL` built from the SOPS
 secrets. `pnpm nx run <service>:check` is the full quality gate (format, lint, vulnerabilities, tests).
@@ -163,7 +186,7 @@ AMD Ryzen 9 7900X (24 threads), seed `0xC10C4715E`, year 2026, engine only (no d
 
 | Scenario | Time |
 |---|---|
-| 400 people × year | 0.021 s (legacy .NET system: 3 s) |
+| 400 people × year | 0.021 s |
 | 10 000 people × year | 0.44 s |
 | 100 000 people × year | 4.5 s |
 | 1 person × month, single thread | p50 0.050 ms, p95 0.066 ms |
