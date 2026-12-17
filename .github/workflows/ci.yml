@@ -41,10 +41,12 @@ jobs:
               pnpm -s nx show projects "$@" --json
             fi
           }
-          echo "go=$(list --withTarget=check --projects='tag:lang:go,tag:type:deploy')" >> "$GITHUB_OUTPUT"
-          echo "rust=$(list --withTarget=check --projects='tag:lang:rust')" >> "$GITHUB_OUTPUT"
-          echo "web=$(list --withTarget=check --projects='tag:lang:ts')" >> "$GITHUB_OUTPUT"
-          echo "contracts=$(list --withTarget=lint --projects='tag:type:contracts')" >> "$GITHUB_OUTPUT"
+          {
+            echo "go=$(list --withTarget=check --projects='tag:lang:go,tag:type:deploy')"
+            echo "rust=$(list --withTarget=check --projects='tag:lang:rust')"
+            echo "web=$(list --withTarget=check --projects='tag:lang:ts')"
+            echo "contracts=$(list --withTarget=lint --projects='tag:type:contracts')"
+          } >> "$GITHUB_OUTPUT"
 
   go:
     needs: affected
@@ -66,9 +68,9 @@ jobs:
       - uses: ./.github/actions/setup-node
 
       - run: |
-          targets=check
-          if [ "$GITHUB_EVENT_NAME" = push ]; then targets="check build"; fi
-          pnpm nx run-many -p "$PROJECT" -t $targets --output-style=static
+          targets=(check)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then targets+=(build); fi
+          pnpm nx run-many -p "$PROJECT" -t "${targets[@]}" --output-style=static
         env:
           PROJECT: ${{ matrix.project }}
 
@@ -93,9 +95,9 @@ jobs:
       - uses: ./.github/actions/setup-node
 
       - run: |
-          targets=check
-          if [ "$GITHUB_EVENT_NAME" = push ]; then targets="check build"; fi
-          pnpm nx run-many -p "$(echo "$PROJECTS" | jq -r 'join(",")')" -t $targets --output-style=static
+          targets=(check)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then targets+=(build); fi
+          pnpm nx run-many -p "$(echo "$PROJECTS" | jq -r 'join(",")')" -t "${targets[@]}" --output-style=static
         env:
           PROJECTS: ${{ needs.affected.outputs.rust }}
 
@@ -115,9 +117,9 @@ jobs:
       - uses: ./.github/actions/setup-java
 
       - run: |
-          targets=check
-          if [ "$GITHUB_EVENT_NAME" = push ]; then targets="check build"; fi
-          pnpm nx run-many -p "$(echo "$PROJECTS" | jq -r 'join(",")')" -t $targets --output-style=static
+          targets=(check)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then targets+=(build); fi
+          pnpm nx run-many -p "$(echo "$PROJECTS" | jq -r 'join(",")')" -t "${targets[@]}" --output-style=static
         env:
           PROJECTS: ${{ needs.affected.outputs.web }}
 

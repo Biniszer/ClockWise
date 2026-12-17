@@ -65,6 +65,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           (cd tools/sops && GOWORK=off GOBIN="$RUNNER_TEMP/bin" go install tool)
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Zitadel machine key directory writable by the container user
+        run: |
+          dir="$HOME/.local/state/clockwise/e2e/zitadel"
+          mkdir -p "$dir"
+          chmod 777 "$dir"
       - name: Throwaway secrets
         run: |
           mkdir -p "$(dirname "$SOPS_AGE_KEY_FILE")"
