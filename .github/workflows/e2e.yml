@@ -1,0 +1,75 @@
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions: {}
+
+concurrency:
+  group: "e2e-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      projects: ${{ steps.plan.outputs.projects }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            last=$(gh run list -R "$GITHUB_REPOSITORY" -w e2e.yml -b main -s success -L 1 --json headSha -q '.[0].headSha')
+            if [ "$last" = "$GITHUB_SHA" ]; then echo "projects=[]" >> "$GITHUB_OUTPUT"; exit 0; fi
+          fi
+          echo "projects=$(pnpm -s nx show projects --withTarget=e2e --projects='tag:lang:go' --json)" >> "$GITHUB_OUTPUT"
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: plan
+    if: needs.plan.outputs.projects != '[]'
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.plan.outputs.projects) }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - uses: ./.github/actions/setup-node
+      - name: Secret paths in the runner temp directory
+        run: |
+          echo "CLOCKWISE_SECRETS=$RUNNER_TEMP/secrets" >> "$GITHUB_ENV"
+          echo "SOPS_AGE_KEY_FILE=$RUNNER_TEMP/age/keys.txt" >> "$GITHUB_ENV"
+      - name: sops and age from tools/sops
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          (cd tools/sops && GOWORK=off GOBIN="$RUNNER_TEMP/bin" go install tool)
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Throwaway secrets
+        run: |
+          mkdir -p "$(dirname "$SOPS_AGE_KEY_FILE")"
+          age-keygen -o "$SOPS_AGE_KEY_FILE"
+          pnpm nx run deploy:secrets -- local
+      - env:
+          PROJECT: ${{ matrix.project }}
+        run: pnpm nx run "$PROJECT:e2e" --output-style=static

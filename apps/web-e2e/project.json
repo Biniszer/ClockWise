@@ -4,7 +4,7 @@
   "projectType": "application",
   "sourceRoot": "apps/web-e2e/src",
   "implicitDependencies": ["web"],
-  "tags": [],
+  "tags": ["lang:ts", "type:e2e"],
   "targets": {
     "e2e": {
       "command": "sops exec-env \"${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/local.sops.env\" 'playwright test -c apps/web-e2e/playwright.config.ts'",

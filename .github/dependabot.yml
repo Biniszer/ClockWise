@@ -4,10 +4,18 @@ updates:
     directories:
       - /libs/go/infra
       - /services/organization
+      - /services/attendance
+      - /services/schedules
+      - /services/absences
+      - /services/reports
       - /tools
       - /tools/gitleaks
+      - /tools/actionlint
+      - /tools/sops
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       go:
         patterns: ["*"]
@@ -16,6 +24,8 @@ updates:
     directory: /services/worktime
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       cargo:
         patterns: ["*"]
@@ -24,14 +34,20 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       npm:
         patterns: ["*"]
 
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]

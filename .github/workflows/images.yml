@@ -5,35 +5,37 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
   group: images
   cancel-in-progress: false
 
 jobs:
-  images:
+  image:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [organization, attendance, schedules, absences, reports, worktime]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.work
-          cache-dependency-path: "**/go.sum"
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: matrix.service != 'worktime'
+        uses: ./.github/actions/setup-go
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
+      - if: matrix.service != 'worktime'
+        uses: ./.github/actions/setup-node
 
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm nx run-many -t build -p organization attendance schedules absences reports --output-style=static
+      - if: matrix.service != 'worktime'
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: pnpm nx run "$SERVICE:build" --output-style=static
 
       - id: meta
         run: |
@@ -51,43 +53,8 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: services/organization/Dockerfile
+          file: services/${{ matrix.service }}/Dockerfile
           push: true
-          tags: ${{ steps.meta.outputs.registry }}/clockwise-organization:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-organization:main
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: services/attendance/Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.registry }}/clockwise-attendance:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-attendance:main
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: services/schedules/Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.registry }}/clockwise-schedules:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-schedules:main
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: services/absences/Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.registry }}/clockwise-absences:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-absences:main
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: services/reports/Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.registry }}/clockwise-reports:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-reports:main
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: services/worktime/Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.registry }}/clockwise-worktime:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-worktime:main
-          cache-from: type=gha,scope=worktime
-          cache-to: type=gha,scope=worktime,mode=max
+          tags: ${{ steps.meta.outputs.registry }}/clockwise-${{ matrix.service }}:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-${{ matrix.service }}:main
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max

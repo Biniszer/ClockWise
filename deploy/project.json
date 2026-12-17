@@ -1,6 +1,7 @@
 {
   "name": "deploy",
   "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "tags": ["lang:helm", "type:deploy"],
   "targets": {
     "up": { "command": "deploy/compose.sh up" },
     "down": { "command": "deploy/compose.sh down" },

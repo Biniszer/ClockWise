@@ -1,0 +1,17 @@
+name: Setup Rust toolchain
+description: Installs the pinned Rust toolchain, caches crates, and installs required Rust tools.
+runs:
+  using: composite
+  steps:
+    - name: Rust toolchain from rust-toolchain.toml
+      shell: bash
+      run: rustup toolchain install
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: services/worktime
+    - id: rust-tools
+      shell: bash
+      run: echo "list=$(paste -sd, tools/rust-tools.txt)" >> "$GITHUB_OUTPUT"
+    - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      with:
+        tool: ${{ steps.rust-tools.outputs.list }}
