@@ -17,6 +17,7 @@ postgres:
   memory: 6Gi
   cpu: "2"
   parameters:
+    max_connections: "250"
     shared_buffers: 2GB
     effective_cache_size: 4GB
     max_wal_size: 4GB
@@ -76,6 +77,8 @@ zitadel:
           Host: clockwise-pg
           Port: 5432
           Database: prod_zitadel
+          MaxOpenConns: 10
+          MaxIdleConns: 5
           User:
             Username: zitadel
             SSL:
@@ -147,11 +150,13 @@ services:
     command: [serve]
     port: 8101
     memory: 256Mi
+    dbConnections: 12
   attendance:
     placement: {}
     command: [serve]
     port: 8102
     memory: 256Mi
+    dbConnections: 12
     env:
       ATTENDANCE_DEVICE_SILENCE_HOURS: "24"
   schedules:
@@ -159,32 +164,38 @@ services:
     command: [serve]
     port: 8103
     memory: 256Mi
+    dbConnections: 12
   absences:
     placement: {}
     command: [serve]
     port: 8104
     memory: 256Mi
+    dbConnections: 12
   reports:
     placement: {}
     command: [serve]
     port: 8106
     memory: 256Mi
+    dbConnections: 12
   worktime:
     placement: {}
     command: [api]
     port: 8105
     memory: 1Gi
+    dbConnections: 28
   worktime-reports:
     placement: {}
     image: worktime
     command: [worker-reports]
     port: 8105
     memory: 2Gi
+    dbConnections: 12
   worktime-closing:
     placement: {}
     image: worktime
     command: [worker-closing]
     port: 8105
     memory: 512Mi
+    dbConnections: 8
 secrets: {}
 hostAliases: []

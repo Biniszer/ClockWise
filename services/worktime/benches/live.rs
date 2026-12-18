@@ -38,7 +38,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let seconds: u64 = std::env::var("BENCH_SECONDS").map_or(Ok(20), |s| s.parse())?;
     let pool = infra::db::pool(
         &std::env::var("DATABASE_URL")?,
-        &PoolSettings::new(16, "2s"),
+        &PoolSettings::new(16, 0, "2s"),
     )?;
     let people: i64 = sqlx::query_scalar("SELECT count(*) FROM persons_copy")
         .fetch_one(&pool)

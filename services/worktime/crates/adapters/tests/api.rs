@@ -574,7 +574,7 @@ async fn statement_timeout_ends_a_blocked_request() {
     let (pg, pool, _) = setup().await;
     let port = pg.get_host_port_ipv4(5432).await.unwrap();
     let url = format!("postgres://postgres:postgres@127.0.0.1:{port}/postgres");
-    let limited = infra::db::pool(&url, &infra::db::PoolSettings::new(2, "200ms")).unwrap();
+    let limited = infra::db::pool(&url, &infra::db::PoolSettings::new(2, 0, "200ms")).unwrap();
     let router = adapters::http::trusted_router(limited);
     let mut lock = pool.begin().await.unwrap();
     sqlx::query("LOCK TABLE persons_copy IN ACCESS EXCLUSIVE MODE")

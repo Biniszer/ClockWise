@@ -23,7 +23,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .skip(1)
         .filter(|a| a != "--bench")
         .collect();
-    let pool = infra::db::pool(&std::env::var("DATABASE_URL")?, &PoolSettings::new(9, "0"))?;
+    let pool = infra::db::pool(
+        &std::env::var("DATABASE_URL")?,
+        &PoolSettings::new(9, 0, "0"),
+    )?;
     adapters::MIGRATOR.run(&pool).await?;
     if args.iter().any(|a| a == "--cleanup") {
         return cleanup(&pool).await;

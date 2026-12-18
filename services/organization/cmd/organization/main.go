@@ -167,10 +167,20 @@ func serve() error {
 		}
 	}()
 
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	budget, limited, err := config.DBConnections(service, os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	fixed := 1
+	poolConfig, err := config.PoolConfig(cfg.DatabaseURL, service, budget, limited, fixed)
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return fmt.Errorf("database pool: %w", err)
 	}
+	slog.Info("database connections", "budget", budget, "pool", poolConfig.MaxConns, "fixed", fixed)
 	defer pool.Close()
 
 	kafka, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(values["KAFKA_BROKERS"], ",")...))

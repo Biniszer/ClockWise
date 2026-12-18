@@ -41,7 +41,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         args
     };
     let instance = std::env::var("CLOCKWISE_INSTANCE")?;
-    let pool = infra::db::pool(&std::env::var("DATABASE_URL")?, &PoolSettings::new(2, "0"))?;
+    let pool = infra::db::pool(
+        &std::env::var("DATABASE_URL")?,
+        &PoolSettings::new(2, 0, "0"),
+    )?;
     let store = reports::store(&format!("{instance}-worktime"))?;
     let http = reqwest::Client::new();
     let kafka_port = std::net::TcpListener::bind("127.0.0.1:0")?
