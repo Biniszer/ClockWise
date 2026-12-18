@@ -78,3 +78,18 @@ jobs:
       - env:
           PROJECT: ${{ matrix.project }}
         run: pnpm nx run "$PROJECT:e2e" --output-style=static
+      - name: Container and service logs on failure
+        if: failure()
+        run: |
+          for c in $(docker ps -a --filter name=clockwise-e2e --format '{{.Names}}'); do
+            echo "::group::container $c"
+            docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}' "$c"
+            docker logs --tail 300 "$c" 2>&1
+            echo "::endgroup::"
+          done
+          for f in /tmp/clockwise-e2e-*/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::service $f"
+            tail -n 300 "$f"
+            echo "::endgroup::"
+          done
