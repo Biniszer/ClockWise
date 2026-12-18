@@ -117,9 +117,10 @@ jobs:
       - uses: ./.github/actions/setup-java
 
       - run: |
-          targets=(check)
-          if [ "$GITHUB_EVENT_NAME" = push ]; then targets+=(build); fi
-          pnpm nx run-many -p "$(echo "$PROJECTS" | jq -r 'join(",")')" -t "${targets[@]}" --output-style=static
+          projects=$(echo "$PROJECTS" | jq -r 'join(",")')
+          pnpm nx run-many -p "$projects" -t check --output-style=static
+          # Separate run: web:check builds through a nested nx, and check + build in one run is a recursive invocation.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then pnpm nx run-many -p "$projects" -t build --output-style=static; fi
         env:
           PROJECTS: ${{ needs.affected.outputs.web }}
 
