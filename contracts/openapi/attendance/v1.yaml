@@ -141,8 +141,9 @@ components:
         serverTime: { type: string, format: date-time }
     KioskConfig:
       type: object
-      required: [keys, revokedBadges]
+      required: [name, keys, revokedBadges]
       properties:
+        name: { type: string }
         keys:
           type: array
           items: { $ref: '#/components/schemas/KioskKey' }

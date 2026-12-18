@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "ClockWise Kiosk",
+    "slug": "clockwise-kiosk",
+    "version": "0.1.0",
+    "scheme": "clockwise-kiosk",
+    "orientation": "landscape",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.clockwise.kiosk",
+      "permissions": ["android.permission.CAMERA"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 29
+          }
+        }
+      ]
+    ]
+  }
+}

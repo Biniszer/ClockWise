@@ -80,7 +80,8 @@ func (a API) GetAnchor(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a API) GetKioskConfig(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.device(w, r); !ok {
+	device, ok := a.device(w, r)
+	if !ok {
 		return
 	}
 	keys, revoked, err := a.store.KioskConfig(r.Context())
@@ -88,7 +89,7 @@ func (a API) GetKioskConfig(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	out := api.KioskConfig{Keys: make([]api.KioskKey, 0, len(keys)), RevokedBadges: make([]api.RevokedBadge, 0, len(revoked))}
+	out := api.KioskConfig{Name: device.Name, Keys: make([]api.KioskKey, 0, len(keys)), RevokedBadges: make([]api.RevokedBadge, 0, len(revoked))}
 	for _, k := range keys {
 		out.Keys = append(out.Keys, api.KioskKey{Id: k.ID, PublicKey: k.PublicKey})
 	}

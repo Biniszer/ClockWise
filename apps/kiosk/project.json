@@ -1,0 +1,33 @@
+{
+  "name": "kiosk",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/kiosk/src",
+  "tags": [],
+  "targets": {
+    "generate": {
+      "command": "rm -rf apps/kiosk/src/api && openapi-generator-cli generate -g typescript-fetch -i contracts/openapi/attendance/v1.yaml -o apps/kiosk/src/api/attendance --additional-properties=supportsES6=true,stringEnums=true --global-property=apiTests=false,modelTests=false,apiDocs=false,modelDocs=false >/dev/null && openapi-generator-cli generate -g typescript-fetch -i contracts/openapi/organization/v1.yaml -o apps/kiosk/src/api/organization --additional-properties=supportsES6=true,stringEnums=true --global-property=apiTests=false,modelTests=false,apiDocs=false,modelDocs=false >/dev/null",
+      "inputs": [
+        "{workspaceRoot}/contracts/openapi/attendance/v1.yaml",
+        "{workspaceRoot}/contracts/openapi/organization/v1.yaml",
+        "{workspaceRoot}/openapitools.json"
+      ],
+      "outputs": ["{projectRoot}/src/api"]
+    },
+    "format": {
+      "command": "prettier --check apps/kiosk"
+    },
+    "typecheck": {
+      "command": "tsc --noEmit -p apps/kiosk",
+      "dependsOn": ["generate"]
+    },
+    "test": {
+      "command": "jest --ci",
+      "options": { "cwd": "apps/kiosk" }
+    },
+    "check": {
+      "command": "nx run-many -p kiosk -t format lint typecheck test --output-style=static",
+      "dependsOn": ["generate"]
+    }
+  }
+}
