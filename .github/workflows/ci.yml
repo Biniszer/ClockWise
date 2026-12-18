@@ -5,17 +5,81 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: read
-  actions: read
+permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
+  affected:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      go: ${{ steps.lists.outputs.go }}
+      rust: ${{ steps.lists.outputs.rust }}
+      web: ${{ steps.lists.outputs.web }}
+      contracts: ${{ steps.lists.outputs.contracts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-node
+
+      - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
+
+      - id: lists
+        run: |
+          list() {
+            if git rev-parse -q --verify "$NX_BASE^{commit}" > /dev/null; then
+              pnpm -s nx show projects --affected "$@" --json
+            else
+              pnpm -s nx show projects "$@" --json
+            fi
+          }
+          {
+            echo "go=$(list --withTarget=check --projects='tag:lang:go,tag:type:deploy')"
+            echo "rust=$(list --withTarget=check --projects='tag:lang:rust')"
+            echo "web=$(list --withTarget=check --projects='tag:lang:ts')"
+            echo "contracts=$(list --withTarget=lint --projects='tag:type:contracts')"
+          } >> "$GITHUB_OUTPUT"
+
+  go:
+    needs: affected
+    if: needs.affected.outputs.go != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.affected.outputs.go) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-go
+
+      - uses: ./.github/actions/setup-node
+
+      - run: |
+          targets=(check)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then targets+=(build); fi
+          pnpm nx run-many -p "$PROJECT" -t "${targets[@]}" --output-style=static
+        env:
+          PROJECT: ${{ matrix.project }}
+
+  rust:
+    needs: affected
+    if: needs.affected.outputs.rust != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Free disk space
         run: |
@@ -24,62 +88,111 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-rust
+
+      - uses: ./.github/actions/setup-node
+
+      - run: |
+          targets=(check)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then targets+=(build); fi
+          pnpm nx run-many -p "$(echo "$PROJECTS" | jq -r 'join(",")')" -t "${targets[@]}" --output-style=static
+        env:
+          PROJECTS: ${{ needs.affected.outputs.rust }}
+
+  web:
+    needs: affected
+    if: needs.affected.outputs.web != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-node
+
+      - uses: ./.github/actions/setup-java
+
+      - run: |
+          targets=(check)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then targets+=(build); fi
+          pnpm nx run-many -p "$(echo "$PROJECTS" | jq -r 'join(",")')" -t "${targets[@]}" --output-style=static
+        env:
+          PROJECTS: ${{ needs.affected.outputs.web }}
+
+  contracts:
+    needs: affected
+    if: needs.affected.outputs.contracts != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/setup-go
+
+      - uses: ./.github/actions/setup-node
+
+      - run: pnpm nx run-many -p contracts -t lint breaking --output-style=static
+
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version-file: go.work
-          cache-dependency-path: "**/go.sum"
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Secret scan
-        run: tools/run gitleaks git --redact --no-banner --log-opts=--all .
+      - uses: ./.github/actions/setup-go
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then range="$BASE..$HEAD"
+          elif [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then range="-1 $AFTER"
+          else range="$BEFORE..$AFTER"; fi
+          tools/run gitleaks git --redact --no-banner --log-opts="$range" .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+  workflows:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          persist-credentials: false
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version-file: .java-version
+      - uses: ./.github/actions/setup-go
 
-      - name: Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: services/worktime
-
-      - id: rust-tools
-        run: echo "list=$(paste -sd, tools/rust-tools.txt)" >> "$GITHUB_OUTPUT"
+      - id: zizmor
+        run: echo "tool=$(grep '^zizmor@' tools/rust-tools.txt)" >> "$GITHUB_OUTPUT"
 
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
-          tool: ${{ steps.rust-tools.outputs.list }}
+          tool: ${{ steps.zizmor.outputs.tool }}
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nx
-          key: nx-${{ runner.os }}-${{ github.sha }}
-          restore-keys: nx-${{ runner.os }}-
+      - run: tools/run actionlint
 
-      - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
+      - run: zizmor .github/
 
-      - run: pnpm install --frozen-lockfile
-
-      - name: Affected projects
-        run: |
-          targets=check
-          if [ "$GITHUB_EVENT_NAME" = push ]; then targets="check build"; fi
-          if git rev-parse -q --verify "$NX_BASE^{commit}" > /dev/null; then
-            pnpm nx affected -t $targets --output-style=static
-          else
-            pnpm nx run-many -t $targets --output-style=static
-          fi
-          df -h /
-
-      - name: Contracts
-        run: pnpm nx run-many -p contracts -t lint breaking --output-style=static
+  ci-ok:
+    if: always()
+    needs: [affected, go, rust, web, contracts, secrets, workflows]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          for r in $RESULTS; do case "$r" in failure|cancelled) exit 1 ;; esac; done
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

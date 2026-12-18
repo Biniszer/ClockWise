@@ -1,6 +1,7 @@
 {
   "name": "contracts",
   "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "tags": ["type:contracts"],
   "targets": {
     "lint": {
       "command": "contracts/check.sh lint"

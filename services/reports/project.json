@@ -1,6 +1,7 @@
 {
   "name": "reports",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "tags": ["lang:go", "type:service"],
   "implicitDependencies": ["go-infra", "contracts"],
   "targets": {
     "generate": {

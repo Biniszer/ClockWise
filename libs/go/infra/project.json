@@ -1,6 +1,7 @@
 {
   "name": "go-infra",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "tags": ["lang:go", "type:lib"],
   "implicitDependencies": ["contracts"],
   "targets": {
     "lint": { "command": "../../../tools/run golangci-lint run --config ../../../services/organization/.golangci.yml ./...", "options": { "cwd": "{projectRoot}" } },

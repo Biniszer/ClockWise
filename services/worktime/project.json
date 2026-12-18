@@ -1,6 +1,7 @@
 {
   "name": "worktime",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "tags": ["lang:rust", "type:service"],
   "implicitDependencies": ["contracts"],
   "targets": {
     "build": {

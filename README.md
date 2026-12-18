@@ -40,10 +40,11 @@ A native mobile app for employees is outside the MVP.
 
 Every other tool is pinned in the repository and needs no separate install:
 
-- Go tools (`buf`, `oasdiff`, `oapi-codegen`, `govulncheck`, `golangci-lint`, `helm`) in `tools/go.mod`, `gitleaks` in
-  `tools/gitleaks/go.mod`,
+- Go tools (`buf`, `oasdiff`, `oapi-codegen`, `govulncheck`, `golangci-lint`, `helm`) in `tools/go.mod`;
+  `gitleaks`, `actionlint` and `sops` with `age-keygen` in their own modules (`tools/gitleaks`,
+  `tools/actionlint`, `tools/sops`),
   run through `tools/run <tool>`; Go builds each one on first use.
-- Cargo subcommands (`cargo-nextest`, `cargo-deny`) in `tools/rust-tools.txt`, installed by
+- Cargo tools (`cargo-nextest`, `cargo-deny`, `zizmor`) in `tools/rust-tools.txt`, installed by
   `tools/install-rust-tools.sh`.
 
 ## Getting started
@@ -266,18 +267,30 @@ The rate does not change with scale, so 100 000 people (~235 million events) ext
 
 ## CI
 
-GitHub Actions runs on every pull request and on pushes to `main`. Toolchain versions come from the
-same files as locally (`go.work`, `rust-toolchain.toml`, `.nvmrc`, `packageManager`, `tools/`). It runs
-`check` and `build` for projects affected by the change, then contract lint and breaking-change
-detection against `main`. Testcontainers use the runner's Docker. Dependabot opens grouped weekly
-updates for Go, Cargo, npm and Actions.
+GitHub Actions runs the checks below. Toolchain versions come from the same files as locally
+(`go.work`, `rust-toolchain.toml`, `.nvmrc`, `.java-version`, `packageManager`, `tools/`), set up by
+composite actions in `.github/actions/`. Every action is pinned to a commit SHA, workflows start with
+`permissions: {}` and grant the minimum per job.
 
-Same commands locally:
+| Workflow | Runs on | What it does |
+|---|---|---|
+| `ci.yml` | pull requests, pushes to `main` | lists affected projects by Nx tag, then runs `check` (and `build` on `main`) in parallel jobs: `go` (one job per project), `rust`, `web`, `contracts` (`lint`, `breaking` against `main`); `secrets` scans the new commits with gitleaks; `workflows` runs actionlint and zizmor. `ci-ok` is the only required check. |
+| `images.yml` | pushes to `main`, manual | builds and pushes the six service images to GHCR in parallel (`sha-<7>` and `main` tags) |
+| `e2e.yml` | pushes to `main`, manual, pull requests labelled `e2e`, nightly when `main` changed | `attendance:e2e` on the compose stack, with throwaway secrets generated in the runner |
+| `security.yml` | nightly, manual | gitleaks over the whole history, `govulncheck` in every Go module, `cargo deny check` |
+
+Dependabot opens grouped weekly updates for Go, Cargo, npm and Actions, after a 7-day cooldown.
+
+Same checks locally:
 
 ```sh
 pnpm nx affected -t check build
 pnpm nx run-many -p contracts -t lint breaking
+tools/run actionlint
+zizmor .github/
 ```
+
+Security issues are reported privately, see `SECURITY.md`.
 
 ## Layout
 

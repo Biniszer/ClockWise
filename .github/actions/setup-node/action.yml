@@ -1,0 +1,18 @@
+name: Setup Node.js toolchain
+description: Installs Node.js dependencies with pnpm and caches the nx cache directory.
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.nx
+        key: nx-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+        restore-keys: nx-${{ runner.os }}-${{ github.job }}-

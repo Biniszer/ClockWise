@@ -195,16 +195,12 @@ func (s *stack) zitadelSetup(org string) error {
 }
 
 func (s *stack) badgeKey(org string) error {
-	out, err := s.output(s.root, nil, org, "badge-keys", "generate")
+	// The key comes from the sops secrets (sops exec-env overrides the process environment); only its id leaves them.
+	out, err := s.withEnv("organization", "sh", "-c", `printf %s "${ORGANIZATION_BADGE_KEYS%%:*}"`)
 	if err != nil {
 		return err
 	}
-	key := strings.TrimSpace(out)
-	id, _, _ := strings.Cut(key, ":")
-	if err := os.Setenv("ORGANIZATION_BADGE_KEYS", key); err != nil {
-		return err
-	}
-	_, err = s.withEnv("organization", org, "badge-keys", "activate", id)
+	_, err = s.withEnv("organization", org, "badge-keys", "activate", strings.TrimSpace(out))
 	return err
 }
 

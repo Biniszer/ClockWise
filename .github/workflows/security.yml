@@ -1,0 +1,48 @@
+name: Security
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-go
+      - uses: ./.github/actions/setup-node
+      - run: pnpm nx run deploy:secrets-scan --output-style=static
+  govulncheck:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - uses: ./.github/actions/setup-node
+      - run: pnpm nx run-many -t generate --projects=tag:lang:go --output-style=static
+      - run: |
+          set -euo pipefail
+          for dir in $(go work edit -json | jq -r '.Use[].DiskPath'); do
+            echo "::group::$dir"
+            (cd "$dir" && "$GITHUB_WORKSPACE/tools/run" govulncheck ./...)
+            echo "::endgroup::"
+          done
+  cargo-deny:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+      - working-directory: services/worktime
+        run: cargo deny check
