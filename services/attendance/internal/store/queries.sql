@@ -57,8 +57,8 @@ DELETE FROM badge_keys_copy WHERE id = $1;
 SELECT * FROM badge_keys_copy WHERE status IN ('active', 'retired') ORDER BY id;
 
 -- name: UpsertDevice :exec
-INSERT INTO devices_copy (id, status, retiring_from, version) VALUES ($1, $2, $3, $4)
-ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, retiring_from = EXCLUDED.retiring_from, version = EXCLUDED.version
+INSERT INTO devices_copy (id, status, retiring_from, version, name) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, retiring_from = EXCLUDED.retiring_from, version = EXCLUDED.version, name = EXCLUDED.name
 WHERE devices_copy.version < EXCLUDED.version;
 
 -- name: GetDevice :one

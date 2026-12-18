@@ -51,6 +51,7 @@ var (
 
 type Device struct {
 	ID           uuid.UUID
+	Name         string
 	RetiringFrom *time.Time
 }
 
@@ -64,9 +65,9 @@ func (s *Store) KioskDevice(ctx context.Context, id uuid.UUID) (Device, error) {
 	}
 	switch row.Status {
 	case "active":
-		return Device{ID: id}, nil
+		return Device{ID: id, Name: row.Name}, nil
 	case "retiring":
-		return Device{ID: id, RetiringFrom: row.RetiringFrom}, nil
+		return Device{ID: id, Name: row.Name, RetiringFrom: row.RetiringFrom}, nil
 	case "pending":
 		return Device{}, ErrUnknownDevice
 	}

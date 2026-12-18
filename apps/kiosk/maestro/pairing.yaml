@@ -1,0 +1,20 @@
+appId: com.clockwise.kiosk
+---
+- launchApp:
+    clearState: true
+    permissions:
+      camera: allow
+- runFlow: dev-server.yaml
+- assertVisible: 'Urządzenie niesparowane'
+- tapOn:
+    id: pairing-code
+- inputText: ${PAIRING_CODE}
+- hideKeyboard
+- tapOn:
+    id: pair
+- extendedWaitUntil:
+    visible: 'Zeskanuj plakietkę'
+    timeout: 60000
+- extendedWaitUntil:
+    visible: 'Online'
+    timeout: 60000

@@ -1,0 +1,23 @@
+appId: com.clockwise.kiosk
+---
+- launchApp:
+    permissions:
+      camera: allow
+- runFlow: dev-server.yaml
+- extendedWaitUntil:
+    visible: 'Wybierz rodzaj odbicia'
+    timeout: 60000
+- tapOn:
+    id: kind-in
+- extendedWaitUntil:
+    visible: 'Zapisano: Wejście.*'
+    timeout: 5000
+- extendedWaitUntil:
+    visible: 'Czeka: 0'
+    timeout: 60000
+- extendedWaitUntil:
+    visible: 'Wybierz rodzaj odbicia'
+    timeout: 30000
+- extendedWaitUntil:
+    visible: 'Nie zapisano, zeskanuj ponownie'
+    timeout: 15000

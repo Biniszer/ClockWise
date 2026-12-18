@@ -1,0 +1,23 @@
+appId: com.clockwise.kiosk
+---
+- runFlow:
+    when:
+      visible: 'Development Build'
+    commands:
+      - tapOn: 'http://'
+      - inputText: ${METRO_URL || 'http://localhost:8090'}
+      - hideKeyboard
+      - tapOn: 'Connect'
+- extendedWaitUntil:
+    visible: 'Urządzenie niesparowane|Zeskanuj plakietkę'
+    timeout: 90000
+- runFlow:
+    when:
+      visible: 'Continue'
+    commands:
+      - tapOn: 'Continue'
+- runFlow:
+    when:
+      visible: 'Go home'
+    commands:
+      - pressKey: back
