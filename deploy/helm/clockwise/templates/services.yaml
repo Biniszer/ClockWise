@@ -48,6 +48,7 @@ spec:
             {{- end }}
             - { name: HTTP_ADDR, value: ":{{ $svc.port }}" }
             {{- include "clockwise.dbEnv" (dict "root" $root "service" $db) | nindent 12 }}
+            - { name: {{ upper $db }}_DB_CONNECTIONS_MAX, value: {{ required (printf "services.%s.dbConnections is required" $name) $svc.dbConnections | quote }} }
             - { name: KAFKA_BROKERS, value: {{ include "clockwise.brokers" $root }} }
             - { name: OIDC_ISSUER, value: {{ $auth }} }
             - { name: OIDC_JWKS_URL, value: {{ $auth }}/oauth/v2/keys }

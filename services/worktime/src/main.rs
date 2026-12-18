@@ -91,9 +91,15 @@ async fn api(config: Config) -> anyhow::Result<()> {
     let brokers = env[0].clone();
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
-    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(16, "2s"))?;
+    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(27, 11, "2s"))?;
     let window = infra::partitions::Window::from_env()?;
     let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
+    tracing::info!(
+        budget = settings.connections,
+        pool = settings.pool_size(),
+        fixed = settings.fixed,
+        "database connections"
+    );
     let (stop_tx, stop) = tokio::sync::watch::channel(false);
     infra::partitions::ensure(&pool, window, adapters::PARTITIONED_TABLES)
         .await
@@ -154,7 +160,7 @@ async fn api(config: Config) -> anyhow::Result<()> {
 }
 
 async fn migrate(config: Config) -> anyhow::Result<()> {
-    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(1, "0"))
+    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(1, 0, "0"))
         .context("database pool")?;
     adapters::MIGRATOR.run(&pool).await.context("migrate")?;
     infra::partitions::ensure(
@@ -199,7 +205,7 @@ async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
         return Ok(());
     }
     let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
-    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(4, "0"))
+    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(4, 0, "0"))
         .context("database pool")?;
     let since = match since_arg {
         None => None,
@@ -230,7 +236,7 @@ async fn reset_offsets(config: Config, args: &[String]) -> anyhow::Result<()> {
         anyhow::bail!("unknown topic: {unknown} is not consumed here");
     }
     let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
-    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(2, "0"))
+    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(2, 0, "0"))
         .context("database pool")?;
     for topic in topics {
         infra::events::reset_offsets(&pool, &brokers, topic, window)
@@ -248,7 +254,7 @@ async fn reset_offsets(config: Config, args: &[String]) -> anyhow::Result<()> {
 const LAG_MARGIN: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
 
 async fn offsets(config: Config) -> anyhow::Result<()> {
-    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(1, "0"))
+    let pool = infra::db::pool(&config.database_url, &PoolSettings::new(1, 0, "0"))
         .context("database pool")?;
     let mut topics = adapters::consumers::CONSUMED.to_vec();
     topics.sort_unstable();
@@ -276,8 +282,14 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
     let report_threads = report_threads()?;
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
-    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(9, "120s"))?;
+    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(12, 3, "120s"))?;
     let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
+    tracing::info!(
+        budget = settings.connections,
+        pool = settings.pool_size(),
+        fixed = settings.fixed,
+        "database connections"
+    );
     let store = std::sync::Arc::new(
         adapters::reports::store(&format!("{}-{SERVICE}", config.instance))
             .context("S3 store (AWS_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)")?,
@@ -424,8 +436,14 @@ async fn worker_closing(config: Config) -> anyhow::Result<()> {
     let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
-    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(4, "120s"))?;
+    let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(8, 4, "120s"))?;
     let pool = infra::db::pool(&config.database_url, &settings).context("database pool")?;
+    tracing::info!(
+        budget = settings.connections,
+        pool = settings.pool_size(),
+        fixed = settings.fixed,
+        "database connections"
+    );
     if let Err(e) = infra::events::ensure_topics(
         &brokers,
         &[
