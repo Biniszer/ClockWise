@@ -5,6 +5,8 @@ import { join } from 'node:path';
 
 const baseURL = process.env['BASE_URL'] ?? 'http://localhost:4200';
 export const storageState = join(workspaceRoot, 'dist/.playwright/apps/web-e2e/session.json');
+export const sessionOf = (login: string) => join(workspaceRoot, `dist/.playwright/apps/web-e2e/session-${login}.json`);
+export { baseURL };
 
 export default defineConfig({
   ...nxE2EPreset(__filename, { testDir: './src' }),

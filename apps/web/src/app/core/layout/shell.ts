@@ -55,6 +55,9 @@ import { sectionLabels, visibleMenu } from './menu';
                   @if (item.screen === 9 && inboxBadge()) {
                     <span class="badge" data-test="inbox-badge">{{ inboxBadge() }}</span>
                   }
+                  @if (item.screen === 5 && swapBadge()) {
+                    <span class="badge" data-test="swap-badge">{{ swapBadge() }}</span>
+                  }
                 </a>
               }
             }
@@ -121,6 +124,7 @@ export class Shell {
   protected readonly labels = sectionLabels;
   protected readonly sections = computed(() => visibleMenu(this.session.person()?.permissions ?? []));
   protected readonly inboxBadge = computed(() => badge(this.inbox.total()));
+  protected readonly swapBadge = computed(() => badge(this.inbox.incoming()));
 
   constructor() {
     effect(() => {

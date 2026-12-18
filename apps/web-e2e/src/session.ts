@@ -1,14 +1,40 @@
-import { expect, Page } from '@playwright/test';
+import { workspaceRoot } from '@nx/devkit';
+import { Browser, expect, Page } from '@playwright/test';
+import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
 
 /**
  * The app keeps OIDC tokens in sessionStorage, which `storageState` does not save. The saved state carries the
  * Zitadel session cookie instead, so "Zaloguj" comes back from Zitadel without the form.
  */
-export async function signIn(page: Page, path = '/'): Promise<void> {
+export interface WebUser {
+  login: string;
+  password: string;
+  totpSecret: string;
+}
+
+export const web: WebUser = {
+  login: process.env['E2E_WEB_LOGIN'] ?? 'e2e-web',
+  password: process.env['E2E_WEB_PASSWORD'] ?? '',
+  totpSecret: process.env['E2E_WEB_TOTP_SECRET'] ?? '',
+};
+
+export const web2: WebUser = {
+  login: process.env['E2E_WEB2_LOGIN'] ?? 'e2e-web2',
+  password: process.env['E2E_WEB2_PASSWORD'] ?? '',
+  totpSecret: process.env['E2E_WEB2_TOTP_SECRET'] ?? '',
+};
+
+export const web3: WebUser = {
+  login: process.env['E2E_WEB3_LOGIN'] ?? 'e2e-web3',
+  password: process.env['E2E_WEB3_PASSWORD'] ?? '',
+  totpSecret: process.env['E2E_WEB3_TOTP_SECRET'] ?? '',
+};
+
+export async function signIn(page: Page, path = '/', user = web): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Zaloguj' }).click();
-  await zitadelForm(page);
+  await zitadelForm(page, user);
   await page.waitForURL(inApp);
   if (path !== '/') {
     await page.goto(path);
@@ -16,15 +42,15 @@ export async function signIn(page: Page, path = '/'): Promise<void> {
 }
 
 /** Fills the Zitadel login v1 form when Zitadel shows it (no session yet). */
-export async function zitadelForm(page: Page): Promise<void> {
+export async function zitadelForm(page: Page, user = web): Promise<void> {
   const zitadel = new URL(process.env['OIDC_ISSUER'] ?? 'http://localhost:8081').host;
   await page.waitForURL((url) => url.host === zitadel || inApp(url));
   if (new URL(page.url()).host !== zitadel) {
     return;
   }
-  await page.locator('#loginName').fill(process.env['E2E_WEB_LOGIN'] ?? 'e2e-web');
+  await page.locator('#loginName').fill(user.login);
   await page.locator('#submit-button').click();
-  await page.locator('#password').fill(required('E2E_WEB_PASSWORD'));
+  await page.locator('#password').fill(required(user.password, 'password'));
   await page.locator('#submit-button').click();
   const code = page.locator('#code');
   const back = page.waitForURL(inApp);
@@ -40,7 +66,7 @@ export async function zitadelForm(page: Page): Promise<void> {
       ),
     ])
   ) {
-    await code.fill(totp(required('E2E_WEB_TOTP_SECRET')));
+    await code.fill(totp(required(user.totpSecret, 'TOTP secret')));
     await page.locator('#submit-button').click();
   }
   await expect(page).toHaveURL(/localhost:4200/);
@@ -48,10 +74,9 @@ export async function zitadelForm(page: Page): Promise<void> {
 
 const inApp = (url: URL): boolean => url.port === '4200' && !/^\/(login|callback)/.test(url.pathname);
 
-function required(name: string): string {
-  const value = process.env[name];
+function required(value: string, what: string): string {
   if (!value) {
-    throw new Error(`${name} is not set (web from organization seed-e2e)`);
+    throw new Error(`the ${what} is not set (web / web2 from organization seed-e2e)`);
   }
   return value;
 }
@@ -69,4 +94,16 @@ export function totp(secret: string, now = Date.now()): string {
   const mac = createHmac('sha1', key).update(counter).digest();
   const offset = mac[mac.length - 1] & 0xf;
   return ((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0');
+}
+
+export async function pageAs(browser: Browser, user: WebUser, path: string): Promise<Page> {
+  const context = await browser.newContext({
+    baseURL: process.env['BASE_URL'] ?? 'http://localhost:4200',
+    locale: 'pl-PL',
+    timezoneId: 'Europe/Warsaw',
+    storageState: join(workspaceRoot, `dist/.playwright/apps/web-e2e/session-${user.login}.json`),
+  });
+  const page = await context.newPage();
+  await signIn(page, path, user);
+  return page;
 }

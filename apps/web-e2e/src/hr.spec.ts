@@ -40,8 +40,13 @@ test('screen 12: a file with an error is blocked, the fixed one saves; account i
   await page.goto('/people');
   await page.locator('[data-test=search]').fill(`Import${n}`);
   await page.getByRole('link', { name: `Import${n} Anna` }).click();
-  await page.locator('div.actions input').first().fill(`imp${n}`);
+  await expect(page.locator('[data-test=account]')).toBeVisible();
+  const login = page.locator('div.actions input').first();
+  await login.fill(`imp${n}`);
+  await expect(login).toHaveValue(`imp${n}`);
+  const requested = page.waitForResponse((r) => r.url().endsWith('/account') && r.request().method() === 'POST');
   await button(page, 'request').click();
+  expect((await requested).status()).toBe(202);
   await expect(async () => {
     await page.reload();
     await expect(button(page, 'code')).toBeVisible({ timeout: 2_000 });
