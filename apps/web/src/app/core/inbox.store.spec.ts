@@ -26,7 +26,20 @@ function setup(permissions: string[]) {
         },
       },
       { provide: AbsencesApi, useValue: { listPending: () => of({ items: [{}, {}] }) } },
-      { provide: SchedulesApi, useValue: { pendingSwaps: () => throwError(() => new Error('403')) } },
+      {
+        provide: SchedulesApi,
+        useValue: {
+          pendingSwaps: () => throwError(() => new Error('403')),
+          getPersonSchedule: () =>
+            of({
+              swaps: [
+                { state: 'requested', stale: false, partnerPersonId: 'me' },
+                { state: 'requested', stale: true, partnerPersonId: 'me' },
+                { state: 'requested', stale: false, partnerPersonId: 'x' },
+              ],
+            }),
+        },
+      },
     ],
   });
   return TestBed.inject(InboxStore);
@@ -37,6 +50,7 @@ describe('InboxStore', () => {
     const store = setup(['correction_request.approve', 'absence.approve', 'schedule.publish']);
     await store.refresh();
     expect([store.corrections(), store.absences(), store.swaps(), store.total()]).toEqual([1, 2, 0, 3]);
+    expect(store.incoming()).toBe(1);
   });
 
   it('asks only the services the user may decide in', async () => {

@@ -19,11 +19,12 @@ interface InboxState {
   corrections: number;
   absences: number;
   swaps: number;
+  incoming: number;
 }
 
 export const InboxStore = signalStore(
   { providedIn: 'root' },
-  withState<InboxState>({ corrections: 0, absences: 0, swaps: 0 }),
+  withState<InboxState>({ corrections: 0, absences: 0, swaps: 0, incoming: 0 }),
   withComputed((store) => ({
     total: computed(() => store.corrections() + store.absences() + store.swaps()),
   })),
@@ -41,7 +42,9 @@ export const InboxStore = signalStore(
         async refresh(): Promise<void> {
           const me = session.person();
           const granted = me?.permissions ?? [];
-          const [corrections, pendingAbsences, swaps] = await Promise.all([
+          const today = new Date().toISOString().slice(0, 10);
+          const until = new Date(Date.now() + 62 * 86_400_000).toISOString().slice(0, 10);
+          const [corrections, pendingAbsences, swaps, incoming] = await Promise.all([
             count(hasAny(granted, ['correction_request.approve']), () =>
               worktime
                 .listRequests({ limit: PAGE })
@@ -51,8 +54,19 @@ export const InboxStore = signalStore(
             count(hasAny(granted, ['schedule.publish']), () =>
               schedules.pendingSwaps().pipe(map((p) => p.swaps.length)),
             ),
+            count(!!me, () =>
+              schedules
+                .getPersonSchedule({ personId: me?.personId ?? '', from: today, to: until })
+                .pipe(
+                  map(
+                    (s) =>
+                      s.swaps.filter((x) => x.state === 'requested' && !x.stale && x.partnerPersonId === me?.personId)
+                        .length,
+                  ),
+                ),
+            ),
           ]);
-          patchState(store, { corrections, absences: pendingAbsences, swaps });
+          patchState(store, { corrections, absences: pendingAbsences, swaps, incoming });
         },
       };
     },

@@ -2,7 +2,7 @@ import { DestroyRef, ChangeDetectionStrategy, Component, computed, inject, signa
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
-import { firstValueFrom, map } from 'rxjs';
+import { firstValueFrom, map, filter } from 'rxjs';
 
 import { DefaultService as OrganizationApi } from '../../../api/organization';
 import { Format, Report, DefaultService as ReportsService, Rows } from '../../../api/reports';
@@ -182,7 +182,10 @@ export class ReportOrders {
   constructor() {
     inject(ChangesService)
       .watch('reports', [])
-      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .pipe(
+        filter((e) => e.event === 'changed'),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
       .subscribe(() => this.reports.reload());
   }
 

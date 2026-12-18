@@ -28,11 +28,16 @@ import (
 
 const e2eInstance = "e2e"
 
-const webLogin = "e2e-web"
+const (
+	webLogin  = "e2e-web"
+	web2Login = "e2e-web2"
+	web3Login = "e2e-web3"
+)
 
 var (
-	managerRole = uuid.MustParse("019a3a00-0000-7000-8000-000000000002")
-	hrRole      = uuid.MustParse("019a3a00-0000-7000-8000-000000000003")
+	employeeRole = uuid.MustParse("019a3a00-0000-7000-8000-000000000001")
+	managerRole  = uuid.MustParse("019a3a00-0000-7000-8000-000000000002")
+	hrRole       = uuid.MustParse("019a3a00-0000-7000-8000-000000000003")
 )
 
 type e2eWeb struct {
@@ -51,6 +56,8 @@ type e2eSeed struct {
 	DeviceID     uuid.UUID `json:"deviceId"`
 	PairingCode  string    `json:"pairingCode"`
 	Web          e2eWeb    `json:"web"`
+	Web2         e2eWeb    `json:"web2"`
+	Web3         e2eWeb    `json:"web3"`
 }
 
 func seedE2E() error {
@@ -87,7 +94,13 @@ func seedE2E() error {
 	if err != nil {
 		return err
 	}
-	if out.Web, err = webAccount(ctx, s, provider, out.DepartmentID, today); err != nil {
+	if out.Web, err = webAccount(ctx, s, provider, out.DepartmentID, today, webLogin, "Web", managerRole, hrRole, store.AdministratorRole); err != nil {
+		return err
+	}
+	if out.Web2, err = webAccount(ctx, s, provider, out.DepartmentID, today, web2Login, "Web2", employeeRole); err != nil {
+		return err
+	}
+	if out.Web3, err = webAccount(ctx, s, provider, out.DepartmentID, today, web3Login, "Web3", employeeRole); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
@@ -176,13 +189,13 @@ func employ(ctx context.Context, s *store.Store, person, department uuid.UUID, t
 	return e.ID, nil
 }
 
-func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.UUID, today organization.Date) (e2eWeb, error) {
+func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.UUID, today organization.Date, login, lastName string, roles ...uuid.UUID) (e2eWeb, error) {
 	random := make([]byte, 10)
 	if _, err := rand.Read(random); err != nil {
 		return e2eWeb{}, err
 	}
 	password := "E2e!" + base32.StdEncoding.EncodeToString(random) + "a1"
-	subject, err := z.PasswordUser(ctx, idp.NewUser{Login: webLogin, FirstName: "E2E", LastName: "Web"}, password)
+	subject, err := z.PasswordUser(ctx, idp.NewUser{Login: login, FirstName: "E2E", LastName: lastName}, password)
 	if err != nil {
 		return e2eWeb{}, err
 	}
@@ -190,7 +203,7 @@ func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.U
 	if err != nil {
 		return e2eWeb{}, err
 	}
-	web := e2eWeb{Login: webLogin, Password: password, TOTPSecret: secret}
+	web := e2eWeb{Login: login, Password: password, TOTPSecret: secret}
 	if person, ok, err := s.PersonBySubject(ctx, subject); err != nil || ok {
 		web.PersonID = person
 		if err != nil {
@@ -200,9 +213,9 @@ func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.U
 		if err != nil || len(employments) == 0 {
 			return web, err
 		}
-		return web, grantWebRoles(ctx, s, employments[0].ID)
+		return web, grantWebRoles(ctx, s, employments[0].ID, roles)
 	}
-	p, err := s.CreatePerson(ctx, organization.PersonData{FirstName: "E2E", LastName: "Web"})
+	p, err := s.CreatePerson(ctx, organization.PersonData{FirstName: "E2E", LastName: lastName})
 	if err != nil {
 		return e2eWeb{}, fmt.Errorf("create web person: %w", err)
 	}
@@ -210,7 +223,7 @@ func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.U
 	if err != nil {
 		return e2eWeb{}, err
 	}
-	if err := grantWebRoles(ctx, s, employment); err != nil {
+	if err := grantWebRoles(ctx, s, employment, roles); err != nil {
 		return e2eWeb{}, err
 	}
 	if err := s.AddIdentity(ctx, p.ID, subject); err != nil {
@@ -232,16 +245,20 @@ func totp(secret string, now time.Time) string {
 	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[offset:])&0x7fffffff%1_000_000)
 }
 
-func grantWebRoles(ctx context.Context, s *store.Store, employment uuid.UUID) error {
+func grantWebRoles(ctx context.Context, s *store.Store, employment uuid.UUID, roles []uuid.UUID) error {
 	held, _, err := s.ListRoleAssignments(ctx, store.RoleAssignmentFilter{EmploymentID: &employment}, store.Page{Limit: 100})
 	if err != nil {
 		return fmt.Errorf("list web roles: %w", err)
 	}
-	for _, role := range []uuid.UUID{managerRole, hrRole, store.AdministratorRole} {
+	for _, role := range roles {
 		if slices.ContainsFunc(held, func(a organization.RoleAssignment) bool { return a.RoleID == role }) {
 			continue
 		}
-		if _, err := s.CreateRoleAssignment(ctx, employment, role, &organization.Scope{Kind: organization.ScopeOrganization}); err != nil {
+		scope := organization.ScopeOrganization
+		if role == employeeRole {
+			scope = organization.ScopeSelf
+		}
+		if _, err := s.CreateRoleAssignment(ctx, employment, role, &organization.Scope{Kind: scope}); err != nil {
 			return fmt.Errorf("assign web role: %w", err)
 		}
 	}

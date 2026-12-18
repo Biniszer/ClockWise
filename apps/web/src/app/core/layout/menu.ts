@@ -33,7 +33,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.mySchedule:My schedule`,
     section: 'employee',
     permissions: [],
-    ready: false,
+    ready: true,
   },
   {
     screen: 6,
@@ -41,7 +41,7 @@ export const menu: readonly MenuItem[] = [
     label: $localize`:@@menu.myAbsences:My absences`,
     section: 'employee',
     permissions: [],
-    ready: false,
+    ready: true,
   },
   {
     screen: 7,
@@ -53,19 +53,19 @@ export const menu: readonly MenuItem[] = [
   },
   {
     screen: 9,
-    path: '/inbox',
+    path: '/decisions',
     label: $localize`:@@menu.inbox:Requests to decide`,
     section: 'manager',
     permissions: ['correction_request.approve', 'absence.approve', 'schedule.publish'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 10,
-    path: '/schedules',
+    path: '/department-schedule',
     label: $localize`:@@menu.schedules:Department schedules`,
     section: 'manager',
     permissions: ['schedule.edit', 'schedule.publish'],
-    ready: false,
+    ready: true,
   },
   {
     screen: 11,

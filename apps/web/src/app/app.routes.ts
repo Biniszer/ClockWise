@@ -49,6 +49,36 @@ export const appRoutes: Route[] = [
     loadComponent: () => import('./features/people/person').then((m) => m.PersonCard),
   },
   {
+    path: 'department-schedule',
+    canActivate: [signedIn, requirePermission('schedule.edit', 'schedule.publish')],
+    loadComponent: () => import('./features/department-schedule/department-schedule').then((m) => m.DepartmentSchedule),
+  },
+  {
+    path: 'decisions',
+    canActivate: [signedIn, requirePermission('correction_request.approve', 'absence.approve', 'schedule.publish')],
+    loadComponent: () => import('./features/decisions/decisions').then((m) => m.Decisions),
+  },
+  {
+    path: 'schedule',
+    canActivate: [signedIn],
+    loadComponent: () => import('./features/schedule/my-schedule').then((m) => m.MySchedule),
+  },
+  {
+    path: 'people/:personId/schedule',
+    canActivate: [signedIn, requirePermission('schedule.edit', 'schedule.publish')],
+    loadComponent: () => import('./features/schedule/my-schedule').then((m) => m.MySchedule),
+  },
+  {
+    path: 'absences',
+    canActivate: [signedIn],
+    loadComponent: () => import('./features/absences/my-absences').then((m) => m.MyAbsences),
+  },
+  {
+    path: 'people/:personId/absences',
+    canActivate: [signedIn, requirePermission('absence.approve', 'absence.enter')],
+    loadComponent: () => import('./features/absences/my-absences').then((m) => m.MyAbsences),
+  },
+  {
     path: 'reports',
     canActivate: [signedIn, requirePermission('report.run', 'export.run')],
     loadComponent: () => import('./features/reports/reports').then((m) => m.Reports),
