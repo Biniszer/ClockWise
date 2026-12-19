@@ -152,5 +152,5 @@ func device(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, payload 
 	if !ok {
 		status = "blocked"
 	}
-	return q.UpsertDevice(ctx, db.UpsertDeviceParams{ID: id, Status: status, RetiringFrom: optionalTime(m.RetiringFrom), Version: m.Version})
+	return q.UpsertDevice(ctx, db.UpsertDeviceParams{ID: id, Status: status, RetiringFrom: optionalTime(m.RetiringFrom), Version: m.Version, Name: m.Name})
 }

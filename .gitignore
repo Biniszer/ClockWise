@@ -35,3 +35,8 @@ __screenshots__/
 apps/web/src/api/
 apps/web/public/oidc.json
 apps/web/public/primeui.json
+
+apps/kiosk/src/api/
+apps/kiosk/android/
+apps/kiosk/expo-env.d.ts
+apps/kiosk/modules/*/android/build/

@@ -1,0 +1,53 @@
+{
+  "pair": {
+    "title": "Urządzenie niesparowane",
+    "hint": "Zeskanuj kod QR parowania albo wpisz 8 znaków kodu od administratora.",
+    "code": "Kod parowania",
+    "submit": "Sparuj",
+    "pairing": "Parowanie…",
+    "errors": {
+      "invalid_pairing_code": "Kod wygasł, został już użyty albo jest błędny. Poproś o nowy kod.",
+      "too_many_attempts": "Za dużo prób. Odczekaj minutę i spróbuj ponownie.",
+      "network": "Brak sieci. Parowanie wymaga połączenia z serwerem.",
+      "unknown": "Parowanie nie powiodło się. Spróbuj ponownie."
+    }
+  },
+  "punch": {
+    "scan": "Zeskanuj plakietkę",
+    "choose": "Wybierz rodzaj odbicia",
+    "recognized": "Plakietka rozpoznana",
+    "saved": "Zapisano",
+    "notSaved": "Nie zapisano, zeskanuj ponownie",
+    "cameraPermission": "Kiosk potrzebuje kamery do skanowania plakietek.",
+    "allowCamera": "Zezwól na kamerę",
+    "rejected": {
+      "unreadable": "Nieczytelny kod",
+      "unknown_key": "Nieznana plakietka",
+      "invalid_signature": "Nieznana plakietka",
+      "revoked": "Plakietka unieważniona"
+    }
+  },
+  "kinds": {
+    "in": "Wejście",
+    "out": "Wyjście",
+    "break_start": "Początek przerwy",
+    "break_end": "Koniec przerwy",
+    "private_out": "Wyjście prywatne",
+    "private_return": "Powrót prywatny",
+    "business_out": "Wyjście służbowe",
+    "business_return": "Powrót służbowy"
+  },
+  "queue": {
+    "online": "Online",
+    "offline": "Offline",
+    "waiting": "Czeka: {{count}}",
+    "lastSent": "Ostatnia wysyłka: {{time}}",
+    "never": "jeszcze nie",
+    "anchor": "Kotwica czasu",
+    "noAnchor": "brak (zegar urządzenia)",
+    "device": "Urządzenie",
+    "version": "Wersja aplikacji",
+    "sendNow": "Wyślij teraz",
+    "close": "Zamknij"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "pair": {
+    "title": "Device not paired",
+    "hint": "Scan the pairing QR code or type the 8-character code from the administrator.",
+    "code": "Pairing code",
+    "submit": "Pair",
+    "pairing": "Pairing…",
+    "errors": {
+      "invalid_pairing_code": "The code has expired, was already used or is wrong. Ask for a new code.",
+      "too_many_attempts": "Too many attempts. Wait a minute and try again.",
+      "network": "No network. Pairing needs a connection to the server.",
+      "unknown": "Pairing failed. Try again."
+    }
+  },
+  "punch": {
+    "scan": "Scan your badge",
+    "choose": "Choose the punch type",
+    "recognized": "Badge recognized",
+    "saved": "Saved",
+    "notSaved": "Not saved, scan again",
+    "cameraPermission": "The kiosk needs the camera to scan badges.",
+    "allowCamera": "Allow camera",
+    "rejected": {
+      "unreadable": "Unreadable code",
+      "unknown_key": "Unknown badge",
+      "invalid_signature": "Unknown badge",
+      "revoked": "This badge has been revoked"
+    }
+  },
+  "kinds": {
+    "in": "In",
+    "out": "Out",
+    "break_start": "Break start",
+    "break_end": "Break end",
+    "private_out": "Private out",
+    "private_return": "Private return",
+    "business_out": "Business out",
+    "business_return": "Business return"
+  },
+  "queue": {
+    "online": "Online",
+    "offline": "Offline",
+    "waiting": "Waiting: {{count}}",
+    "lastSent": "Last sent: {{time}}",
+    "never": "never",
+    "anchor": "Time anchor",
+    "noAnchor": "none (device clock)",
+    "device": "Device",
+    "version": "App version",
+    "sendNow": "Send now",
+    "close": "Close"
+  }
+}

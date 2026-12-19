@@ -552,7 +552,7 @@ func TestAT07PersonTombstoneRemovesTheirEvents(t *testing.T) {
 	}
 }
 
-func TestAT08KioskConfigListsUsableKeysAndRevokedBadges(t *testing.T) {
+func TestAT08KioskConfigListsDeviceNameUsableKeysAndRevokedBadges(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
 	kiosk := e.device(orgv1.DeviceStatus_DEVICE_STATUS_ACTIVE, nil)
@@ -563,6 +563,9 @@ func TestAT08KioskConfigListsUsableKeysAndRevokedBadges(t *testing.T) {
 	gone := e.badge(person, 2, &from)
 	e.badge(person, 1, nil)
 	cfg := into[api.KioskConfig](t, e.call("GET", "/v1/kiosk/config", token(kiosk.String()), nil).expect(t, http.StatusOK))
+	if cfg.Name != "Kiosk" {
+		t.Fatalf("name = %q", cfg.Name)
+	}
 	if len(cfg.Keys) != 1 || cfg.Keys[0].Id != e.key || !bytes.Equal(cfg.Keys[0].PublicKey, badgeSeed.Public().(ed25519.PublicKey)) {
 		t.Fatalf("keys = %+v", cfg.Keys)
 	}
