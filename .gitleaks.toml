@@ -6,7 +6,6 @@ paths = ['''^deploy/helm/clockwise/ci-secrets\.yaml$''']
 regexTarget = "secret"
 regexes = ['''^"?\$''']
 
-# age >= 1.4 generates post-quantum identities by default; the default age-secret-key rule only knows AGE-SECRET-KEY-1.
 [[rules]]
 id = "age-secret-key-pq"
 description = "age post-quantum secret key"

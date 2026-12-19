@@ -1,4 +1,3 @@
-/** RFC 9562 UUIDv7 (ms timestamp + random) — the backends accept only v7 ids for new resources. */
 export function uuidv7(now = Date.now()): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
   for (let i = 0; i < 6; i++) {

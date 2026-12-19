@@ -162,8 +162,6 @@ func assignPolicy(t *testing.T, department uuid.UUID) error {
 			return nil
 		}
 	}
-	// The timeline only needs the administrator's identity; policy.configure also needs the employment, role and
-	// assignment copies, which arrive on other topics, so 403 (and 404 for a department not copied yet) is retried.
 	raw := adminWhenCopied(t, http.MethodPost, worktimeURL+"/v1/policies", map[string]any{
 		"name": "E2E", "firstVersion": map[string]any{"validFrom": "2000-01-01", "content": policyContent},
 	}, http.StatusCreated, http.StatusForbidden)
@@ -176,8 +174,6 @@ func assignPolicy(t *testing.T, department uuid.UUID) error {
 	return nil
 }
 
-// adminWhenCopied repeats an administrator request while it answers one of the retry statuses (none of them
-// changes anything) and fails on any other status than want.
 func adminWhenCopied(t *testing.T, method, url string, body any, want int, retry ...int) []byte {
 	t.Helper()
 	var raw []byte

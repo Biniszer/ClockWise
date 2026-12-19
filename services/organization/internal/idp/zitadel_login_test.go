@@ -250,7 +250,7 @@ func TestL08StateFollowsActivationDeactivationAndReactivation(t *testing.T) {
 			t.Fatalf("state = %q, %v; want %q", got, err, want)
 		}
 	}
-	state(UserActive) // Zitadel reports a fresh user as active, so activation is read from the methods
+	state(UserActive)
 	methods := func() []string {
 		t.Helper()
 		m, err := z.adapter.AuthMethods(ctx, id)
@@ -274,7 +274,6 @@ func TestL08StateFollowsActivationDeactivationAndReactivation(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
-	// Auth methods are read from an eventually consistent projection, so the password shows up with a delay.
 	var m []string
 	for range 50 {
 		if m = methods(); len(m) > 0 {
