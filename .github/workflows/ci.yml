@@ -116,6 +116,16 @@ jobs:
 
       - uses: ./.github/actions/setup-java
 
+      - id: generator-jar
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.openapi-generator
+          key: openapi-generator-${{ hashFiles('openapitools.json') }}
+
+      # Download outside nx: the generate targets send the generator's output, download errors included, to /dev/null.
+      - if: steps.generator-jar.outputs.cache-hit != 'true'
+        run: pnpm exec openapi-generator-cli version
+
       - run: |
           projects=$(echo "$PROJECTS" | jq -r 'join(",")')
           pnpm nx run-many -p "$projects" -t check --output-style=static
