@@ -29,7 +29,6 @@ services:
       - postgres:/var/lib/postgresql
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
-      # TCP, not the socket: during init.sh the entrypoint runs a socket-only temporary server that already answers.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 2s
       retries: 30

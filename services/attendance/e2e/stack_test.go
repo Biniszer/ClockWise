@@ -195,7 +195,6 @@ func (s *stack) zitadelSetup(org string) error {
 }
 
 func (s *stack) badgeKey(org string) error {
-	// The key comes from the sops secrets (sops exec-env overrides the process environment); only its id leaves them.
 	out, err := s.withEnv("organization", "sh", "-c", `printf %s "${ORGANIZATION_BADGE_KEYS%%:*}"`)
 	if err != nil {
 		return err

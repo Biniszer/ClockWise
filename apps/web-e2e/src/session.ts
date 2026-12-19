@@ -3,10 +3,6 @@ import { Browser, expect, Page } from '@playwright/test';
 import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
 
-/**
- * The app keeps OIDC tokens in sessionStorage, which `storageState` does not save. The saved state carries the
- * Zitadel session cookie instead, so "Zaloguj" comes back from Zitadel without the form.
- */
 export interface WebUser {
   login: string;
   password: string;
@@ -41,7 +37,6 @@ export async function signIn(page: Page, path = '/', user = web): Promise<void> 
   }
 }
 
-/** Fills the Zitadel login v1 form when Zitadel shows it (no session yet). */
 export async function zitadelForm(page: Page, user = web): Promise<void> {
   const zitadel = new URL(process.env['OIDC_ISSUER'] ?? 'http://localhost:8081').host;
   await page.waitForURL((url) => url.host === zitadel || inApp(url));
@@ -81,7 +76,6 @@ function required(value: string, what: string): string {
   return value;
 }
 
-/** RFC 6238 code (SHA-1, 30 s, 6 digits) from a base32 secret. */
 export function totp(secret: string, now = Date.now()): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = '';
