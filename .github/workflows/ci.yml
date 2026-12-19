@@ -122,7 +122,6 @@ jobs:
           path: ~/.openapi-generator
           key: openapi-generator-${{ hashFiles('openapitools.json') }}
 
-      # Download outside nx: the generate targets send the generator's output, download errors included, to /dev/null.
       - if: steps.generator-jar.outputs.cache-hit != 'true'
         run: pnpm exec openapi-generator-cli version
 
