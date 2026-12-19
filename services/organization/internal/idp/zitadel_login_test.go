@@ -274,7 +274,15 @@ func TestL08StateFollowsActivationDeactivationAndReactivation(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if m := methods(); !slices.Equal(m, []string{"AUTHENTICATION_METHOD_TYPE_PASSWORD"}) || Activated(m) {
+	// Auth methods are read from an eventually consistent projection, so the password shows up with a delay.
+	var m []string
+	for range 50 {
+		if m = methods(); len(m) > 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !slices.Equal(m, []string{"AUTHENTICATION_METHOD_TYPE_PASSWORD"}) || Activated(m) {
 		t.Fatalf("methods after password = %v", m)
 	}
 	if err := z.adapter.DeactivateUser(ctx, id); err != nil {
