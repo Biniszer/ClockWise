@@ -77,6 +77,8 @@ spec:
       backendRefs: [{ name: {{ $name }}, port: {{ $svc.port }} }]
     {{- end }}
     {{- end }}
+    - matches: [{ path: { type: PathPrefix, value: / } }]
+      backendRefs: [{ name: web, port: {{ .Values.web.port }} }]
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

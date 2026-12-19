@@ -138,6 +138,10 @@ gateway:
   placement: {}
   authPort: 8081
   proxyMemory: 512Mi
+web:
+  placement: {}
+  port: 8080
+  memory: 64Mi
 observability:
   lgtm:
     enabled: false

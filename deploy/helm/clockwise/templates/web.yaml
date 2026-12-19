@@ -1,0 +1,45 @@
+{{- $auth := printf "http://%s:%v" .Values.domain .Values.gateway.authPort }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      imagePullSecrets: [{ name: {{ .Values.images.pullSecret }} }]
+      {{- with .Values.web.placement }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: web
+          image: {{ include "clockwise.image" (dict "root" . "name" "web") }}
+          ports: [{ containerPort: {{ .Values.web.port }} }]
+          env:
+            - { name: OIDC_AUTHORITY, value: {{ $auth | quote }} }
+            - name: OIDC_CLIENT_ID
+              valueFrom: { configMapKeyRef: { name: clockwise-oidc, key: client-id } }
+            - name: OIDC_PROJECT_ID
+              valueFrom: { configMapKeyRef: { name: clockwise-oidc, key: project-id } }
+            - name: PRIMEUI_LICENSE
+              valueFrom: { secretKeyRef: { name: clockwise-web, key: primeuiLicense } }
+          readinessProbe:
+            httpGet: { path: /healthz, port: {{ .Values.web.port }} }
+          livenessProbe:
+            httpGet: { path: /healthz, port: {{ .Values.web.port }} }
+            periodSeconds: 20
+          resources:
+            requests: { memory: {{ .Values.web.memory }} }
+            limits: { memory: {{ .Values.web.memory }} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: { app: web }
+  ports: [{ port: {{ .Values.web.port }} }]

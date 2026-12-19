@@ -4,6 +4,8 @@ rustfs:
   placement: { clockwise/role: rustfs }
 gateway:
   placement: { clockwise/role: gateway }
+web:
+  placement: { clockwise/role: gateway }
 observability:
   lgtm:
     enabled: true

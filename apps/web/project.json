@@ -62,7 +62,8 @@
               "maximumError": "8kb"
             }
           ],
-          "outputHashing": "all"
+          "outputHashing": "all",
+          "localize": ["pl"]
         },
         "development": {
           "optimization": false,
@@ -132,7 +133,8 @@
     "sourceLocale": "en-US",
     "locales": {
       "pl": {
-        "translation": "apps/web/src/locale/messages.pl.xlf"
+        "translation": "apps/web/src/locale/messages.pl.xlf",
+        "subPath": ""
       }
     }
   }

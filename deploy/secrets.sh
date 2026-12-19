@@ -52,7 +52,8 @@ secrets:
   rustfsAccessKey: \"$(hex 10)\"
   rustfsSecretKey: \"$(hex 20)\"
   ghcrUser: pending
-  ghcrToken: pending"
+  ghcrToken: pending
+  primeuiLicense: pending"
 fi
 
 recipient=$(age-keygen -y "$key" | head -n1)

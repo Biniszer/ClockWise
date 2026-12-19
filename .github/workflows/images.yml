@@ -20,17 +20,34 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [organization, attendance, schedules, absences, reports, worktime]
+        service: [organization, attendance, schedules, absences, reports, worktime, web]
+        include:
+          - dir: services
+          - service: web
+            dir: apps
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - if: matrix.service != 'worktime'
+      - if: matrix.service != 'worktime' && matrix.service != 'web'
         uses: ./.github/actions/setup-go
 
       - if: matrix.service != 'worktime'
         uses: ./.github/actions/setup-node
+
+      - if: matrix.service == 'web'
+        uses: ./.github/actions/setup-java
+
+      - if: matrix.service == 'web'
+        id: generator-jar
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.openapi-generator
+          key: openapi-generator-${{ hashFiles('openapitools.json') }}
+
+      - if: matrix.service == 'web' && steps.generator-jar.outputs.cache-hit != 'true'
+        run: pnpm exec openapi-generator-cli version
 
       - if: matrix.service != 'worktime'
         env:
@@ -53,7 +70,7 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: services/${{ matrix.service }}/Dockerfile
+          file: ${{ matrix.dir }}/${{ matrix.service }}/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.registry }}/clockwise-${{ matrix.service }}:${{ steps.meta.outputs.sha }},${{ steps.meta.outputs.registry }}/clockwise-${{ matrix.service }}:main
           cache-from: type=gha,scope=${{ matrix.service }}
