@@ -186,9 +186,20 @@ jobs:
 
       - run: zizmor .github/
 
+  comments:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: tools/no-comments.sh
+
   ci-ok:
     if: always()
-    needs: [affected, go, rust, web, contracts, secrets, workflows]
+    needs: [affected, go, rust, web, contracts, secrets, workflows, comments]
     runs-on: ubuntu-latest
     permissions: {}
     steps:

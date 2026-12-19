@@ -19,7 +19,7 @@ func TestBlockedAccountIsRejectedAtOnce(t *testing.T) {
 	}
 	allowed := func() {
 		t.Helper()
-		if r := e.call("POST", "/v1/me/attendance-events", token("anna"), map[string]any{"kind": "in", "source": "web", "remote": false}); r.code == "account_blocked" || r.status == http.StatusUnauthorized { // authenticated; the endpoint may still refuse
+		if r := e.call("POST", "/v1/me/attendance-events", token("anna"), map[string]any{"kind": "in", "source": "web", "remote": false}); r.code == "account_blocked" || r.status == http.StatusUnauthorized {
 			t.Fatalf("got %d %q: %s", r.status, r.code, r.body)
 		}
 	}

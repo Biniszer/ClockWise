@@ -19,7 +19,7 @@ func TestBlockedAccountIsRejectedAtOnce(t *testing.T) {
 	}
 	allowed := func() {
 		t.Helper()
-		if r := e.call("GET", "/v1/absence-types", token("anna"), nil); r.code == "account_blocked" || r.status == http.StatusUnauthorized { // authenticated; the endpoint may still refuse
+		if r := e.call("GET", "/v1/absence-types", token("anna"), nil); r.code == "account_blocked" || r.status == http.StatusUnauthorized {
 			t.Fatalf("got %d %q: %s", r.status, r.code, r.body)
 		}
 	}
