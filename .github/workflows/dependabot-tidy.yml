@@ -1,0 +1,55 @@
+name: Dependabot tidy
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-tidy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tidy:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/go_modules/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      patch: ${{ steps.diff.outputs.patch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+      - uses: ./.github/actions/setup-go
+      - run: pnpm nx run-many -t generate --projects=tag:lang:go --output-style=static
+      - run: |
+          for dir in $(go work edit -json | jq -r '.Use[].DiskPath'); do
+            (cd "$dir" && GOWORK=off go get -u ./... && go mod tidy)
+          done
+      - id: diff
+        run: echo "patch=$(git diff -- '*go.mod' '*go.sum' | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+  push:
+    needs: tidy
+    if: needs.tidy.outputs.patch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: true
+      - env:
+          PATCH: ${{ needs.tidy.outputs.patch }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          echo "$PATCH" | base64 -d | git apply
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "[deps] update workspace modules after Dependabot [dependabot skip]"
+          git push origin "HEAD:refs/heads/$BRANCH"
