@@ -15,8 +15,25 @@ if sops -d "$secrets" | grep -q ": pending$"; then
   exit 1
 fi
 helm() { ../tools/run helm "$@"; }
-chart_values() { sops -d "$secrets" | awk '/^pki:/ { skip = 1; next } /^[^[:space:]]/ { skip = 0 } !skip'; }
+chart_values() { sops -d "$secrets" | awk '/^(pki|linkerd):/ { skip = 1; next } /^[^[:space:]]/ { skip = 0 } !skip'; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+sops -d --extract '["linkerd"]["trustAnchor"]' "$secrets" >"$work/linkerd-trust-anchor.crt"
+sops -d --extract '["linkerd"]["issuerCert"]' "$secrets" >"$work/linkerd-issuer.crt"
+sops -d --extract '["linkerd"]["issuerKey"]' "$secrets" >"$work/linkerd-issuer.key"
 
+helm upgrade --install linkerd-crds linkerd-crds --repo https://helm.linkerd.io/edge --version 2026.12.4 \
+  --namespace linkerd --create-namespace --set installGatewayAPI=false --wait
+helm upgrade --install linkerd-control-plane linkerd-control-plane --repo https://helm.linkerd.io/edge --version 2026.12.4 \
+  --namespace linkerd -f linkerd.yaml \
+  --set-file identityTrustAnchorsPEM="$work/linkerd-trust-anchor.crt" \
+  --set-file identity.issuer.tls.crtPEM="$work/linkerd-issuer.crt" \
+  --set-file identity.issuer.tls.keyPEM="$work/linkerd-issuer.key" --wait
+for ns in postgres-operator clockwise; do
+  kubectl get namespace "$ns" >/dev/null 2>&1 || kubectl create namespace "$ns"
+  kubectl annotate namespace "$ns" linkerd.io/inject=enabled --overwrite
+done
+kubectl annotate namespace clockwise config.linkerd.io/default-inbound-policy=all-authenticated --overwrite
 helm upgrade --install postgres-operator postgres-operator \
   --repo https://opensource.zalando.com/postgres-operator/charts/postgres-operator --version 2.0.3 \
   --namespace postgres-operator --create-namespace --wait

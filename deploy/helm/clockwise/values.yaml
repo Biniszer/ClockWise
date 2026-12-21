@@ -37,6 +37,8 @@ redpanda:
   statefulset:
     replicas: 1
     podTemplate:
+      annotations:
+        config.linkerd.io/opaque-ports: "9093"
       spec:
         nodeSelector: {}
         initContainers:
@@ -44,6 +46,10 @@ redpanda:
           - { name: redpanda-configurator, resources: { limits: { memory: 128Mi } } }
         containers:
           - { name: sidecar, resources: { limits: { memory: 256Mi } } }
+  service:
+    internal:
+      annotations:
+        config.linkerd.io/opaque-ports: "9093"
   post_install_job:
     podTemplate:
       spec:

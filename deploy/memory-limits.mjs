@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { parseAllDocuments } from "yaml";
+import { parse, parseAllDocuments } from "yaml";
 
 const units = { Ki: 2 ** 10, Mi: 2 ** 20, Gi: 2 ** 30, K: 1e3, M: 1e6, G: 1e9 };
 const bytes = (quantity) => {
@@ -10,6 +10,14 @@ const bytes = (quantity) => {
 const mib = (b) => `${Math.round(b / units.Mi)}Mi`;
 
 const budget = process.argv[2] ? bytes(process.argv[2]) : undefined;
+
+const linkerd = parse(readFileSync(new URL("./linkerd.yaml", import.meta.url), "utf8"));
+const proxyMemory = linkerd?.proxy?.resources?.memory?.limit;
+if (!proxyMemory) {
+  console.error("linkerd.yaml: proxy.resources.memory.limit is required");
+  process.exit(1);
+}
+const meshProxy = (doc) => ({ doc, c: { name: "linkerd-proxy", resources: { limits: { memory: proxyMemory } } }, counted: true });
 
 const podSpec = (doc) =>
   doc.kind === "CronJob" ? doc.spec?.jobTemplate?.spec?.template?.spec
@@ -28,13 +36,16 @@ if (!workloads.length) {
 const containers = workloads.flatMap((doc) => {
   const spec = podSpec(doc) ?? {};
   const longRunning = ["Deployment", "StatefulSet", "DaemonSet", "EnvoyProxy"].includes(doc.kind);
+  const meshed = doc.metadata?.labels?.["linkerd.io/control-plane-component"] === undefined;
   return [
-    ...(spec.initContainers ?? []).map((c) => ({ doc, c, counted: false })),
+    ...(spec.initContainers ?? []).map((c) => ({ doc, c, counted: longRunning && c.restartPolicy === "Always" })),
     ...(spec.containers ?? []).map((c) => ({ doc, c, counted: longRunning })),
+    ...(longRunning && meshed ? [meshProxy(doc)] : []),
   ];
 });
-const postgres = docs.filter((doc) => doc.kind === "postgresql").map((doc) => ({ doc, c: { name: "postgres", resources: doc.spec?.resources }, counted: true }));
-const all = [...containers, ...postgres];
+const postgresDocs = docs.filter((doc) => doc.kind === "postgresql");
+const postgres = postgresDocs.map((doc) => ({ doc, c: { name: "postgres", resources: doc.spec?.resources }, counted: true }));
+const all = [...containers, ...postgres, ...postgresDocs.map(meshProxy)];
 const label = ({ doc, c }) => `${doc.kind}/${doc.metadata.name}: ${c.name}`;
 
 const errors = [];
