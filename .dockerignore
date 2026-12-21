@@ -4,3 +4,5 @@
 **/gen
 .nx
 deploy/secrets
+dist/apps/web/browser/oidc.json
+dist/apps/web/browser/primeui.json

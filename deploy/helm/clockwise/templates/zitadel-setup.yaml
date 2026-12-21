@@ -1,4 +1,4 @@
-{{- $auth := printf "http://%s:%v" .Values.domain .Values.gateway.authPort }}
+{{- $auth := include "clockwise.authUrl" . }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -48,10 +48,12 @@ spec:
             - { name: CLOCKWISE_INSTANCE, value: {{ .Values.instance.name }} }
             {{- include "clockwise.dbEnv" (dict "root" . "service" "organization") | nindent 12 }}
             - { name: ZITADEL_URL, value: {{ $auth }} }
+            - { name: SSL_CERT_DIR, value: /etc/ssl/certs:/etc/clockwise-ca }
             - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-adapter.json }
           volumeMounts:
             - { name: out, mountPath: /out }
             - { name: machinekey, mountPath: /machinekey, readOnly: true }
+            - { name: ca, mountPath: /etc/clockwise-ca, readOnly: true }
         - name: replace
           image: registry.k8s.io/kubectl:v1.34.2
           args: [delete, configmap, clockwise-oidc, --ignore-not-found]
@@ -72,5 +74,7 @@ spec:
           resources: { limits: { memory: 64Mi } }
       volumes:
         - { name: out, emptyDir: {} }
+        - name: ca
+          configMap: { name: clockwise-ca }
         - name: machinekey
           secret: { secretName: organization-adapter }

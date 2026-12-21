@@ -42,8 +42,26 @@ spec:
   infrastructure:
     parametersRef: { group: gateway.envoyproxy.io, kind: EnvoyProxy, name: clockwise }
   listeners:
-    - { name: api, protocol: HTTP, port: {{ .Values.gateway.apiPort }} }
-    - { name: auth, protocol: HTTP, port: {{ .Values.gateway.authPort }} }
+    - { name: http, protocol: HTTP, port: {{ .Values.gateway.httpPort }} }
+    - name: api
+      protocol: HTTPS
+      port: {{ .Values.gateway.apiPort }}
+      tls: { mode: Terminate, certificateRefs: [{ name: clockwise-tls }] }
+    - name: auth
+      protocol: HTTPS
+      port: {{ .Values.gateway.authPort }}
+      tls: { mode: Terminate, certificateRefs: [{ name: clockwise-tls }] }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+spec:
+  parentRefs: [{ name: clockwise, sectionName: http }]
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: { scheme: https, port: {{ .Values.gateway.apiPort }}, statusCode: 301 }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -77,6 +95,8 @@ spec:
       backendRefs: [{ name: {{ $name }}, port: {{ $svc.port }} }]
     {{- end }}
     {{- end }}
+    - matches: [{ path: { type: PathPrefix, value: / } }]
+      backendRefs: [{ name: web, port: {{ .Values.web.port }} }]
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

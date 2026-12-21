@@ -1,0 +1,19 @@
+{{- $t := .Values.tls }}
+{{- if ne (int .Values.zitadel.zitadel.configmapConfig.ExternalPort) (int .Values.gateway.authPort) }}
+{{- fail "zitadel.zitadel.configmapConfig.ExternalPort must equal gateway.authPort" }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: clockwise-tls
+type: kubernetes.io/tls
+stringData:
+  tls.crt: {{ required "tls.serverCert is required: nx run deploy:certs -- <instance> <domain>" $t.serverCert | quote }}
+  tls.key: {{ required "tls.serverKey is required" $t.serverKey | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clockwise-ca
+data:
+  ca.crt: {{ required "tls.caCert is required" $t.caCert | quote }}

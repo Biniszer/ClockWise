@@ -68,8 +68,8 @@ zitadel:
   zitadel:
     masterkeySecretName: clockwise-zitadel-masterkey
     configmapConfig:
-      ExternalSecure: false
-      ExternalPort: 8081
+      ExternalSecure: true
+      ExternalPort: 8443
       TLS:
         Enabled: false
       Database:
@@ -134,10 +134,15 @@ rustfs:
   volume: 10Gi
   memory: 1Gi
 gateway:
-  apiPort: 80
+  httpPort: 80
+  apiPort: 443
   placement: {}
-  authPort: 8081
+  authPort: 8443
   proxyMemory: 512Mi
+web:
+  placement: {}
+  port: 8080
+  memory: 64Mi
 observability:
   lgtm:
     enabled: false
