@@ -25,6 +25,7 @@
     "format": {
       "command": "prettier --check apps/web"
     },
+    "image": { "command": "docker build -f apps/web/Dockerfile -t clockwise-web .", "dependsOn": ["build"] },
     "check": {
       "command": "nx run-many -p web -t format lint test build --output-style=static",
       "dependsOn": ["generate"]
