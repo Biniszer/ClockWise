@@ -6,7 +6,7 @@ instance:
 domain: clockwise.example
 images:
   registry: ghcr.io/biniszer
-  tag: ""
+  tags: {}
   pullSecret: ghcr
 postgres:
   cluster: clockwise-pg

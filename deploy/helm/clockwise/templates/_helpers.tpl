@@ -1,7 +1,7 @@
 {{- define "clockwise.image" -}}
-{{- $tag := required "images.tag is required: sha-<commit> (D-068)" .root.Values.images.tag -}}
+{{- $tag := required (printf "images.tags.%s is required: sha-<commit> (D-068)" .name) (index .root.Values.images.tags .name) -}}
 {{- if not (regexMatch "^sha-[0-9a-f]{7,40}$" $tag) -}}
-{{- fail (printf "images.tag must be sha-<commit> (D-068), got %q" $tag) -}}
+{{- fail (printf "images.tags.%s must be sha-<commit> (D-068), got %q" .name $tag) -}}
 {{- end -}}
 {{ .root.Values.images.registry }}/clockwise-{{ .name }}:{{ $tag }}
 {{- end -}}

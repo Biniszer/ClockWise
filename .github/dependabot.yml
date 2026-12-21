@@ -12,8 +12,12 @@ updates:
       - /tools/gitleaks
       - /tools/actionlint
       - /tools/sops
+      - /tools/oras
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: oras.land/oras
+        versions: [">=1.5.0"]
     cooldown:
       default-days: 7
     groups:

@@ -2,7 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${KUBECONFIG:?KUBECONFIG is required}"
-: "${IMAGE_TAG:?IMAGE_TAG is required: sha-<commit> published to GHCR}"
+: "${RELEASE:?RELEASE is required: sha-<commit> published to GHCR}"
+if ! [[ $RELEASE =~ ^sha-[0-9a-f]{7,40}$ ]]; then
+  echo "RELEASE must be sha-<commit> published to GHCR, got $RELEASE" >&2
+  exit 1
+fi
 values=${VALUES:-helm/clockwise/values-vm.yaml}
 instance=${INSTANCE:-vm}
 secrets=${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/$instance.sops.yaml
@@ -15,12 +19,20 @@ if sops -d "$secrets" | grep -q ": pending$"; then
   exit 1
 fi
 helm() { ../tools/run helm "$@"; }
+oras() { ../tools/run oras "$@"; }
 chart_values() { sops -d "$secrets" | awk '/^(pki|linkerd):/ { skip = 1; next } /^[^[:space:]]/ { skip = 0 } !skip'; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 sops -d --extract '["linkerd"]["trustAnchor"]' "$secrets" >"$work/linkerd-trust-anchor.crt"
 sops -d --extract '["linkerd"]["issuerCert"]' "$secrets" >"$work/linkerd-issuer.crt"
 sops -d --extract '["linkerd"]["issuerKey"]' "$secrets" >"$work/linkerd-issuer.key"
+registry=$(helm show values helm/clockwise --jsonpath '{.images.registry}')
+if [[ -z $registry ]]; then
+  echo "images.registry is empty in the chart" >&2
+  exit 1
+fi
+printf '%s' "$(sops -d --extract '["secrets"]["ghcrToken"]' "$secrets")" | oras login ghcr.io --username "$(sops -d --extract '["secrets"]["ghcrUser"]' "$secrets")" --password-stdin --registry-config "$work/oras.json"
+oras pull "$registry/clockwise-release:$RELEASE" -o "$work" --registry-config "$work/oras.json"
 
 helm upgrade --install linkerd-crds linkerd-crds --repo https://helm.linkerd.io/edge --version 2026.12.4 \
   --namespace linkerd --create-namespace --set installGatewayAPI=false --wait
@@ -67,5 +79,5 @@ zitadel:
 EOF
 }
 helm upgrade --install clockwise helm/clockwise --namespace clockwise --create-namespace \
-  -f "$values" -f <(chart_values) "$@" -f <(zitadel_db) --set images.tag="$IMAGE_TAG" --timeout 20m
+  -f "$values" -f <(chart_values) "$@" -f <(zitadel_db) -f "$work/release.yaml" --timeout 20m
 kubectl --namespace clockwise wait --for=condition=Available deployment --all --timeout 10m
