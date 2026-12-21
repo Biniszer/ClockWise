@@ -1,6 +1,6 @@
-export type PairingScan = { code: string; url?: string };
+export type PairingScan = { code: string; url?: string; ca?: string };
 
-export function readPairingQr(text: string): { code: string; url: string } | null {
+export function readPairingQr(text: string): { code: string; url: string; ca?: string } | null {
   try {
     const value: unknown = JSON.parse(text);
     if (
@@ -12,7 +12,14 @@ export function readPairingQr(text: string): { code: string; url: string } | nul
       typeof value.url === 'string' &&
       /^https?:\/\/\S+$/.test(value.url)
     ) {
-      return { code: value.code, url: value.url.replace(/\/+$/, '') };
+      const url = value.url.replace(/\/+$/, '');
+      if ('ca' in value) {
+        if (typeof value.ca !== 'string' || !/^[0-9a-f]{64}$/.test(value.ca)) {
+          return null;
+        }
+        return { code: value.code, url, ca: value.ca };
+      }
+      return { code: value.code, url };
     }
   } catch {
     return null;

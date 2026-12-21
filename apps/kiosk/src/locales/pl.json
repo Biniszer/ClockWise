@@ -9,6 +9,7 @@
       "invalid_pairing_code": "Kod wygasł, został już użyty albo jest błędny. Poproś o nowy kod.",
       "too_many_attempts": "Za dużo prób. Odczekaj minutę i spróbuj ponownie.",
       "network": "Brak sieci. Parowanie wymaga połączenia z serwerem.",
+      "untrusted_ca": "Nie można zaufać certyfikatowi serwera. Tablet musi być w trybie kiosku (właściciel urządzenia), a kod z aktualnego ekranu parowania.",
       "unknown": "Parowanie nie powiodło się. Spróbuj ponownie."
     }
   },

@@ -27,7 +27,8 @@
           }
         }
       ],
-      "./plugins/release-signing"
+      "./plugins/release-signing",
+      "./plugins/network-security"
     ]
   }
 }
