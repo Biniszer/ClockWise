@@ -1,4 +1,4 @@
-{{- $auth := printf "http://%s:%v" .Values.domain .Values.gateway.authPort }}
+{{- $auth := include "clockwise.authUrl" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
