@@ -19,6 +19,9 @@ spec:
           value:
             spec:
               template:
+                metadata:
+                  annotations:
+                    linkerd.io/inject: enabled
                 spec:
                   {{- with .Values.gateway.placement }}
                   nodeSelector: {{- toYaml . | nindent 20 }}

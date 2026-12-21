@@ -56,16 +56,16 @@ cat server.crt ca.crt >chain.crt
 put '["tls"]["serverCert"]' chain.crt
 put '["tls"]["serverKey"]' server.key
 
-if get '["pki"]["linkerdTrustAnchorKey"]' >anchor.key && get '["pki"]["linkerdTrustAnchor"]' >anchor.crt; then
+if get '["linkerd"]["trustAnchorKey"]' >anchor.key && get '["linkerd"]["trustAnchor"]' >anchor.crt; then
   echo "keeping the Linkerd trust anchor"
 else
   ca anchor root.linkerd.cluster.local
-  put '["pki"]["linkerdTrustAnchorKey"]' anchor.key
-  put '["pki"]["linkerdTrustAnchor"]' anchor.crt
+  put '["linkerd"]["trustAnchorKey"]' anchor.key
+  put '["linkerd"]["trustAnchor"]' anchor.crt
 fi
 sign issuer identity.linkerd.cluster.local anchor "basicConstraints=critical,CA:true,pathlen:0
 keyUsage=critical,keyCertSign,cRLSign"
-put '["pki"]["linkerdIssuerCert"]' issuer.crt
-put '["pki"]["linkerdIssuerKey"]' issuer.key
+put '["linkerd"]["issuerCert"]' issuer.crt
+put '["linkerd"]["issuerKey"]' issuer.key
 
 echo "certificates for $domain in $file (server and Linkerd issuer valid 730 days)"

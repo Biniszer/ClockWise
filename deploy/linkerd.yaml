@@ -1,0 +1,28 @@
+disableHeartBeat: true
+proxy:
+  nativeSidecar: true
+  resources:
+    memory:
+      request: 16Mi
+      limit: 32Mi
+identityResources:
+  memory:
+    request: 64Mi
+    limit: 128Mi
+destinationResources:
+  memory:
+    request: 128Mi
+    limit: 256Mi
+proxyInjectorResources:
+  memory:
+    request: 32Mi
+    limit: 64Mi
+spValidatorResources:
+  memory:
+    request: 16Mi
+    limit: 64Mi
+policyController:
+  resources:
+    memory:
+      request: 16Mi
+      limit: 64Mi
