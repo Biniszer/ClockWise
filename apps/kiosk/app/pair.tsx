@@ -47,6 +47,11 @@ export default function PairScreen() {
       const code = await pairingError(e);
       if (raw && code !== 'network') {
         rejected.current = raw;
+        if (code === 'unknown') {
+          setTimeout(() => {
+            rejected.current = null;
+          }, 5000);
+        }
       }
       setError(code);
     },

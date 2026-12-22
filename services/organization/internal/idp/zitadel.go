@@ -109,7 +109,7 @@ func (z *Zitadel) accessToken(ctx context.Context) (string, error) {
 }
 
 func (z *Zitadel) grant(ctx context.Context, scope string) (string, time.Time, error) {
-	now := time.Now()
+	now := time.Now().Round(0)
 	assertion, err := jwt.Signed(z.signer).Claims(jwt.Claims{
 		Issuer: z.userID, Subject: z.userID, Audience: jwt.Audience{z.url},
 		IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(time.Hour)),
