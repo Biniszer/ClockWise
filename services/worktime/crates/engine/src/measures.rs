@@ -656,7 +656,8 @@ fn periods(
                     }
                 }
             }
-            let norm = period_norm(ctx, e, period, days);
+            let lowered = absences_lowering_norm(e, period, days);
+            let norm = Minutes((period_norm(e, period, ctx.holidays).0 - lowered).max(0));
             add(&mut m, Measure::PeriodNorm, norm);
             let daily =
                 m.get(Measure::OvertimeDailyLower).0 + m.get(Measure::OvertimeDailyHigher).0;
@@ -733,12 +734,8 @@ fn aligned_start(date: civil::Date, months: u8, anchor: u8) -> civil::Date {
     )
 }
 
-fn period_norm(
-    ctx: &Ctx<'_>,
-    e: &Employment,
-    period: DateRange,
-    days: &BTreeMap<(EmploymentId, civil::Date), Measures>,
-) -> Minutes {
+#[must_use]
+pub fn period_norm(e: &Employment, period: DateRange, holidays: &[civil::Date]) -> Minutes {
     let norm = e
         .full_time_norm
         .at(period.start)
@@ -758,20 +755,25 @@ fn period_norm(
         .count() as i64;
     let holidays = all
         .iter()
-        .filter(|d| ctx.holidays.contains(d) && d.weekday() != jiff::civil::Weekday::Sunday)
+        .filter(|d| holidays.contains(d) && d.weekday() != jiff::civil::Weekday::Sunday)
         .count() as i64;
     let full = norm.weekly.0 * weeks + norm.daily.0 * (rest - holidays);
-    let scaled = full * i64::from(fte.numerator()) / i64::from(fte.denominator());
-    let lowered: i64 = days
-        .range((e.id, period.start)..=(e.id, period.end))
+    Minutes((full * i64::from(fte.numerator()) / i64::from(fte.denominator())).max(0))
+}
+
+fn absences_lowering_norm(
+    e: &Employment,
+    period: DateRange,
+    days: &BTreeMap<(EmploymentId, civil::Date), Measures>,
+) -> i64 {
+    days.range((e.id, period.start)..=(e.id, period.end))
         .map(|(_, m)| {
             m.0.iter()
                 .filter(|(k, _)| matches!(k, Measure::Absence(kind) if lowers_norm(*kind)))
                 .map(|(_, v)| v.0)
                 .sum::<i64>()
         })
-        .sum();
-    Minutes((scaled - lowered).max(0))
+        .sum()
 }
 
 fn lowers_norm(kind: AbsenceKind) -> bool {
