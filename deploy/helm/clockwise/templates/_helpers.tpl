@@ -14,6 +14,10 @@ redpanda:9093
 {{- end -}}
 {{- end -}}
 
+{{- define "clockwise.kafkaPassword" -}}
+{{- required (printf "secrets.kafka.%s" .user) (index (default dict .root.Values.secrets.kafka) .user) -}}
+{{- end -}}
+
 {{- define "clockwise.dbEnv" -}}
 - name: DB_PASSWORD
   valueFrom:

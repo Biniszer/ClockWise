@@ -14,7 +14,6 @@ import (
 	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
@@ -75,7 +74,7 @@ func migrate() error {
 func settings() (map[string]string, error) {
 	values := map[string]string{}
 	var problems []string
-	for _, n := range []string{"KAFKA_BROKERS", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL"} {
+	for _, n := range []string{"OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL"} {
 		if values[n] = strings.TrimSpace(os.Getenv(n)); values[n] == "" {
 			problems = append(problems, n+": required")
 		}
@@ -92,6 +91,10 @@ func serve() error {
 		return err
 	}
 	values, err := settings()
+	if err != nil {
+		return err
+	}
+	access, err := events.KafkaFromEnv(os.LookupEnv)
 	if err != nil {
 		return err
 	}
@@ -123,8 +126,7 @@ func serve() error {
 	}
 	slog.Info("database connections", "budget", budget, "pool", poolConfig.MaxConns, "fixed", fixed)
 	defer pool.Close()
-	brokers := strings.Split(values["KAFKA_BROKERS"], ",")
-	kafka, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
+	kafka, err := access.Client()
 	if err != nil {
 		return fmt.Errorf("kafka client: %w", err)
 	}
@@ -136,7 +138,7 @@ func serve() error {
 	s := store.New(pool, time.Now)
 	var consumers []*events.Consumer
 	for topic, handle := range store.Handlers() {
-		consumers = append(consumers, &events.Consumer{Pool: pool, Brokers: brokers, Topic: topic, Handle: handle, CopyKeys: store.CopyKeys[topic]})
+		consumers = append(consumers, &events.Consumer{Pool: pool, Kafka: access, Topic: topic, Handle: handle, CopyKeys: store.CopyKeys[topic]})
 	}
 	checks := map[string]health.Check{
 		"database": func(ctx context.Context) error {
@@ -181,35 +183,35 @@ func serve() error {
 	return nil
 }
 
-func tooling() (context.Context, context.CancelFunc, *pgxpool.Pool, []string, error) {
+func tooling() (context.Context, context.CancelFunc, *pgxpool.Pool, events.Kafka, error) {
 	cfg, err := config.Load(service, ":8104", os.LookupEnv)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, events.Kafka{}, err
 	}
-	brokers := strings.TrimSpace(os.Getenv("KAFKA_BROKERS"))
-	if brokers == "" {
-		return nil, nil, nil, nil, errors.New("invalid configuration:\nKAFKA_BROKERS: required")
+	access, err := events.KafkaFromEnv(os.LookupEnv)
+	if err != nil {
+		return nil, nil, nil, events.Kafka{}, err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		stop()
-		return nil, nil, nil, nil, fmt.Errorf("database pool: %w", err)
+		return nil, nil, nil, events.Kafka{}, fmt.Errorf("database pool: %w", err)
 	}
-	return ctx, func() { pool.Close(); stop() }, pool, strings.Split(brokers, ","), nil
+	return ctx, func() { pool.Close(); stop() }, pool, access, nil
 }
 
 func republish() error {
-	ctx, done, pool, brokers, err := tooling()
+	ctx, done, pool, access, err := tooling()
 	if err != nil {
 		return err
 	}
 	defer done()
-	return events.RepublishCommand(ctx, pool, brokers, os.Args[2:], store.Sources(), store.EnsureTopics)
+	return events.RepublishCommand(ctx, pool, access, os.Args[2:], store.Sources(), store.EnsureTopics)
 }
 
 func resetOffsets() error {
-	ctx, done, pool, brokers, err := tooling()
+	ctx, done, pool, access, err := tooling()
 	if err != nil {
 		return err
 	}
@@ -218,7 +220,7 @@ func resetOffsets() error {
 	for topic := range store.Handlers() {
 		consumed = append(consumed, topic)
 	}
-	return events.ResetCommand(ctx, pool, brokers, os.Args[2:], consumed)
+	return events.ResetCommand(ctx, pool, access, os.Args[2:], consumed)
 }
 
 func offsets() error {

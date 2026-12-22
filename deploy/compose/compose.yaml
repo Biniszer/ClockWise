@@ -44,11 +44,18 @@ services:
       - --memory=2G
       - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr=internal://redpanda:9092,external://127.0.0.1:19092
+    environment:
+      RPK_USER: admin
+      RPK_PASS: ${ADMIN_KAFKA_PASSWORD:?}
+      RPK_SASL_MECHANISM: SCRAM-SHA-256
     ports: ["127.0.0.1:19092:19092"]
     volumes:
       - redpanda:/var/lib/redpanda/data
+      - ./redpanda/init.sh:/init.sh:ro
+    post_start:
+      - command: ["bash", "/init.sh"]
     healthcheck:
-      test: ["CMD-SHELL", "rpk cluster health | grep -Eq 'Healthy:\\s+true'"]
+      test: ["CMD-SHELL", "rpk cluster config get enable_sasl | grep -qx true && rpk cluster config get admin_api_require_auth | grep -qx true"]
       interval: 2s
       retries: 30
 

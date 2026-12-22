@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 
 use engine::{EmploymentId, Fte, FullTimeNorm, Minutes, PersonId, Temporal, Validity};
-use infra::events::{Consumer, Error, Handler, Received};
+use infra::events::{Consumer, Error, Handler, Kafka, Received};
 use infra::health::Check;
 use jiff::ToSpan;
 use jiff::civil;
@@ -352,58 +352,58 @@ fn spawn<H: Handler + 'static>(
 
 pub fn start(
     pool: &PgPool,
-    brokers: &str,
+    kafka: &Kafka,
     stop: &tokio::sync::watch::Receiver<bool>,
 ) -> (Vec<Check>, Vec<tokio::task::JoinHandle<()>>) {
     let mut checks = Vec::new();
     let tasks = vec![
         spawn(
-            Consumer::new(pool.clone(), brokers, PERSONS, Persons),
+            Consumer::new(pool.clone(), kafka, PERSONS, Persons),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, EMPLOYMENTS, Employments),
+            Consumer::new(pool.clone(), kafka, EMPLOYMENTS, Employments),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, DEPARTMENTS, Departments),
+            Consumer::new(pool.clone(), kafka, DEPARTMENTS, Departments),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, HOLIDAYS, Holidays),
+            Consumer::new(pool.clone(), kafka, HOLIDAYS, Holidays),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, IDENTITIES, Identities),
+            Consumer::new(pool.clone(), kafka, IDENTITIES, Identities),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, ROLES, Roles),
+            Consumer::new(pool.clone(), kafka, ROLES, Roles),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, ROLE_ASSIGNMENTS, RoleAssignments),
+            Consumer::new(pool.clone(), kafka, ROLE_ASSIGNMENTS, RoleAssignments),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, ATTENDANCE_EVENTS, AttendanceEvents),
+            Consumer::new(pool.clone(), kafka, ATTENDANCE_EVENTS, AttendanceEvents),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, PLANS, Plans),
+            Consumer::new(pool.clone(), kafka, PLANS, Plans),
             stop.clone(),
             &mut checks,
         ),
         spawn(
-            Consumer::new(pool.clone(), brokers, ABSENCES, Absences),
+            Consumer::new(pool.clone(), kafka, ABSENCES, Absences),
             stop.clone(),
             &mut checks,
         ),

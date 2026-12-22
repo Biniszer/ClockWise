@@ -22,6 +22,8 @@ spec:
   template:
     metadata:
       labels: { app: {{ $name }} }
+      annotations:
+        clockwise/kafka-password: {{ include "clockwise.kafkaPassword" (dict "root" $root "user" $db) | sha256sum }}
     spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
@@ -61,6 +63,9 @@ spec:
             {{- include "clockwise.dbEnv" (dict "root" $root "service" $db) | nindent 12 }}
             - { name: {{ upper $db }}_DB_CONNECTIONS_MAX, value: {{ required (printf "services.%s.dbConnections is required" $name) $svc.dbConnections | quote }} }
             - { name: KAFKA_BROKERS, value: {{ include "clockwise.brokers" $root }} }
+            - { name: KAFKA_USERNAME, value: {{ $db }} }
+            - name: KAFKA_PASSWORD
+              valueFrom: { secretKeyRef: { name: clockwise-kafka, key: {{ $db }} } }
             - { name: OIDC_ISSUER, value: {{ $auth }} }
             - { name: OIDC_JWKS_URL, value: {{ $auth }}/oauth/v2/keys }
             - name: OIDC_AUDIENCE

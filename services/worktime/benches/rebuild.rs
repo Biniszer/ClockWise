@@ -65,6 +65,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let _redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(kafka_port, 9092.tcp())
+        .with_env_var("RP_BOOTSTRAP_USER", "bench:bench:SCRAM-SHA-256")
+        .with_copy_to(
+            "/etc/redpanda/.bootstrap.yaml",
+            b"enable_sasl: true\nsuperusers: [bench]\n".to_vec(),
+        )
         .with_cmd([
             "redpanda".to_owned(),
             "start".to_owned(),
@@ -77,6 +82,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .start()
         .await?;
     let brokers = format!("127.0.0.1:{kafka_port}");
+    let kafka = infra::events::Kafka::new(&brokers, "bench", "bench");
 
     machine::report();
     println!(
@@ -101,6 +107,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .env("CLOCKWISE_INSTANCE", &instance)
         .env("DATABASE_URL", &attendance_url)
         .env("KAFKA_BROKERS", &brokers)
+        .env("KAFKA_USERNAME", "bench")
+        .env("KAFKA_PASSWORD", "bench")
         .spawn()?;
     let mut outbox_peak = 0_i64;
     let status = loop {
@@ -133,7 +141,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .bind(if window { 0 } else { ORPHANS })
     .fetch_all(&worktime)
     .await?;
-    infra::events::reset_offsets(&worktime, &brokers, ATTENDANCE_EVENTS, window)
+    infra::events::reset_offsets(&worktime, &kafka, ATTENDANCE_EVENTS, window)
         .await
         .map_err(|e| e.to_string())?;
     let target: i64 = if window {
@@ -147,7 +155,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let consumer = Arc::new(Consumer::new(
         worktime.clone(),
-        &brokers,
+        &kafka,
         ATTENDANCE_EVENTS,
         AttendanceEvents,
     ));

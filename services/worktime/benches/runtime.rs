@@ -165,6 +165,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let _redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(kafka_port, 9092.tcp())
+        .with_env_var("RP_BOOTSTRAP_USER", "bench:bench:SCRAM-SHA-256")
+        .with_copy_to(
+            "/etc/redpanda/.bootstrap.yaml",
+            b"enable_sasl: true\nsuperusers: [bench]\n".to_vec(),
+        )
         .with_cmd([
             "redpanda".to_owned(),
             "start".to_owned(),
@@ -177,7 +182,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .start()
         .await?;
     let brokers = format!("127.0.0.1:{kafka_port}");
-    let producer = infra::events::producer(&brokers)?;
+    let kafka = infra::events::Kafka::new(&brokers, "bench", "bench");
+    let producer = infra::events::producer(&kafka)?;
     for topic in [
         PERSONS,
         EMPLOYMENTS,
@@ -221,6 +227,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         "BENCH_API_CPUS",
         &[
             ("KAFKA_BROKERS", &brokers),
+            ("KAFKA_USERNAME", "bench"),
+            ("KAFKA_PASSWORD", "bench"),
             ("OIDC_ISSUER", common::ISSUER),
             ("OIDC_AUDIENCE", common::AUDIENCE),
             ("OIDC_JWKS_URL", &idp.jwks_url),

@@ -81,14 +81,14 @@ fn main() -> ExitCode {
     }
 }
 
+fn kafka() -> anyhow::Result<infra::events::Kafka> {
+    let env = required(&["KAFKA_BROKERS", "KAFKA_USERNAME", "KAFKA_PASSWORD"])?;
+    Ok(infra::events::Kafka::new(&env[0], &env[1], &env[2]))
+}
+
 async fn api(config: Config) -> anyhow::Result<()> {
-    let env = required(&[
-        "KAFKA_BROKERS",
-        "OIDC_ISSUER",
-        "OIDC_AUDIENCE",
-        "OIDC_JWKS_URL",
-    ])?;
-    let brokers = env[0].clone();
+    let env = required(&["OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL"])?;
+    let kafka = kafka()?;
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
     let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(27, 11, "2s"))?;
@@ -110,7 +110,7 @@ async fn api(config: Config) -> anyhow::Result<()> {
         adapters::PARTITIONED_TABLES,
         stop.clone(),
     ));
-    let (copies, consumers) = adapters::consumers::start(&pool, &brokers, &stop);
+    let (copies, consumers) = adapters::consumers::start(&pool, &kafka, &stop);
     let mut checks = vec![infra::health::database(pool.clone())];
     checks.extend(copies);
     let resolve_pool = pool.clone();
@@ -123,10 +123,10 @@ async fn api(config: Config) -> anyhow::Result<()> {
         })
     });
     let auth = std::sync::Arc::new(infra::auth::Authenticator::new(
-        &env[1], &env[2], &env[3], resolve,
+        &env[0], &env[1], &env[2], resolve,
     ));
     adapters::approvals::set_deadline_days(approval_deadline_days()?);
-    adapters::closings::set_brokers(&brokers);
+    adapters::closings::set_kafka(&kafka);
     let changes = adapters::changes::Changes::new(sse_max()?, stop.clone());
     tokio::spawn(changes.clone().listen(pool.clone()));
     let api = adapters::http::router(pool)
@@ -204,7 +204,7 @@ async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
         eprintln!("no state topics");
         return Ok(());
     }
-    let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
+    let kafka = kafka()?;
     let pool = infra::db::pool(&config.database_url, &PoolSettings::new(4, 0, "0"))
         .context("database pool")?;
     let since = match since_arg {
@@ -215,10 +215,10 @@ async fn republish(config: Config, args: &[String]) -> anyhow::Result<()> {
         Some(t) => Some(t.parse::<jiff::Timestamp>().context("--since")?),
     };
     let names: Vec<&str> = chosen.iter().map(|s| s.topic).collect();
-    infra::events::ensure_topics(&brokers, &names)
+    infra::events::ensure_topics(&kafka, &names)
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
-    infra::events::republish(&pool, &brokers, &chosen, since)
+    infra::events::republish(&pool, &kafka, &chosen, since)
         .await
         .map_err(|e| anyhow::anyhow!(e))
 }
@@ -235,11 +235,11 @@ async fn reset_offsets(config: Config, args: &[String]) -> anyhow::Result<()> {
     {
         anyhow::bail!("unknown topic: {unknown} is not consumed here");
     }
-    let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
+    let kafka = kafka()?;
     let pool = infra::db::pool(&config.database_url, &PoolSettings::new(2, 0, "0"))
         .context("database pool")?;
     for topic in topics {
-        infra::events::reset_offsets(&pool, &brokers, topic, window)
+        infra::events::reset_offsets(&pool, &kafka, topic, window)
             .await
             .map_err(|e| anyhow::anyhow!(e))?;
         if window {
@@ -299,19 +299,19 @@ async fn worker_reports(config: Config) -> anyhow::Result<()> {
             .num_threads(report_threads)
             .build()?,
     );
-    let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
+    let kafka = kafka()?;
     if let Err(e) =
-        infra::events::ensure_topics(&brokers, &[adapters::report_requests::TOPIC_RESULTS]).await
+        infra::events::ensure_topics(&kafka, &[adapters::report_requests::TOPIC_RESULTS]).await
     {
         tracing::warn!(error = %e, "topics not ensured, relay keeps retrying");
     }
     let relay = infra::events::Relay {
         pool: pool.clone(),
-        producer: infra::events::producer(&brokers).context("kafka producer")?,
+        producer: infra::events::producer(&kafka).context("kafka producer")?,
     };
     let requests = std::sync::Arc::new(infra::events::Consumer::new(
         pool.clone(),
-        &brokers,
+        &kafka,
         adapters::report_requests::TOPIC_REQUESTS,
         adapters::report_requests::Requests,
     ));
@@ -433,7 +433,7 @@ fn sse_max() -> anyhow::Result<usize> {
 }
 
 async fn worker_closing(config: Config) -> anyhow::Result<()> {
-    let brokers = required(&["KAFKA_BROKERS"])?.remove(0);
+    let kafka = kafka()?;
     let telemetry =
         infra::telemetry::init(SERVICE, &config.instance, config.otlp_endpoint.as_deref())?;
     let settings = PoolSettings::from_env(SERVICE, PoolSettings::new(8, 4, "120s"))?;
@@ -445,7 +445,7 @@ async fn worker_closing(config: Config) -> anyhow::Result<()> {
         "database connections"
     );
     if let Err(e) = infra::events::ensure_topics(
-        &brokers,
+        &kafka,
         &[
             adapters::settlement::TOPIC_TIME_BANK,
             adapters::closings::TOPIC_CLOSINGS,
@@ -457,7 +457,7 @@ async fn worker_closing(config: Config) -> anyhow::Result<()> {
     }
     let relay = infra::events::Relay {
         pool: pool.clone(),
-        producer: infra::events::producer(&brokers).context("kafka producer")?,
+        producer: infra::events::producer(&kafka).context("kafka producer")?,
     };
     let health = infra::server::layers(infra::health::router(vec![infra::health::database(
         pool.clone(),

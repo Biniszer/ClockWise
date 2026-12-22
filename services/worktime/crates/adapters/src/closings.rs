@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 use engine::{DateRange, Measure, PersonId};
-use infra::events::Event;
+use infra::events::{Event, Kafka};
 use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
 use prost::Message;
@@ -21,10 +21,10 @@ pub const TOPIC_CLOSINGS: &str = "worktime.closings";
 const EVENT_TYPE: &str = "clockwise.worktime.closing.v1";
 const SOURCE: &str = "worktime";
 
-static BROKERS: OnceLock<String> = OnceLock::new();
+static KAFKA: OnceLock<Kafka> = OnceLock::new();
 
-pub fn set_brokers(brokers: &str) {
-    let _ = BROKERS.set(brokers.to_owned());
+pub fn set_kafka(kafka: &Kafka) {
+    let _ = KAFKA.set(kafka.clone());
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -66,13 +66,13 @@ pub struct Job {
 }
 
 async fn snapshot() -> Result<Snapshot, Error> {
-    let Some(brokers) = BROKERS.get().cloned() else {
+    let Some(kafka) = KAFKA.get().cloned() else {
         return Ok(Snapshot::new());
     };
     tokio::task::spawn_blocking(move || {
         let mut out = Snapshot::new();
         for topic in crate::consumers::CONSUMED {
-            let ends = infra::events::end_offsets(&brokers, topic)
+            let ends = infra::events::end_offsets(&kafka, topic)
                 .map_err(|e| Error::Other(e.to_string()))?;
             out.insert((*topic).to_owned(), ends);
         }
