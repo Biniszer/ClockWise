@@ -92,10 +92,8 @@ func (s *Store) Pair(ctx context.Context, provider IdentityProvider, code string
 		if err != nil {
 			return &ProviderError{Err: err}
 		}
-		if row.IdpKeyID != nil && *row.IdpKeyID != keyID {
-			if err := provider.RemoveMachineKey(ctx, d.Subject, *row.IdpKeyID); err != nil {
-				return &ProviderError{Err: err}
-			}
+		if err := provider.RemoveOtherMachineKeys(ctx, d.Subject, keyID); err != nil {
+			return &ProviderError{Err: err}
 		}
 		if err := q.SetDeviceAccount(ctx, db.SetDeviceAccountParams{
 			ID: d.ID, Status: string(d.Status), Subject: &d.Subject, IdpKeyID: &keyID, Version: d.Version,

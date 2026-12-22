@@ -2,15 +2,20 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: nx run deploy:certs -- <instance> <domain> [--new-ca]" >&2
+  echo "usage: nx run deploy:certs -- <instance> <domain> [--new-ca | --new-anchor | --drop-old-anchor]" >&2
+  echo "       nx run deploy:certs -- <instance> --check" >&2
   exit 2
 }
 env=${1:-}
 domain=${2:-}
-new_ca=${3:-}
+mode=${3:-}
+if [[ $domain == --check ]]; then
+  mode=--check
+  domain=check
+fi
 [[ $env =~ ^[a-z][a-z0-9-]{0,30}$ && $env != local ]] || usage
 [[ $domain =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] || usage
-[[ -z $new_ca || $new_ca == --new-ca ]] || usage
+case $mode in "" | --new-ca | --new-anchor | --drop-old-anchor | --check) ;; *) usage ;; esac
 file=${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/$env.sops.yaml
 if [[ ! -f $file ]]; then
   echo "no secrets at $file; create them first: nx run deploy:secrets -- $env" >&2
@@ -39,7 +44,61 @@ sign() {
   openssl x509 -req -in "$1.csr" -CA "$3.crt" -CAkey "$3.key" -CAcreateserial -days 730 -sha256 -extfile "$1.ext" -out "$1.crt"
 }
 
-if [[ -z $new_ca ]] && get '["pki"]["caKey"]' >ca.key && get '["tls"]["caCert"]' >ca.crt; then
+check() {
+  local name path left failed=0
+  while read -r name path; do
+    if ! get "$path" >check.crt; then
+      echo "$name: missing in $file" >&2
+      failed=1
+      continue
+    fi
+    left=$((($(date -d "$(openssl x509 -in check.crt -noout -enddate | cut -d= -f2)" +%s) - $(date +%s)) / 86400))
+    echo "$name: $left days left"
+    if ((left < 60)); then
+      echo "$name expires in less than 60 days: nx run deploy:certs, then deploy:install" >&2
+      failed=1
+    fi
+  done <<'LIST'
+server ["tls"]["serverCert"]
+instance-ca ["tls"]["caCert"]
+linkerd-issuer ["linkerd"]["issuerCert"]
+linkerd-trust-anchor ["linkerd"]["trustAnchor"]
+LIST
+  return "$failed"
+}
+
+case $mode in
+  --check)
+    check
+    exit
+    ;;
+  --new-anchor)
+    get '["linkerd"]["trustAnchor"]' >old.crt
+    if (($(grep -c "BEGIN CERTIFICATE" old.crt) != 1)); then
+      echo "a trust anchor rotation is already in progress; finish it with --drop-old-anchor" >&2
+      exit 1
+    fi
+    ca anchor root.linkerd.cluster.local
+    cat anchor.crt old.crt >bundle.crt
+    put '["linkerd"]["trustAnchor"]' bundle.crt
+    put '["linkerd"]["trustAnchorKey"]' anchor.key
+    echo "new trust anchor added next to the old one; install, restart the mesh, then run deploy:certs without options"
+    exit
+    ;;
+  --drop-old-anchor)
+    get '["linkerd"]["trustAnchor"]' | openssl x509 -out anchor.crt
+    get '["linkerd"]["issuerCert"]' >issuer.crt
+    if ! openssl verify -CAfile anchor.crt issuer.crt >/dev/null 2>&1; then
+      echo "the issuer is still signed by the old trust anchor; run deploy:certs without options and install first" >&2
+      exit 1
+    fi
+    put '["linkerd"]["trustAnchor"]' anchor.crt
+    echo "old trust anchor removed; install and restart the mesh"
+    exit
+    ;;
+esac
+
+if [[ $mode != --new-ca ]] && get '["pki"]["caKey"]' >ca.key && get '["tls"]["caCert"]' >ca.crt; then
   echo "keeping the instance CA"
 else
   ca ca "ClockWise $env CA" 0

@@ -449,11 +449,11 @@ export class Organization {
         }),
       );
       form.reset();
-      this.departments.reload();
-      this.selectedId.set(department.id);
       if (policyId) {
         await this.assignNew({ department, policyId });
       }
+      this.departments.reload();
+      this.selectedId.set(department.id);
     });
   }
 

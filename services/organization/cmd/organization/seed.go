@@ -8,6 +8,7 @@ import (
 	"encoding/base32"
 	"encoding/binary"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -68,6 +69,11 @@ func seedE2E() error {
 	if cfg.Instance != e2eInstance && os.Getenv("CLOCKWISE_TEST_DATA") != "true" {
 		return fmt.Errorf("seed-e2e runs only on instance %q or with CLOCKWISE_TEST_DATA=true, not on %q", e2eInstance, cfg.Instance)
 	}
+	flags := flag.NewFlagSet("seed-e2e", flag.ContinueOnError)
+	ownerKey := flags.String("owner-key", "", "key file of the instance owner, who registers the second factor (default: ZITADEL_KEY_FILE)")
+	if err := flags.Parse(os.Args[2:]); err != nil {
+		return err
+	}
 	values, err := env("ZITADEL_URL", "ZITADEL_KEY_FILE")
 	if err != nil {
 		return err
@@ -77,6 +83,12 @@ func seedE2E() error {
 		return err
 	}
 	provider.Instance = cfg.Instance
+	owner := provider
+	if *ownerKey != "" {
+		if owner, err = idp.Load(values["ZITADEL_URL"], *ownerKey); err != nil {
+			return err
+		}
+	}
 	keys, err := store.ParseBadgeKeys(os.Getenv("ORGANIZATION_BADGE_KEYS"))
 	if err != nil {
 		return fmt.Errorf("invalid configuration:\nORGANIZATION_BADGE_KEYS: %w", err)
@@ -94,13 +106,13 @@ func seedE2E() error {
 	if err != nil {
 		return err
 	}
-	if out.Web, err = webAccount(ctx, s, provider, out.DepartmentID, today, webLogin, "Web", managerRole, hrRole, store.AdministratorRole); err != nil {
+	if out.Web, err = webAccount(ctx, s, provider, owner, out.DepartmentID, today, webLogin, "Web", managerRole, hrRole, store.AdministratorRole); err != nil {
 		return err
 	}
-	if out.Web2, err = webAccount(ctx, s, provider, out.DepartmentID, today, web2Login, "Web2", employeeRole); err != nil {
+	if out.Web2, err = webAccount(ctx, s, provider, owner, out.DepartmentID, today, web2Login, "Web2", employeeRole); err != nil {
 		return err
 	}
-	if out.Web3, err = webAccount(ctx, s, provider, out.DepartmentID, today, web3Login, "Web3", employeeRole); err != nil {
+	if out.Web3, err = webAccount(ctx, s, provider, owner, out.DepartmentID, today, web3Login, "Web3", employeeRole); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
@@ -189,7 +201,7 @@ func employ(ctx context.Context, s *store.Store, person, department uuid.UUID, t
 	return e.ID, nil
 }
 
-func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.UUID, today organization.Date, login, lastName string, roles ...uuid.UUID) (e2eWeb, error) {
+func webAccount(ctx context.Context, s *store.Store, z, owner *idp.Zitadel, root uuid.UUID, today organization.Date, login, lastName string, roles ...uuid.UUID) (e2eWeb, error) {
 	random := make([]byte, 10)
 	if _, err := rand.Read(random); err != nil {
 		return e2eWeb{}, err
@@ -199,7 +211,7 @@ func webAccount(ctx context.Context, s *store.Store, z *idp.Zitadel, root uuid.U
 	if err != nil {
 		return e2eWeb{}, err
 	}
-	secret, err := z.RegisterTOTP(ctx, subject, func(secret string) string { return totp(secret, time.Now()) })
+	secret, err := owner.RegisterTOTP(ctx, subject, func(secret string) string { return totp(secret, time.Now()) })
 	if err != nil {
 		return e2eWeb{}, err
 	}

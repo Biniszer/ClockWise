@@ -27,11 +27,13 @@ spec:
   template:
     spec:
       restartPolicy: OnFailure
+      automountServiceAccountToken: false
       imagePullSecrets: [{ name: {{ .Values.images.pullSecret }} }]
       containers:
         - name: activate
           image: {{ include "clockwise.image" (dict "root" . "name" "organization") }}
           args: [badge-keys, activate, {{ $id | quote }}]
+          securityContext: {{- include "clockwise.containerSecurity" . | nindent 12 }}
           env:
             - { name: CLOCKWISE_INSTANCE, value: {{ .Values.instance.name }} }
             {{- include "clockwise.dbEnv" (dict "root" . "service" "organization") | nindent 12 }}

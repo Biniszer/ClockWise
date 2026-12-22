@@ -26,7 +26,7 @@ type IdentityProvider interface {
 	DeleteUser(ctx context.Context, subject string) error
 	CreateMachineUser(ctx context.Context, userID, name string) error
 	AddMachineKey(ctx context.Context, userID string, publicKeyPEM []byte) (string, error)
-	RemoveMachineKey(ctx context.Context, userID, keyID string) error
+	RemoveOtherMachineKeys(ctx context.Context, userID, keepKeyID string) error
 	DeactivateUser(ctx context.Context, userID string) error
 	ReactivateUser(ctx context.Context, userID string) error
 	UserState(ctx context.Context, userID string) (idp.UserState, error)

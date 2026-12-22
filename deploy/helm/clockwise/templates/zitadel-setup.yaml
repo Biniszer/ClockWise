@@ -1,4 +1,6 @@
 {{- $auth := include "clockwise.authUrl" . }}
+{{- $key := "organization-service-key" }}
+{{- $newKey := not (lookup "v1" "Secret" .Release.Namespace $key) }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -12,6 +14,13 @@ rules:
   - apiGroups: [""]
     resources: [configmaps]
     verbs: [create, get, delete, patch]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ $key }}]
+    verbs: [get, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -42,18 +51,29 @@ spec:
       initContainers:
         - name: setup
           image: {{ include "clockwise.image" (dict "root" . "name" "organization") }}
-          args: [zitadel-setup, --out, /out/project-id, --client-out, /out/client-id, --web-origin, {{ include "clockwise.webOrigin" . }}]
+          args: [zitadel-setup, --organization, ClockWise,{{ if $newKey }} --service-key-out, /out/organization-service.json,{{ end }} --out, /out/project-id, --client-out, /out/client-id, --web-origin, {{ include "clockwise.webOrigin" . }}]
           resources: { limits: { memory: 128Mi } }
           env:
             - { name: CLOCKWISE_INSTANCE, value: {{ .Values.instance.name }} }
             {{- include "clockwise.dbEnv" (dict "root" . "service" "organization") | nindent 12 }}
             - { name: ZITADEL_URL, value: {{ $auth }} }
             - { name: SSL_CERT_DIR, value: /etc/ssl/certs:/etc/clockwise-ca }
-            - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-adapter.json }
+            - { name: ZITADEL_KEY_FILE, value: /machinekey/clockwise-owner.json }
           volumeMounts:
             - { name: out, mountPath: /out }
             - { name: machinekey, mountPath: /machinekey, readOnly: true }
             - { name: ca, mountPath: /etc/clockwise-ca, readOnly: true }
+        {{- if $newKey }}
+        - name: replace-key
+          image: registry.k8s.io/kubectl:v1.34.2
+          args: [delete, secret, {{ $key }}, --ignore-not-found]
+          resources: { limits: { memory: 64Mi } }
+        - name: publish-key
+          image: registry.k8s.io/kubectl:v1.34.2
+          args: [create, secret, generic, {{ $key }}, --from-file=organization-service.json=/out/organization-service.json]
+          resources: { limits: { memory: 64Mi } }
+          volumeMounts: [{ name: out, mountPath: /out }]
+        {{- end }}
         - name: replace
           image: registry.k8s.io/kubectl:v1.34.2
           args: [delete, configmap, clockwise-oidc, --ignore-not-found]
@@ -77,4 +97,4 @@ spec:
         - name: ca
           configMap: { name: clockwise-ca }
         - name: machinekey
-          secret: { secretName: organization-adapter }
+          secret: { secretName: clockwise-owner }

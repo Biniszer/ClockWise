@@ -4,29 +4,34 @@ server {
     server_tokens off;
 
     location = /healthz {
+        include /etc/nginx/conf.d/security-headers.inc;
         access_log off;
         default_type text/plain;
         return 200 "ok\n";
     }
 
     location = /oidc.json {
+        include /etc/nginx/conf.d/security-headers.inc;
         default_type application/json;
         add_header Cache-Control "no-store";
         return 200 '{"authority":"${OIDC_AUTHORITY}","clientId":"${OIDC_CLIENT_ID}","projectId":"${OIDC_PROJECT_ID}"}';
     }
 
     location = /primeui.json {
+        include /etc/nginx/conf.d/security-headers.inc;
         default_type application/json;
         add_header Cache-Control "no-store";
         return 200 '{"license":"${PRIMEUI_LICENSE}"}';
     }
 
     location ~ "-[A-Za-z0-9_]{8}\.(js|css)$" {
+        include /etc/nginx/conf.d/security-headers.inc;
         add_header Cache-Control "public, max-age=31536000, immutable";
         try_files $uri =404;
     }
 
     location / {
+        include /etc/nginx/conf.d/security-headers.inc;
         add_header Cache-Control "no-cache";
         try_files $uri $uri/ /index.html;
     }

@@ -98,8 +98,8 @@ zitadel:
         Org:
           Machine:
             Machine:
-              Username: organization-adapter
-              Name: organization-adapter
+              Username: clockwise-owner
+              Name: clockwise-owner
             MachineKey:
               Type: 1
   env:
@@ -119,7 +119,7 @@ zitadel:
       ZITADEL_LOGINCLIENT_KEYFILE="/login-service-key/tls.key"
       AUDIENCE="https://${ZITADEL_EXTERNALDOMAIN}:8443"
       ZITADEL_API_URL="http://clockwise-zitadel-http:8080"
-      CUSTOM_REQUEST_HEADERS="Host:${ZITADEL_EXTERNALDOMAIN},X-Zitadel-Public-Host:${ZITADEL_EXTERNALDOMAIN}"
+      CUSTOM_REQUEST_HEADERS="Host:${ZITADEL_EXTERNALDOMAIN},X-Zitadel-Public-Host:${ZITADEL_EXTERNALDOMAIN}:8443"
   initJob:
     resources: { limits: { memory: 512Mi } }
     activeDeadlineSeconds: 900
@@ -214,5 +214,7 @@ services:
     port: 8105
     memory: 512Mi
     dbConnections: 8
+networkPolicy:
+  extraEgress: []
 secrets: {}
 hostAliases: []
