@@ -17,7 +17,12 @@ if (!proxyMemory) {
   console.error("linkerd.yaml: proxy.resources.memory.limit is required");
   process.exit(1);
 }
-const meshProxy = (doc) => ({ doc, c: { name: "linkerd-proxy", resources: { limits: { memory: proxyMemory } } }, counted: true });
+const podAnnotations = (doc) => (doc.kind === "postgresql" ? doc.spec?.podAnnotations : doc.spec?.template?.metadata?.annotations) ?? {};
+const meshProxy = (doc) => ({
+  doc,
+  c: { name: "linkerd-proxy", resources: { limits: { memory: podAnnotations(doc)["config.linkerd.io/proxy-memory-limit"] ?? proxyMemory } } },
+  counted: true,
+});
 
 const podSpec = (doc) =>
   doc.kind === "CronJob" ? doc.spec?.jobTemplate?.spec?.template?.spec
