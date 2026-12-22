@@ -14,6 +14,7 @@ export E2E_ORGANIZATION_URL=$gateway/organization
 export E2E_ATTENDANCE_URL=$gateway/attendance
 export E2E_WORKTIME_URL=$gateway/worktime
 export E2E_ADMIN_TOKEN_CMD="$organization zitadel-setup --token"
-export E2E_SEED_CMD="$organization seed-e2e"
+owner="kubectl --namespace $namespace get secret clockwise-owner -o jsonpath={.data.clockwise-owner\\\\.json}"
+export E2E_SEED_CMD="$owner | base64 -d | kubectl --namespace $namespace exec -i deploy/organization -c organization -- /organization seed-e2e --owner-key /dev/stdin"
 cd "$(dirname "$0")/../services/attendance"
 go test -tags e2e -count=1 -v -timeout 30m ./e2e "$@"

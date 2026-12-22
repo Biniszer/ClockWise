@@ -1,4 +1,10 @@
 {{- $auth := include "clockwise.authUrl" . }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,6 +17,8 @@ spec:
     metadata:
       labels: { app: web }
     spec:
+      serviceAccountName: web
+      automountServiceAccountToken: false
       imagePullSecrets: [{ name: {{ .Values.images.pullSecret }} }]
       {{- with .Values.web.placement }}
       nodeSelector: {{- toYaml . | nindent 8 }}
@@ -19,6 +27,7 @@ spec:
         - name: web
           image: {{ include "clockwise.image" (dict "root" . "name" "web") }}
           ports: [{ containerPort: {{ .Values.web.port }} }]
+          securityContext: {{- include "clockwise.containerSecurity" . | nindent 12 }}
           env:
             - { name: OIDC_AUTHORITY, value: {{ $auth | quote }} }
             - name: OIDC_CLIENT_ID
@@ -35,6 +44,12 @@ spec:
           resources:
             requests: { memory: {{ .Values.web.memory }} }
             limits: { memory: {{ .Values.web.memory }} }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: conf, mountPath: /etc/nginx/conf.d }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: conf, emptyDir: {} }
 ---
 apiVersion: v1
 kind: Service

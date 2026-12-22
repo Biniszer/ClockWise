@@ -1,0 +1,125 @@
+{{- $services := keys .Values.services | sortAlpha }}
+{{- $files := list }}
+{{- range $name := $services }}
+{{- if has (regexReplaceAll "-.*" $name "") (list "worktime" "reports") }}
+{{- $files = append $files $name }}
+{{- end }}
+{{- end }}
+{{- $envoy := dict
+  "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "envoy-gateway-system"))
+  "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "envoy")) }}
+{{- $operator := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "postgres-operator")) }}
+{{- $apps := dict "podSelector" (dict "matchExpressions" (list (dict "key" "app" "operator" "In" "values" $services))) }}
+{{- $fileApps := dict "podSelector" (dict "matchExpressions" (list (dict "key" "app" "operator" "In" "values" $files))) }}
+{{- $dbJobs := dict "podSelector" (dict "matchExpressions" (list (dict "key" "batch.kubernetes.io/job-name" "operator" "In" "values" (list "zitadel-setup" "badge-key-activate")))) }}
+{{- $bucketJob := dict "podSelector" (dict "matchLabels" (dict "batch.kubernetes.io/job-name" "rustfs-buckets")) }}
+{{- $zitadel := dict "app.kubernetes.io/name" "zitadel" "app.kubernetes.io/instance" .Release.Name }}
+{{- $login := dict "app.kubernetes.io/name" "zitadel-login" "app.kubernetes.io/instance" .Release.Name }}
+{{- $postgres := dict "cluster-name" .Values.postgres.cluster }}
+{{- $redpanda := dict "app.kubernetes.io/component" "redpanda-statefulset" "app.kubernetes.io/instance" .Release.Name }}
+{{- $redpandaJob := dict "app.kubernetes.io/component" "redpanda-post-install" "app.kubernetes.io/instance" .Release.Name }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+{{- range $name := append $services "web" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  podSelector: { matchLabels: { app: {{ $name }} } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: {{ toJson (list $envoy) }}
+      ports: [{ port: {{ eq $name "web" | ternary $.Values.web.port (index $.Values.services $name).port }} }, { port: 4143 }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: linkerd } } }]
+    {{- if ne $name "web" }}
+    - to:
+        - podSelector: {}
+        - {{ toJson $envoy }}
+    {{- with $.Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- end }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+spec:
+  podSelector: { matchLabels: {{ toJson $postgres }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from: {{ toJson (list $apps $dbJobs (dict "podSelector" (dict "matchLabels" $zitadel))) }}
+      ports: [{ port: 5432 }, { port: 4143 }]
+    - from: {{ toJson (list $operator (dict "podSelector" (dict "matchLabels" $postgres))) }}
+      ports: [{ port: 5432 }, { port: 8008 }, { port: 4143 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rustfs
+spec:
+  podSelector: { matchLabels: { app: rustfs } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: {{ toJson (list $fileApps $bucketJob) }}
+      ports: [{ port: 9000 }, { port: 4143 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zitadel
+spec:
+  podSelector: { matchLabels: {{ toJson $zitadel }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from: {{ toJson (list $envoy (dict "podSelector" (dict "matchLabels" $login))) }}
+      ports: [{ port: 8080 }, { port: 4143 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zitadel-login
+spec:
+  podSelector: { matchLabels: {{ toJson $login }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from: {{ toJson (list $envoy (dict "podSelector" (dict "matchLabels" $zitadel))) }}
+      ports: [{ port: 3000 }, { port: 4143 }]
+{{- if .Values.instance.redpanda }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redpanda
+spec:
+  podSelector: { matchLabels: {{ toJson $redpanda }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from: {{ toJson (list $apps) }}
+      ports: [{ port: 9093 }, { port: 4143 }]
+    - from: {{ toJson (list (dict "podSelector" (dict "matchLabels" $redpanda)) (dict "podSelector" (dict "matchLabels" $redpandaJob))) }}
+{{- end }}
+{{- if .Values.observability.lgtm.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: otel-lgtm
+spec:
+  podSelector: { matchLabels: { app: otel-lgtm } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: {{ toJson (list $apps) }}
+      ports: [{ port: 4318 }, { port: 4143 }]
+{{- end }}
