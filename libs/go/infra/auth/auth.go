@@ -18,7 +18,10 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const refreshInterval = time.Minute
+const (
+	refreshInterval = time.Minute
+	retryInterval   = time.Second
+)
 
 var algorithms = []jose.SignatureAlgorithm{jose.RS256, jose.ES256}
 
@@ -62,8 +65,9 @@ func (k *KeySet) key(ctx context.Context, kid string) (*jose.JSONWebKey, error) 
 		return nil, fmt.Errorf("unknown key %q", kid)
 	}
 	k.fetched = now()
-	keys, err := k.fetch(ctx)
+	keys, err := k.fetch(context.WithoutCancel(ctx))
 	if err != nil {
+		k.fetched = k.fetched.Add(retryInterval - refreshInterval)
 		return nil, err
 	}
 	k.keys = keys

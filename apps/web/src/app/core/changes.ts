@@ -110,6 +110,7 @@ export class ChangesService {
         subscriber.complete();
       });
       const run = async () => {
+        let missed = false;
         for (let attempt = 0; !abort.signal.aborted; attempt++) {
           try {
             const token = await firstValueFrom(this.oidc.getAccessToken());
@@ -133,6 +134,9 @@ export class ChangesService {
                   const personId = m.event === 'changed' ? personOf(m.data) : undefined;
                   subscriber.next(personId ? { event: m.event, personId } : { event: m.event });
                 }
+                if (m.event === 'ready' && missed) {
+                  subscriber.next({ event: 'changed' });
+                }
               }
             }
           } catch {
@@ -140,6 +144,7 @@ export class ChangesService {
               return;
             }
           }
+          missed = true;
           await new Promise((resolve) => setTimeout(resolve, backoff(attempt)));
         }
       };

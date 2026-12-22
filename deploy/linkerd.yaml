@@ -1,6 +1,7 @@
 disableHeartBeat: true
 proxy:
   nativeSidecar: true
+  shutdownGracePeriod: 5s
   resources:
     memory:
       request: 16Mi

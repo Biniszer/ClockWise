@@ -101,36 +101,35 @@ func seedE2E() error {
 	}
 	defer pool.Close()
 	s := store.New(pool, permissions.All, time.Now).WithBadgeKeys(keys)
-	today := organization.DateOf(time.Now())
-	out, err := seed(ctx, s, provider.Subject(), today)
+	root, start, err := rootDepartment(ctx, s, time.Now())
 	if err != nil {
 		return err
 	}
-	if out.Web, err = webAccount(ctx, s, provider, owner, out.DepartmentID, today, webLogin, "Web", managerRole, hrRole, store.AdministratorRole); err != nil {
+	out, err := seed(ctx, s, provider.Subject(), root, start)
+	if err != nil {
 		return err
 	}
-	if out.Web2, err = webAccount(ctx, s, provider, owner, out.DepartmentID, today, web2Login, "Web2", employeeRole); err != nil {
+	if out.Web, err = webAccount(ctx, s, provider, owner, out.DepartmentID, start, webLogin, "Web", managerRole, hrRole, store.AdministratorRole); err != nil {
 		return err
 	}
-	if out.Web3, err = webAccount(ctx, s, provider, owner, out.DepartmentID, today, web3Login, "Web3", employeeRole); err != nil {
+	if out.Web2, err = webAccount(ctx, s, provider, owner, out.DepartmentID, start, web2Login, "Web2", employeeRole); err != nil {
+		return err
+	}
+	if out.Web3, err = webAccount(ctx, s, provider, owner, out.DepartmentID, start, web3Login, "Web3", employeeRole); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
 }
 
-func seed(ctx context.Context, s *store.Store, adminSubject string, today organization.Date) (e2eSeed, error) {
-	root, err := rootDepartment(ctx, s, today)
-	if err != nil {
-		return e2eSeed{}, err
-	}
-	if err := administrator(ctx, s, adminSubject, root, today); err != nil {
+func seed(ctx context.Context, s *store.Store, adminSubject string, root uuid.UUID, start organization.Date) (e2eSeed, error) {
+	if err := administrator(ctx, s, adminSubject, root, start); err != nil {
 		return e2eSeed{}, err
 	}
 	person, err := s.CreatePerson(ctx, organization.PersonData{FirstName: "E2E", LastName: "Kiosk"})
 	if err != nil {
 		return e2eSeed{}, fmt.Errorf("create person: %w", err)
 	}
-	employment, err := employ(ctx, s, person.ID, root, today)
+	employment, err := employ(ctx, s, person.ID, root, start)
 	if err != nil {
 		return e2eSeed{}, err
 	}
@@ -152,24 +151,27 @@ func seed(ctx context.Context, s *store.Store, adminSubject string, today organi
 	}, nil
 }
 
-func rootDepartment(ctx context.Context, s *store.Store, today organization.Date) (uuid.UUID, error) {
+func rootDepartment(ctx context.Context, s *store.Store, now time.Time) (uuid.UUID, organization.Date, error) {
+	yesterday := organization.DateOf(now.AddDate(0, 0, -1))
 	all, err := s.ListDepartments(ctx)
 	if err != nil {
-		return uuid.UUID{}, fmt.Errorf("list departments: %w", err)
+		return uuid.UUID{}, yesterday, fmt.Errorf("list departments: %w", err)
 	}
-	for _, d := range all {
-		if parent, ok := d.Axes.Parent.At(today); ok && !parent.Valid {
-			return d.ID, nil
+	for _, day := range []organization.Date{yesterday, organization.DateOf(now)} {
+		for _, d := range all {
+			if parent, ok := d.Axes.Parent.At(day); ok && !parent.Valid {
+				return d.ID, day, nil
+			}
 		}
 	}
-	d, err := s.CreateDepartment(ctx, "E2E", today, organization.Opt[uuid.UUID]{}, organization.Some("Europe/Warsaw"))
+	d, err := s.CreateDepartment(ctx, "E2E", yesterday, organization.Opt[uuid.UUID]{}, organization.Some("Europe/Warsaw"))
 	if err != nil {
-		return uuid.UUID{}, fmt.Errorf("create root department: %w", err)
+		return uuid.UUID{}, yesterday, fmt.Errorf("create root department: %w", err)
 	}
-	return d.ID, nil
+	return d.ID, yesterday, nil
 }
 
-func administrator(ctx context.Context, s *store.Store, subject string, root uuid.UUID, today organization.Date) error {
+func administrator(ctx context.Context, s *store.Store, subject string, root uuid.UUID, start organization.Date) error {
 	if _, ok, err := s.PersonBySubject(ctx, subject); err != nil || ok {
 		return err
 	}
@@ -177,7 +179,7 @@ func administrator(ctx context.Context, s *store.Store, subject string, root uui
 	if err != nil {
 		return fmt.Errorf("create administrator: %w", err)
 	}
-	employment, err := employ(ctx, s, p.ID, root, today)
+	employment, err := employ(ctx, s, p.ID, root, start)
 	if err != nil {
 		return err
 	}
@@ -190,9 +192,9 @@ func administrator(ctx context.Context, s *store.Store, subject string, root uui
 	return nil
 }
 
-func employ(ctx context.Context, s *store.Store, person, department uuid.UUID, today organization.Date) (uuid.UUID, error) {
+func employ(ctx context.Context, s *store.Store, person, department uuid.UUID, start organization.Date) (uuid.UUID, error) {
 	e, _, err := s.CreateEmployment(ctx, store.EmploymentInput{
-		PersonID: person, Start: today, DepartmentID: department,
+		PersonID: person, Start: start, DepartmentID: department,
 		Fte: organization.Fte{Fraction: organization.Fraction{Numerator: 1, Denominator: 1}},
 	})
 	if err != nil {
@@ -201,7 +203,7 @@ func employ(ctx context.Context, s *store.Store, person, department uuid.UUID, t
 	return e.ID, nil
 }
 
-func webAccount(ctx context.Context, s *store.Store, z, owner *idp.Zitadel, root uuid.UUID, today organization.Date, login, lastName string, roles ...uuid.UUID) (e2eWeb, error) {
+func webAccount(ctx context.Context, s *store.Store, z, owner *idp.Zitadel, root uuid.UUID, start organization.Date, login, lastName string, roles ...uuid.UUID) (e2eWeb, error) {
 	random := make([]byte, 10)
 	if _, err := rand.Read(random); err != nil {
 		return e2eWeb{}, err
@@ -231,7 +233,7 @@ func webAccount(ctx context.Context, s *store.Store, z, owner *idp.Zitadel, root
 	if err != nil {
 		return e2eWeb{}, fmt.Errorf("create web person: %w", err)
 	}
-	employment, err := employ(ctx, s, p.ID, root, today)
+	employment, err := employ(ctx, s, p.ID, root, start)
 	if err != nil {
 		return e2eWeb{}, err
 	}
