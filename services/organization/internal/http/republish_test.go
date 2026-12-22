@@ -143,7 +143,7 @@ func TestR01RepublishPublishesTheLiveState(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := events.RepublishCommand(ctx, e.pool, seed, nil, store.Sources(), store.EnsureTopics); err != nil {
+	if err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: seed}, nil, store.Sources(), store.EnsureTopics); err != nil {
 		t.Fatal(err)
 	}
 
@@ -195,12 +195,12 @@ func TestR05RepublishOfChosenTopics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := events.RepublishCommand(ctx, e.pool, brokers, []string{"--topic", "organization.unknown"}, store.Sources(), store.EnsureTopics)
+	err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: brokers}, []string{"--topic", "organization.unknown"}, store.Sources(), store.EnsureTopics)
 	if !errors.Is(err, events.ErrUnknownTopic) {
 		t.Fatalf("unknown topic: %v", err)
 	}
 	before := ends(t, adm)
-	if err := events.RepublishCommand(ctx, e.pool, brokers, []string{"--topic", store.TopicRoles}, store.Sources(), store.EnsureTopics); err != nil {
+	if err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: brokers}, []string{"--topic", store.TopicRoles}, store.Sources(), store.EnsureTopics); err != nil {
 		t.Fatal(err)
 	}
 

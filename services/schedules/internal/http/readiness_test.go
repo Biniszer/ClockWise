@@ -93,7 +93,7 @@ func TestSC12ReadinessOutboxAndRepublish(t *testing.T) {
 	}}
 	e := newEnv(t, checks)
 	for topic, handle := range store.Handlers() {
-		consumers = append(consumers, &events.Consumer{Pool: e.pool, Brokers: []string{broker}, Topic: topic, Handle: handle, CopyKeys: store.CopyKeys[topic]})
+		consumers = append(consumers, &events.Consumer{Pool: e.pool, Kafka: events.Kafka{Brokers: []string{broker}}, Topic: topic, Handle: handle, CopyKeys: store.CopyKeys[topic]})
 	}
 	e.call("GET", "/readyz", "", nil).expect(t, http.StatusServiceUnavailable)
 	run, cancel := context.WithCancel(ctx)
@@ -122,7 +122,7 @@ func TestSC12ReadinessOutboxAndRepublish(t *testing.T) {
 	}
 
 	seed := emptyRedpanda(t)
-	if err := events.RepublishCommand(ctx, e.pool, seed, nil, store.Sources(), store.EnsureTopics); err != nil {
+	if err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: seed}, nil, store.Sources(), store.EnsureTopics); err != nil {
 		t.Fatal(err)
 	}
 	got := records(t, seed, store.TopicPlans)

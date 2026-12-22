@@ -89,7 +89,7 @@ func TestR07RepublishSendsEventsWithFlagsAndVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := events.RepublishCommand(context.Background(), e.pool, seed, nil, store.Sources(), store.EnsureTopics); err != nil {
+	if err := events.RepublishCommand(context.Background(), e.pool, events.Kafka{Brokers: seed}, nil, store.Sources(), store.EnsureTopics); err != nil {
 		t.Fatal(err)
 	}
 
@@ -178,10 +178,10 @@ func TestR11ResetRebuildsCopiesAndRemovesOrphans(t *testing.T) {
 	for topic := range store.Handlers() {
 		consumed = append(consumed, topic)
 	}
-	if err := events.ResetCommand(ctx, e.pool, seed, []string{"schedules.plans"}, consumed); !errors.Is(err, events.ErrUnknownTopic) {
+	if err := events.ResetCommand(ctx, e.pool, events.Kafka{Brokers: seed}, []string{"schedules.plans"}, consumed); !errors.Is(err, events.ErrUnknownTopic) {
 		t.Fatalf("reset of a topic not consumed here: %v", err)
 	}
-	if err := events.ResetCommand(ctx, e.pool, seed, consumed, consumed); err != nil {
+	if err := events.ResetCommand(ctx, e.pool, events.Kafka{Brokers: seed}, consumed, consumed); err != nil {
 		t.Fatal(err)
 	}
 	release := make(chan struct{})
@@ -199,7 +199,7 @@ func TestR11ResetRebuildsCopiesAndRemovesOrphans(t *testing.T) {
 				return handle(ctx, tx, batch)
 			}
 		}
-		consumers = append(consumers, &events.Consumer{Pool: e.pool, Brokers: seed, Topic: topic, Handle: gated, CopyKeys: store.CopyKeys[topic]})
+		consumers = append(consumers, &events.Consumer{Pool: e.pool, Kafka: events.Kafka{Brokers: seed}, Topic: topic, Handle: gated, CopyKeys: store.CopyKeys[topic]})
 	}
 	for _, c := range consumers {
 		go func() { _ = c.Run(run) }()

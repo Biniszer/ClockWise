@@ -292,6 +292,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     let redpanda = redpanda.start().await?;
     let brokers = format!("127.0.0.1:{port}");
+    let kafka = infra::events::Kafka::without_password(&brokers);
     let mut pg_cmd = vec![
         "-c".to_owned(),
         format!("shared_buffers={shared_buffers}"),
@@ -334,7 +335,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         (ROLES, nothing()),
         (ROLE_ASSIGNMENTS, nothing()),
     ];
-    let producer = infra::events::producer(&brokers)?;
+    let producer = infra::events::producer(&kafka)?;
     let produced = Instant::now();
     for (topic, events) in &topics {
         for chunk in events.chunks(10_000) {
@@ -393,7 +394,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         started,
         stop.clone(),
     ));
-    let (checks, tasks) = consumers::start(&pool, &brokers, &stop);
+    let (checks, tasks) = consumers::start(&pool, &kafka, &stop);
     let mut done: Vec<Option<Duration>> = vec![None; checks.len()];
     while done.iter().any(Option::is_none) {
         for (i, (_, check)) in checks.iter().enumerate() {

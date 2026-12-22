@@ -11,29 +11,46 @@ use rdkafka::client::DefaultClientContext;
 use rdkafka::config::ClientConfig;
 use rdkafka::consumer::{BaseConsumer, Consumer as _, StreamConsumer};
 use rdkafka::message::Headers;
+use rdkafka::producer::FutureRecord;
+use rdkafka::types::RDKafkaErrorCode;
 use sqlx::{PgConnection, PgPool};
 use testcontainers_modules::postgres::Postgres;
-use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
+use testcontainers_modules::testcontainers::core::{ExecCommand, IntoContainerPort, WaitFor};
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use testcontainers_modules::testcontainers::{ContainerAsync, GenericImage, ImageExt};
 use uuid::Uuid;
 
 struct Env {
     _pg: ContainerAsync<Postgres>,
-    _redpanda: ContainerAsync<GenericImage>,
+    redpanda: ContainerAsync<GenericImage>,
     pool: PgPool,
     brokers: String,
+    kafka: events::Kafka,
 }
 
 async fn env() -> Env {
+    start(false).await
+}
+
+async fn start(secured: bool) -> Env {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
         .unwrap()
         .port();
-    let redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+    let mut image = GenericImage::new("redpandadata/redpanda", "v26.2.6")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
-        .with_mapped_port(port, 9092.tcp())
+        .with_mapped_port(port, 9092.tcp());
+    if secured {
+        image = image
+            .with_env_var("RP_BOOTSTRAP_USER", "admin:admin-password:SCRAM-SHA-256")
+            .with_copy_to(
+                "/etc/redpanda/.bootstrap.yaml",
+                b"enable_sasl: true\nsuperusers: [admin]\nauto_create_topics_enabled: false\n"
+                    .to_vec(),
+            );
+    }
+    let redpanda = image
         .with_cmd([
             "redpanda".to_owned(),
             "start".to_owned(),
@@ -59,9 +76,10 @@ async fn env() -> Env {
         .unwrap();
     Env {
         _pg: pg,
-        _redpanda: redpanda,
+        redpanda,
         pool,
         brokers: format!("127.0.0.1:{port}"),
+        kafka: events::Kafka::without_password(&format!("127.0.0.1:{port}")),
     }
 }
 
@@ -106,7 +124,7 @@ fn relay(env: &Env) -> tokio::sync::oneshot::Sender<()> {
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let relay = Relay {
         pool: env.pool.clone(),
-        producer: events::producer(&env.brokers).unwrap(),
+        producer: events::producer(&env.kafka).unwrap(),
     };
     tokio::spawn(async move {
         relay
@@ -182,7 +200,7 @@ fn consume<H: Handler + 'static>(
     topic: &str,
     handler: H,
 ) -> (Arc<Consumer<H>>, tokio::sync::oneshot::Sender<()>) {
-    let mut consumer = Consumer::new(env.pool.clone(), &env.brokers, topic, handler);
+    let mut consumer = Consumer::new(env.pool.clone(), &env.kafka, topic, handler);
     consumer.retry_delays = vec![Duration::from_millis(1); 3];
     let consumer = Arc::new(consumer);
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
@@ -546,7 +564,7 @@ async fn reset_rebuilds_the_copy_and_removes_orphans() {
     let env = env().await;
     rebuild_fixture(&env, "r1", 300).await;
 
-    events::reset_offsets(&env.pool, &env.brokers, "r1", false)
+    events::reset_offsets(&env.pool, &env.kafka, "r1", false)
         .await
         .unwrap();
     let gate = Arc::new(tokio::sync::Notify::new());
@@ -590,7 +608,7 @@ async fn reset_is_refused_while_the_consumer_runs() {
     let (consumer, _stop) = consume(&env, "r2", Copying(gate, Arc::new(AtomicUsize::new(0)), 0));
     eventually("readiness", async || consumer.is_ready()).await;
 
-    let refused = events::reset_offsets(&env.pool, &env.brokers, "r2", false).await;
+    let refused = events::reset_offsets(&env.pool, &env.kafka, "r2", false).await;
 
     assert!(refused.unwrap_err().to_string().contains("running"));
     assert_eq!(
@@ -598,7 +616,7 @@ async fn reset_is_refused_while_the_consumer_runs() {
         0
     );
     assert!(
-        events::reset_offsets(&env.pool, &env.brokers, "missing", false)
+        events::reset_offsets(&env.pool, &env.kafka, "missing", false)
             .await
             .is_err()
     );
@@ -608,7 +626,7 @@ async fn reset_is_refused_while_the_consumer_runs() {
 async fn rebuild_restarts_from_the_start_when_its_keys_are_lost() {
     let env = env().await;
     rebuild_fixture(&env, "r3", 2000).await;
-    events::reset_offsets(&env.pool, &env.brokers, "r3", false)
+    events::reset_offsets(&env.pool, &env.kafka, "r3", false)
         .await
         .unwrap();
     let (_, stop) = consume(
@@ -719,7 +737,7 @@ async fn republish_keeps_the_newest_version_last_under_concurrent_writes() {
         tables: &["items"],
         page: items_page,
     }];
-    events::republish(&env.pool, &env.brokers, &sources, None)
+    events::republish(&env.pool, &env.kafka, &sources, None)
         .await
         .unwrap();
 
@@ -818,7 +836,7 @@ async fn window_reset_reads_over_the_copy_and_a_full_rebuild_removes_orphans_lat
     .await
     .unwrap();
 
-    events::reset_offsets(&env.pool, &env.brokers, "r5", true)
+    events::reset_offsets(&env.pool, &env.kafka, "r5", true)
         .await
         .unwrap();
     let gate = Arc::new(tokio::sync::Notify::new());
@@ -851,7 +869,7 @@ async fn window_reset_reads_over_the_copy_and_a_full_rebuild_removes_orphans_lat
 
     let _ = stop.send(());
     tokio::time::sleep(Duration::from_millis(200)).await;
-    events::reset_offsets(&env.pool, &env.brokers, "r5", false)
+    events::reset_offsets(&env.pool, &env.kafka, "r5", false)
         .await
         .unwrap();
     let gate = Arc::new(tokio::sync::Notify::new());
@@ -874,7 +892,7 @@ async fn window_reset_is_refused_while_the_consumer_runs() {
     let (consumer, _stop) = consume(&env, "r6", Copying(gate, Arc::new(AtomicUsize::new(0)), 0));
     eventually("readiness", async || consumer.is_ready()).await;
 
-    let refused = events::reset_offsets(&env.pool, &env.brokers, "r6", true).await;
+    let refused = events::reset_offsets(&env.pool, &env.kafka, "r6", true).await;
 
     assert!(refused.unwrap_err().to_string().contains("running"));
     assert_eq!(
@@ -928,14 +946,14 @@ async fn auto_since_is_the_latest_change_minus_the_window() {
 async fn end_offsets_follow_published_events_per_partition() {
     let env = env().await;
     assert!(
-        events::end_offsets(&env.brokers, "missing")
+        events::end_offsets(&env.kafka, "missing")
             .unwrap()
             .is_empty(),
         "a missing topic has no offsets yet"
     );
     topic(&env.brokers, "ends", 3).await;
     assert_eq!(
-        events::end_offsets(&env.brokers, "ends")
+        events::end_offsets(&env.kafka, "ends")
             .unwrap()
             .values()
             .sum::<i64>(),
@@ -950,14 +968,106 @@ async fn end_offsets_follow_published_events_per_partition() {
         count(&env.pool, "SELECT count(*) FROM outbox").await == 0
     })
     .await;
-    let ends = events::end_offsets(&env.brokers, "ends").unwrap();
+    let ends = events::end_offsets(&env.kafka, "ends").unwrap();
     assert_eq!(ends.keys().copied().collect::<Vec<_>>(), vec![0, 1, 2]);
     assert_eq!(ends.values().sum::<i64>(), 30);
     for _ in 0..20 {
         assert_eq!(
-            events::end_offsets(&env.brokers, "ends").unwrap(),
+            events::end_offsets(&env.kafka, "ends").unwrap(),
             ends,
             "every fresh client sees the same ends"
         );
     }
+}
+
+async fn rpk(env: &Env, args: &str) {
+    let command =
+        format!("rpk {args} -X user=admin -X pass=admin-password -X sasl.mechanism=SCRAM-SHA-256");
+    let mut result = env
+        .redpanda
+        .exec(ExecCommand::new(["bash", "-c", &command]))
+        .await
+        .unwrap();
+    let output = String::from_utf8(result.stdout_to_vec().await.unwrap()).unwrap();
+    assert_eq!(
+        result.exit_code().await.unwrap(),
+        Some(0),
+        "{command}: {output}"
+    );
+}
+
+#[tokio::test]
+async fn a_service_works_with_only_its_own_grants() {
+    let env = start(true).await;
+    rpk(
+        &env,
+        "security user create worktime --password secret --mechanism SCRAM-SHA-256",
+    )
+    .await;
+    for grant in [
+        "--operation create,write,describe --topic own",
+        "--operation read,describe --topic foreign",
+        "--operation write,describe --topic foreign.dlq",
+        "--operation describe --group worktime",
+    ] {
+        rpk(
+            &env,
+            &format!("security acl create --allow-principal User:worktime {grant}"),
+        )
+        .await;
+    }
+    let admin = events::Kafka::new(&env.brokers, "admin", "admin-password");
+    events::ensure_topics(&admin, &["foreign", "foreign.dlq"])
+        .await
+        .unwrap();
+    let kafka = events::Kafka::new(&env.brokers, "worktime", "secret");
+    events::ensure_topics(&kafka, &["own"]).await.unwrap();
+    assert!(
+        events::ensure_topics(&kafka, &["someone-elses"])
+            .await
+            .is_err()
+    );
+    let wrong = events::Kafka::new(&env.brokers, "worktime", "wrong");
+    let refused = tokio::task::spawn_blocking(move || events::end_offsets(&wrong, "own"));
+    assert!(refused.await.unwrap().is_err());
+
+    let owner = events::producer(&admin).unwrap();
+    for key in ["a", "poison", "b"] {
+        owner
+            .send(
+                FutureRecord::to("foreign").key(key).payload(key),
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap();
+    }
+    let mut consumer = Consumer::new(env.pool.clone(), &kafka, "foreign", Refusing);
+    consumer.retry_delays = vec![Duration::from_millis(10)];
+    let _running = tokio::spawn(async move { consumer.run(std::future::pending()).await });
+    eventually("the healthy events", async || {
+        count(&env.pool, "SELECT count(*) FROM seen").await == 2
+    })
+    .await;
+    let watched = kafka.clone();
+    let dead = tokio::task::spawn_blocking(move || events::end_offsets(&watched, "foreign.dlq"));
+    assert_eq!(dead.await.unwrap().unwrap().values().sum::<i64>(), 1);
+
+    let service = events::producer(&kafka).unwrap();
+    let own = service
+        .send(
+            FutureRecord::to("own").key("k").payload("v"),
+            Duration::from_secs(10),
+        )
+        .await;
+    assert!(own.is_ok(), "{own:?}");
+    let forged = service
+        .send(
+            FutureRecord::to("foreign").key("k").payload("v"),
+            Duration::from_secs(10),
+        )
+        .await;
+    assert_eq!(
+        forged.unwrap_err().0.rdkafka_error_code(),
+        Some(RDKafkaErrorCode::TopicAuthorizationFailed)
+    );
 }
