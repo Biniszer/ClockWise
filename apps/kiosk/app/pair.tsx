@@ -5,11 +5,16 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
+import KioskDevice from '../modules/kiosk-device';
 import { CameraGate } from '../src/CameraGate';
 import { currentPairing, pair, problemCode, sync } from '../src/kiosk';
 import { type PairingScan, readPairingQr } from '../src/pairingQr';
 
 async function pairingError(error: unknown): Promise<string> {
+  const errCode = (error as { code?: unknown }).code;
+  if (errCode === 'untrusted_ca' || errCode === 'ca_not_in_chain' || errCode === 'ca_install_failed') {
+    return 'untrusted_ca';
+  }
   const code = await problemCode(error);
   if (code === 'invalid_pairing_code' || code === 'too_many_attempts') {
     return code;
@@ -25,6 +30,11 @@ export default function PairScreen() {
   const rejected = useRef<string | null>(null);
   const pairing = useMutation({
     mutationFn: async ({ scan }: { scan: PairingScan; raw?: string }) => {
+      if (scan.ca && scan.url?.startsWith('https://')) {
+        if (!(await KioskDevice.installInstanceCa(scan.url, scan.ca))) {
+          throw Object.assign(new Error('untrusted_ca'), { code: 'untrusted_ca' });
+        }
+      }
       await pair(scan.code, scan.url);
       await sync().catch(() => 0);
     },
@@ -37,6 +47,11 @@ export default function PairScreen() {
       const code = await pairingError(e);
       if (raw && code !== 'network') {
         rejected.current = raw;
+        if (code === 'unknown') {
+          setTimeout(() => {
+            rejected.current = null;
+          }, 5000);
+        }
       }
       setError(code);
     },

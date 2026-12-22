@@ -9,6 +9,7 @@
       "invalid_pairing_code": "The code has expired, was already used or is wrong. Ask for a new code.",
       "too_many_attempts": "Too many attempts. Wait a minute and try again.",
       "network": "No network. Pairing needs a connection to the server.",
+      "untrusted_ca": "The server certificate cannot be trusted. The tablet must be in kiosk mode (device owner) and the code from the current pairing screen.",
       "unknown": "Pairing failed. Try again."
     }
   },

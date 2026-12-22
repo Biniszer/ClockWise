@@ -26,7 +26,9 @@
             "minSdkVersion": 29
           }
         }
-      ]
+      ],
+      "./plugins/release-signing",
+      "./plugins/network-security"
     ]
   }
 }

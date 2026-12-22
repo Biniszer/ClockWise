@@ -42,7 +42,7 @@ func (e env) device(name string) api.Device {
 func (e env) pairingCode(device uuid.UUID) api.PairingCode {
 	e.t.Helper()
 	c := into[api.PairingCode](e.t, e.call("POST", "/v1/devices/"+device.String()+"/pairing-code", nil).expect(e.t, http.StatusCreated))
-	expectQR(e.t, c.Qr, `{"url":"`+testPublicURL+`","code":"`+c.Code+`"}`)
+	expectQR(e.t, c.Qr, `{"url":"`+testPublicURL+`","code":"`+c.Code+`","ca":"`+testInstanceCA+`"}`)
 	return c
 }
 

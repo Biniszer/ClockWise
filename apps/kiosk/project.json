@@ -28,6 +28,11 @@
     "check": {
       "command": "nx run-many -p kiosk -t format lint typecheck test --output-style=static",
       "dependsOn": ["generate"]
+    },
+    "release": {
+      "command": "sops exec-env \"${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/local.sops.env\" apps/kiosk/release.sh",
+      "dependsOn": ["generate"],
+      "cache": false
     }
   }
 }

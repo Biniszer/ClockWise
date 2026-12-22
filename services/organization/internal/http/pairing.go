@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"sync"
 	"time"
 
@@ -14,11 +15,29 @@ import (
 )
 
 type Pairing struct {
-	Provider  store.IdentityProvider
-	Issuer    string
-	Project   string
-	PublicURL string
-	Now       func() time.Time
+	Provider   store.IdentityProvider
+	Issuer     string
+	Project    string
+	PublicURL  string
+	InstanceCA string
+	Now        func() time.Time
+}
+
+var instanceCA = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func InstanceCA(sha256 string) (string, error) {
+	if sha256 != "" && !instanceCA.MatchString(sha256) {
+		return "", errors.New("must be the SHA-256 of the instance CA certificate: 64 lowercase hex characters")
+	}
+	return sha256, nil
+}
+
+func pairingQR(url, code, ca string) ([]byte, error) {
+	return json.Marshal(struct {
+		URL  string `json:"url"`
+		Code string `json:"code"`
+		CA   string `json:"ca,omitempty"`
+	}{url, code, ca})
 }
 
 const maxFailedPairings = 20
@@ -57,10 +76,7 @@ func (a API) CreatePairingCode(w http.ResponseWriter, r *http.Request, id api.Id
 		fail(w, r, err)
 		return
 	}
-	content, err := json.Marshal(struct {
-		URL  string `json:"url"`
-		Code string `json:"code"`
-	}{a.pairing.PublicURL, code})
+	content, err := pairingQR(a.pairing.PublicURL, code, a.pairing.InstanceCA)
 	if err != nil {
 		fail(w, r, err)
 		return

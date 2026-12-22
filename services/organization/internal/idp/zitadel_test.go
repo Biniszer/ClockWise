@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-jose/go-jose/v4"
@@ -85,6 +86,9 @@ func TestCreateUserAuthenticatesWithJWTProfile(t *testing.T) {
 	}
 	if tokens != 1 {
 		t.Fatalf("%d token requests", tokens)
+	}
+	if strings.Contains(z.expires.String(), "m=") {
+		t.Fatal("token expiry follows the monotonic clock, which stops while the machine is suspended")
 	}
 }
 
