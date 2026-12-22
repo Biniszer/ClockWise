@@ -60,7 +60,7 @@ helm template envoy-gateway-crds oci://docker.io/envoyproxy/gateway-crds-helm --
 helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 \
   --namespace envoy-gateway-system --create-namespace --skip-crds --set crds.enabled=false --wait
 helm dependency update helm/clockwise
-cluster=$(helm template clockwise helm/clockwise -f "$values" -f <(chart_values) "$@" --show-only templates/postgres.yaml |
+cluster=$(helm template clockwise helm/clockwise -f "$values" -f <(chart_values) "$@" -f "$work/release.yaml" --show-only templates/postgres.yaml |
   awk '/^metadata:/ { m = 1; next } m && /^  name:/ { print $2; exit }')
 : "${cluster:?postgres.cluster not found in the rendered chart}"
 zitadel_db() {

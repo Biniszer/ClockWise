@@ -17,7 +17,7 @@ postgres:
   memory: 6Gi
   cpu: "2"
   parameters:
-    max_connections: "250"
+    max_connections: "300"
     shared_buffers: 2GB
     effective_cache_size: 4GB
     max_wal_size: 4GB
@@ -39,6 +39,7 @@ redpanda:
     podTemplate:
       annotations:
         config.linkerd.io/opaque-ports: "9093"
+        config.linkerd.io/proxy-memory-limit: 64Mi
       spec:
         nodeSelector: {}
         initContainers:
@@ -114,6 +115,11 @@ zitadel:
   login:
     resources: { limits: { memory: 512Mi } }
     nodeSelector: {}
+    customConfigmapConfig: |-
+      ZITADEL_LOGINCLIENT_KEYFILE="/login-service-key/tls.key"
+      AUDIENCE="https://${ZITADEL_EXTERNALDOMAIN}:8443"
+      ZITADEL_API_URL="http://clockwise-zitadel-http:8080"
+      CUSTOM_REQUEST_HEADERS="Host:${ZITADEL_EXTERNALDOMAIN},X-Zitadel-Public-Host:${ZITADEL_EXTERNALDOMAIN}"
   initJob:
     resources: { limits: { memory: 512Mi } }
     activeDeadlineSeconds: 900
@@ -175,19 +181,19 @@ services:
     command: [serve]
     port: 8103
     memory: 256Mi
-    dbConnections: 12
+    dbConnections: 15
   absences:
     placement: {}
     command: [serve]
     port: 8104
     memory: 256Mi
-    dbConnections: 12
+    dbConnections: 15
   reports:
     placement: {}
     command: [serve]
     port: 8106
     memory: 256Mi
-    dbConnections: 12
+    dbConnections: 15
   worktime:
     placement: {}
     command: [api]

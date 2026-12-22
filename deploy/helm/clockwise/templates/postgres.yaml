@@ -5,6 +5,8 @@ metadata:
 spec:
   teamId: {{ (split "-" .Values.postgres.cluster)._0 }}
   numberOfInstances: {{ .Values.postgres.instances }}
+  podAnnotations:
+    config.linkerd.io/proxy-memory-limit: 64Mi
   {{- with .Values.postgres.placement }}
   nodeAffinity:
     requiredDuringSchedulingIgnoredDuringExecution:
