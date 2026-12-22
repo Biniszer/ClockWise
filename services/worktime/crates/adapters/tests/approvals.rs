@@ -650,6 +650,10 @@ async fn deleted_person_leaves_closing_tombstones() {
     approve(&pool, PIOTR, json!({"items": [item(ANNA)]})).await;
     run_jobs(&pool).await;
     let mut conn = pool.acquire().await.unwrap();
+    let (republished, _) = (adapters::closings::SOURCE_CLOSINGS.page)(&mut conn, None, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(republished.len(), 1);
     copies::forget_persons(&mut conn, &[id(ANNA)])
         .await
         .unwrap();

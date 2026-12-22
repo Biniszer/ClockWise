@@ -704,6 +704,26 @@ pub async fn all_persons_changed(
     Ok(())
 }
 
+pub async fn outdated_persons_changed(
+    ex: impl PgExecutor<'_>,
+    today: civil::Date,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO dirty_persons (person_id, sources)
+         SELECT DISTINCT e.person_id, ARRAY[$2::text]
+         FROM employments_copy e JOIN persons_copy p ON p.id = e.person_id
+         LEFT JOIN time_bank b ON b.employment_id = e.id
+         WHERE b.as_of IS DISTINCT FROM $1
+            OR NOT EXISTS (SELECT 1 FROM period_norms n WHERE n.employment_id = e.id AND n.period_end >= $1)
+         ON CONFLICT DO NOTHING",
+        today.to_sqlx() as _,
+        ChangeSource::Absence.code()
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

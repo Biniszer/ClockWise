@@ -175,6 +175,7 @@ async fn migrate(config: Config) -> anyhow::Result<()> {
 
 const STATE_TOPICS: &[infra::events::Source] = &[
     adapters::settlement::SOURCE_TIME_BANK,
+    adapters::norms::SOURCE_PERIOD_NORMS,
     adapters::closings::SOURCE_CLOSINGS,
 ];
 
@@ -448,6 +449,7 @@ async fn worker_closing(config: Config) -> anyhow::Result<()> {
         &kafka,
         &[
             adapters::settlement::TOPIC_TIME_BANK,
+            adapters::norms::TOPIC_PERIOD_NORMS,
             adapters::closings::TOPIC_CLOSINGS,
         ],
     )
