@@ -73,6 +73,15 @@ func TestN01MailsGoToAdministratorsAndThePersonConcerned(t *testing.T) {
 		e.setEmail(anna.Id, bad).expectProblem(t, http.StatusBadRequest, "validation")
 	}
 
+	if _, err := e.pool.Exec(context.Background(), `UPDATE accounts SET state = 'invited' WHERE person_id = $1`, testAdmin); err != nil {
+		t.Fatal(err)
+	}
+	e.setEmail(anna.Id, "anna@example.com").expect(t, http.StatusOK)
+	e.expectMails("Zmiana adresu", "admin@example.com", "anna.nowa@example.com", "anna@example.com")
+	e.setEmail(anna.Id, "anna.nowa@example.com").expect(t, http.StatusOK)
+	e.mails()
+	e.activate(testAdmin)
+
 	grant := map[string]any{"employmentId": emp.Id, "roleId": store.AdministratorRole, "scope": organizationScope()}
 	second, _, _ := e.administrator("Drugi", production.Id)
 	c = e.challenge("POST", "/v1/role-assignments", grant)

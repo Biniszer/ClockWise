@@ -164,10 +164,17 @@ test('screen 16: a past holiday change shows the impact before saving', async ({
     await expect(button(page, 'save')).toBeDisabled();
   };
   await page.locator(`[data-date="${date}"]`).click();
-  await page.locator('[data-test=day] input[name=name]').fill('Dzień e2e');
+  const name = page.locator('[data-test=day] input[name=name]');
+  const holiday = await name.inputValue();
+  await name.fill(`Dzień e2e ${Date.now()}`);
   await page.locator('[data-test=day] button[type=submit]').click();
   await save();
   await page.locator(`[data-date="${date}"]`).click();
-  await page.locator('[data-test=day]').getByRole('button', { name: 'Usuń' }).click();
+  if (holiday && !holiday.startsWith('Dzień e2e')) {
+    await name.fill(holiday);
+    await page.locator('[data-test=day] button[type=submit]').click();
+  } else {
+    await page.locator('[data-test=day]').getByRole('button', { name: 'Usuń' }).click();
+  }
   await save();
 });

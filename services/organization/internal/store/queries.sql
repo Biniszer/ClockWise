@@ -530,7 +530,7 @@ WHERE r.permissions && sqlc.arg(permissions)::text[] AND a.scope ->> 'kind' = 'o
 SELECT c.person_id, c.email::text AS email FROM accounts c
 WHERE c.email IS NOT NULL AND (
     c.person_id = ANY (sqlc.arg(persons)::uuid[])
-    OR c.state = 'active' AND EXISTS (
+    OR c.state <> 'blocked' AND EXISTS (
         SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
         WHERE a.person_id = c.person_id AND a.scope ->> 'kind' = 'organization' AND r.permissions && sqlc.arg(permissions)::text[]))
 ORDER BY c.person_id;

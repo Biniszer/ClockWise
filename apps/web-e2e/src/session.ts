@@ -1,7 +1,7 @@
 import { workspaceRoot } from '@nx/devkit';
 import { Browser, expect, Page } from '@playwright/test';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
 
 export interface WebUser {
@@ -75,15 +75,20 @@ export async function zitadelForm(page: Page, user = web): Promise<void> {
 }
 
 async function freshTotp(user: WebUser): Promise<string> {
-  const file = join(workspaceRoot, `dist/.playwright/apps/web-e2e/totp-${user.login}`);
-  const used = existsSync(file) ? Number(readFileSync(file, 'utf8')) : 0;
-  const wait = (used + 1) * 30_000 - Date.now();
-  if (wait > 0) {
-    await new Promise((resolve) => setTimeout(resolve, wait));
+  const used = join(workspaceRoot, 'dist/.playwright/apps/web-e2e/totp');
+  mkdirSync(used, { recursive: true });
+  for (;;) {
+    const window = Math.floor(Date.now() / 30_000);
+    try {
+      writeFileSync(join(used, `${user.login}-${window}`), '', { flag: 'wx' });
+      return totp(required(user.totpSecret, 'TOTP secret'), window * 30_000);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw e;
+      }
+      await new Promise((resolve) => setTimeout(resolve, (window + 1) * 30_000 - Date.now()));
+    }
   }
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, String(Math.floor(Date.now() / 30_000)));
-  return totp(required(user.totpSecret, 'TOTP secret'));
 }
 
 export async function confirmOperation(page: Page, user = web): Promise<void> {
