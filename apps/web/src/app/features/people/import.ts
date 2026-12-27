@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, catchError, firstValueFrom, map, of, switchMap } from 'rxjs';
 
 import { DefaultService as AbsencesApi } from '../../../api/absences';
-import { DefaultService as OrganizationApi } from '../../../api/organization';
+import { DefaultService as OrganizationApi, ImportResult } from '../../../api/organization';
 import { ApiProblem } from '../../core/problems';
 import { ImportPreview, ImportPreviewView } from '../../shared/ui/import-preview';
 
@@ -14,12 +14,26 @@ export interface ImportResultView {
   updated: number;
   unchanged: number;
   accountsRequested?: number;
+  accountsError?: string;
 }
 
 export type Step = 'preview' | 'saved';
 
 export function isPreview(body: unknown): body is ImportPreviewView {
   return typeof body === 'object' && body !== null && 'rows' in body && 'counts' in body;
+}
+
+export function requestAccounts(
+  organization: Pick<OrganizationApi, 'requestAccounts'>,
+  saved: ImportResult,
+): Observable<ImportResultView> {
+  if (saved.accounts.length === 0) {
+    return of(saved);
+  }
+  return organization.requestAccounts({ accountsRequest: { accounts: saved.accounts } }).pipe(
+    map(({ requested }) => ({ ...saved, accountsRequested: requested })),
+    catchError((e: unknown) => of({ ...saved, accountsError: e instanceof ApiProblem ? e.message : String(e) })),
+  );
 }
 
 export class ImportStep {
@@ -160,6 +174,12 @@ export class ImportStep {
           >Saved: {{ r.created }} new, {{ r.updated }} changed, {{ r.unchanged }} unchanged; accounts requested:
           {{ r.accountsRequested ?? 0 }}.</p-message
         >
+        @if (r.accountsError; as message) {
+          <p-message severity="error" data-test="accounts-error" i18n="@@import.accountsFailed"
+            >The people are saved, but their accounts were not requested: {{ message }} Import the same file again to
+            retry.</p-message
+          >
+        }
       }
 
       <h2 i18n="@@import.poolTitle">Leave pools</h2>
@@ -202,12 +222,18 @@ export class PeopleImport {
   private readonly absences = inject(AbsencesApi);
   readonly createAccounts = signal(false);
   readonly persons = new ImportStep((file, acknowledgedCounts) =>
-    this.organization.importPersons({
-      file,
-      dryRun: acknowledgedCounts === undefined,
-      createAccounts: this.createAccounts(),
-      acknowledgedCounts,
-    }),
+    this.organization
+      .importPersons({
+        file,
+        dryRun: acknowledgedCounts === undefined,
+        createAccounts: this.createAccounts(),
+        acknowledgedCounts,
+      })
+      .pipe(
+        switchMap((out): Observable<unknown> =>
+          'accounts' in out ? requestAccounts(this.organization, out) : of(out),
+        ),
+      ),
   );
   readonly pools = new ImportStep((file, acknowledgedCounts) =>
     this.absences.importEntitlements({ file, dryRun: acknowledgedCounts === undefined, acknowledgedCounts }),

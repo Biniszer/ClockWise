@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/Biniszer/clockwise/services/attendance/gen/api"
 	orgv1 "github.com/Biniszer/clockwise/services/attendance/gen/proto/clockwise/organization/v1"
@@ -17,11 +18,11 @@ func TestDeviceContactsFollowKioskRequestsAndBatches(t *testing.T) {
 	e := newEnv(t, nil)
 	root := e.unit(nil)
 	quiet, busy := e.device(orgv1.DeviceStatus_DEVICE_STATUS_ACTIVE, nil), e.device(orgv1.DeviceStatus_DEVICE_STATUS_ACTIVE, nil)
-	_, adminJob := e.employee("admin", root)
+	admin, adminJob := e.employee("admin", root)
 	e.employee("staff", root)
 	role, assignment := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	e.feed(store.TopicRoles, role, &orgv1.Role{Id: role.String(), Name: "r", Permissions: []string{store.PermissionDevices}, Version: 1})
-	e.feed(store.TopicRoleAssignment, assignment, &orgv1.RoleAssignment{Id: assignment.String(), EmploymentId: adminJob.String(),
+	e.feed(store.TopicRoleAssignment, assignment, &orgv1.RoleAssignment{Id: assignment.String(), EmploymentId: adminJob.String(), PersonId: proto.String(admin.String()),
 		RoleId: role.String(), Version: 1, Scope: &orgv1.Scope{Kind: &orgv1.Scope_Organization{Organization: &orgv1.OrganizationScope{}}}})
 
 	e.clock.Store(at(8, 0).UnixNano())

@@ -45,9 +45,6 @@ spec:
       securityContext: { runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532 }
       restartPolicy: OnFailure
       imagePullSecrets: [{ name: {{ .Values.images.pullSecret }} }]
-      {{- with .Values.hostAliases }}
-      hostAliases: {{- toYaml . | nindent 8 }}
-      {{- end }}
       initContainers:
         - name: setup
           image: {{ include "clockwise.image" (dict "root" . "name" "organization") }}
@@ -55,14 +52,12 @@ spec:
           resources: { limits: { memory: 128Mi } }
           env:
             - { name: CLOCKWISE_INSTANCE, value: {{ .Values.instance.name }} }
-            {{- include "clockwise.dbEnv" (dict "root" . "service" "organization") | nindent 12 }}
             - { name: ZITADEL_URL, value: {{ $auth }} }
-            - { name: SSL_CERT_DIR, value: /etc/ssl/certs:/etc/clockwise-ca }
+            - { name: ZITADEL_INTERNAL_URL, value: "http://{{ .Release.Name }}-zitadel-http:8080" }
             - { name: ZITADEL_KEY_FILE, value: /machinekey/clockwise-owner.json }
           volumeMounts:
             - { name: out, mountPath: /out }
             - { name: machinekey, mountPath: /machinekey, readOnly: true }
-            - { name: ca, mountPath: /etc/clockwise-ca, readOnly: true }
         {{- if $newKey }}
         - name: replace-key
           image: registry.k8s.io/kubectl:v1.34.2
@@ -94,7 +89,5 @@ spec:
           resources: { limits: { memory: 64Mi } }
       volumes:
         - { name: out, emptyDir: {} }
-        - name: ca
-          configMap: { name: clockwise-ca }
         - name: machinekey
           secret: { secretName: clockwise-owner }

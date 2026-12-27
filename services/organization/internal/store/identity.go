@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,12 +49,26 @@ func (s *Store) PersonBySubject(ctx context.Context, subject string) (uuid.UUID,
 	return row.PersonID, true, nil
 }
 
+func lockAccount(ctx context.Context, q *db.Queries, id uuid.UUID) (organization.Person, error) {
+	if err := q.EnsureAccount(ctx, id); err != nil {
+		return organization.Person{}, fmt.Errorf("ensure account of %s: %w", id, err)
+	}
+	if _, err := q.LockAccount(ctx, id); err != nil {
+		return organization.Person{}, notFound("person", id, err)
+	}
+	row, err := q.GetPerson(ctx, id)
+	if err != nil {
+		return organization.Person{}, notFound("person", id, err)
+	}
+	return person(row), nil
+}
+
 func setAccount(ctx context.Context, q *db.Queries, p *organization.Person, state organization.AccountState, reason organization.Opt[string]) error {
-	p.Account, p.AccountError, p.Version = state, reason, p.Version+1
+	p.Account, p.AccountError = state, reason
 	err := q.SetAccountState(ctx, db.SetAccountStateParams{
-		ID: p.ID, AccountState: string(state), AccountError: reason.Ptr(), Version: p.Version, Login: p.Login.Ptr(),
+		PersonID: p.ID, State: string(state), Error: reason.Ptr(), Login: p.Login.Ptr(),
 	})
-	if uniqueViolation(err, "persons_login_key") {
+	if uniqueViolation(err, "accounts_login_key") {
 		return organization.ErrLoginTaken
 	}
 	if err != nil {
@@ -61,7 +77,7 @@ func setAccount(ctx context.Context, q *db.Queries, p *organization.Person, stat
 	return nil
 }
 
-func requestAccount(ctx context.Context, q *db.Queries, p *organization.Person, login string, publish func(events.Event, error) error) error {
+func requestAccount(ctx context.Context, q *db.Queries, p *organization.Person, login string) error {
 	if err := organization.CheckLogin(login); err != nil {
 		return err
 	}
@@ -85,26 +101,55 @@ func requestAccount(ctx context.Context, q *db.Queries, p *organization.Person, 
 	if p.Account == organization.AccountPending && !renamed {
 		return nil
 	}
-	if err := setAccount(ctx, q, p, organization.AccountPending, organization.Opt[string]{}); err != nil {
-		return err
-	}
-	return publish(personEvent(*p))
+	return setAccount(ctx, q, p, organization.AccountPending, organization.Opt[string]{})
 }
 
-func (s *Store) RequestAccount(ctx context.Context, id uuid.UUID, version int64, login string) (organization.Person, error) {
+func (s *Store) RequestAccount(ctx context.Context, id uuid.UUID, version int64, login string) (organization.Person, bool, error) {
 	var p organization.Person
-	err := s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
-		row, err := q.LockPerson(ctx, id)
-		if err != nil {
-			return notFound("person", id, err)
-		}
-		if err := checkVersion(row.Version, version); err != nil {
+	changed := false
+	err := s.inTx(ctx, func(q *db.Queries, _ func(events.Event, error) error) error {
+		var err error
+		if p, err = lockAccount(ctx, q, id); err != nil {
 			return err
 		}
-		p = person(row)
-		return requestAccount(ctx, q, &p, login, publish)
+		if err := checkVersion(p.Version, version); err != nil {
+			return err
+		}
+		before := p
+		err = requestAccount(ctx, q, &p, login)
+		changed = p != before
+		return err
 	})
-	return p, err
+	return p, changed, err
+}
+
+type AccountRequest struct {
+	PersonID uuid.UUID
+	Login    string
+}
+
+func (s *Store) RequestAccounts(ctx context.Context, requests []AccountRequest) (int, error) {
+	requested := 0
+	requests = slices.SortedFunc(slices.Values(requests), func(a, b AccountRequest) int {
+		return strings.Compare(a.PersonID.String(), b.PersonID.String())
+	})
+	err := s.inTx(ctx, func(q *db.Queries, _ func(events.Event, error) error) error {
+		for _, r := range requests {
+			p, err := lockAccount(ctx, q, r.PersonID)
+			if err != nil {
+				return err
+			}
+			before := p.Account
+			if err := requestAccount(ctx, q, &p, r.Login); err != nil {
+				return fmt.Errorf("account of %s: %w", r.PersonID, err)
+			}
+			if before != p.Account {
+				requested++
+			}
+		}
+		return nil
+	})
+	return requested, err
 }
 
 func retryAt(attempts int32, now time.Time) time.Time {
@@ -132,15 +177,17 @@ func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvide
 		case job.Kind == "deactivate_device":
 			return s.deactivateDevice(ctx, q, job, provider)
 		case job.Kind == "sync_block":
-			return s.syncBlock(ctx, q, job, provider, publish)
+			return s.syncBlock(ctx, q, job, provider)
 		case job.PersonID == nil:
 			return q.DeleteIdpJob(ctx, job.ID)
 		}
-		row, err := q.LockPerson(ctx, *job.PersonID)
-		if err != nil {
-			return notFound("person", *job.PersonID, err)
+		p, err := lockAccount(ctx, q, *job.PersonID)
+		if errors.Is(err, organization.ErrNotFound) {
+			return q.DeleteIdpJob(ctx, job.ID)
 		}
-		p := person(row)
+		if err != nil {
+			return err
+		}
 		subject, err := provider.CreateUser(ctx, idp.NewUser{Login: p.Login.Value, FirstName: p.FirstName, LastName: p.LastName, Email: p.Email.Ptr()})
 		var refused interface{ Permanent() bool }
 		switch {
@@ -148,10 +195,7 @@ func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvide
 			if err := q.DeleteIdpJob(ctx, job.ID); err != nil {
 				return fmt.Errorf("drop identity job: %w", err)
 			}
-			if err := setAccount(ctx, q, &p, organization.AccountFailed, organization.Some(err.Error())); err != nil {
-				return err
-			}
-			return publish(personEvent(p))
+			return setAccount(ctx, q, &p, organization.AccountFailed, organization.Some(err.Error()))
 		case err != nil:
 			reason := err.Error()
 			return q.RetryIdpJob(ctx, db.RetryIdpJobParams{
@@ -162,9 +206,6 @@ func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvide
 			return fmt.Errorf("drop identity job: %w", err)
 		}
 		if err := setAccount(ctx, q, &p, organization.AccountInvited, organization.Opt[string]{}); err != nil {
-			return err
-		}
-		if err := publish(personEvent(p)); err != nil {
 			return err
 		}
 		return addIdentity(ctx, q, publish, p.ID, subject)
@@ -198,8 +239,8 @@ func publishIdentities(ctx context.Context, q *db.Queries, publish func(events.E
 
 func (s *Store) AddIdentity(ctx context.Context, person uuid.UUID, subject string) error {
 	return s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
-		if _, err := q.LockPerson(ctx, person); err != nil {
-			return notFound("person", person, err)
+		if _, err := lockAccount(ctx, q, person); err != nil {
+			return err
 		}
 		return addIdentity(ctx, q, publish, person, subject)
 	})
@@ -262,7 +303,7 @@ func (s *Store) Bootstrap(ctx context.Context, in BootstrapInput) (organization.
 			return err
 		}
 		a := organization.RoleAssignment{
-			ID: newID(), EmploymentID: e.ID, RoleID: AdministratorRole, Version: 1,
+			ID: newID(), EmploymentID: e.ID, PersonID: p.ID, RoleID: AdministratorRole, Version: 1,
 			Scope: organization.Scope{Kind: organization.ScopeOrganization},
 		}
 		scope, err := json.Marshal(a.Scope)
@@ -270,14 +311,17 @@ func (s *Store) Bootstrap(ctx context.Context, in BootstrapInput) (organization.
 			return fmt.Errorf("encode scope: %w", err)
 		}
 		if err := q.InsertRoleAssignment(ctx, db.InsertRoleAssignmentParams{
-			ID: a.ID, EmploymentID: e.ID, RoleID: a.RoleID, Scope: scope, Version: a.Version,
+			ID: a.ID, EmploymentID: e.ID, PersonID: p.ID, RoleID: a.RoleID, Scope: scope, Version: a.Version,
 		}); err != nil {
 			return fmt.Errorf("insert role assignment: %w", err)
 		}
-		if err := publish(roleAssignmentEvent(a)); err != nil {
+		if err := publish(RoleAssignmentEvent(a)); err != nil {
 			return err
 		}
-		return requestAccount(ctx, q, &p, in.Login, publish)
+		if err := q.EnsureAccount(ctx, p.ID); err != nil {
+			return fmt.Errorf("ensure account: %w", err)
+		}
+		return requestAccount(ctx, q, &p, in.Login)
 	})
 	return p, err
 }
@@ -374,11 +418,10 @@ func (s *Store) SetAccountBlocked(ctx context.Context, id uuid.UUID, blocked boo
 	var p organization.Person
 	changed := false
 	err := s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
-		row, err := q.LockPerson(ctx, id)
-		if err != nil {
-			return notFound("person", id, err)
+		var err error
+		if p, err = lockAccount(ctx, q, id); err != nil {
+			return err
 		}
-		p = person(row)
 		next := organization.AccountInvited
 		switch {
 		case blocked && p.Account == organization.AccountBlocked, !blocked && p.Account != organization.AccountBlocked:
@@ -390,9 +433,6 @@ func (s *Store) SetAccountBlocked(ctx context.Context, id uuid.UUID, blocked boo
 		}
 		changed = true
 		if err := setAccount(ctx, q, &p, next, organization.Opt[string]{}); err != nil {
-			return err
-		}
-		if err := publish(personEvent(p)); err != nil {
 			return err
 		}
 		if err := publishIdentities(ctx, q, publish, p.ID); err != nil {
@@ -413,18 +453,17 @@ func (s *Store) SetAccountBlocked(ctx context.Context, id uuid.UUID, blocked boo
 	return p, changed, err
 }
 
-func (s *Store) syncBlock(ctx context.Context, q *db.Queries, job db.IdpJob, provider IdentityProvider, publish func(events.Event, error) error) error {
+func (s *Store) syncBlock(ctx context.Context, q *db.Queries, job db.IdpJob, provider IdentityProvider) error {
 	if job.PersonID == nil {
 		return q.DeleteIdpJob(ctx, job.ID)
 	}
-	row, err := q.LockPerson(ctx, *job.PersonID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	p, err := lockAccount(ctx, q, *job.PersonID)
+	if errors.Is(err, organization.ErrNotFound) {
 		return q.DeleteIdpJob(ctx, job.ID)
 	}
 	if err != nil {
-		return fmt.Errorf("lock person: %w", err)
+		return err
 	}
-	p := person(row)
 	subjects, err := q.SubjectsOfPerson(ctx, p.ID)
 	if err != nil {
 		return fmt.Errorf("load identities: %w", err)
@@ -448,10 +487,7 @@ func (s *Store) syncBlock(ctx context.Context, q *db.Queries, job db.IdpJob, pro
 	if !active || p.Account != organization.AccountInvited {
 		return nil
 	}
-	if err := setAccount(ctx, q, &p, organization.AccountActive, organization.Opt[string]{}); err != nil {
-		return err
-	}
-	return publish(personEvent(p))
+	return setAccount(ctx, q, &p, organization.AccountActive, organization.Opt[string]{})
 }
 
 func syncSubject(ctx context.Context, provider IdentityProvider, subject string, blocked bool) (bool, error) {
@@ -486,19 +522,15 @@ func (s *Store) ActivateInvitedAccounts(ctx context.Context, provider IdentityPr
 		if !idp.Activated(methods) {
 			continue
 		}
-		errs = append(errs, s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
-			row, err := q.LockPerson(ctx, r.PersonID)
-			if err != nil {
-				return notFound("person", r.PersonID, err)
-			}
-			p := person(row)
-			if p.Account != organization.AccountInvited {
+		errs = append(errs, s.inTx(ctx, func(q *db.Queries, _ func(events.Event, error) error) error {
+			p, err := lockAccount(ctx, q, r.PersonID)
+			if errors.Is(err, organization.ErrNotFound) || err == nil && p.Account != organization.AccountInvited {
 				return nil
 			}
-			if err := setAccount(ctx, q, &p, organization.AccountActive, organization.Opt[string]{}); err != nil {
+			if err != nil {
 				return err
 			}
-			return publish(personEvent(p))
+			return setAccount(ctx, q, &p, organization.AccountActive, organization.Opt[string]{})
 		}))
 	}
 	return errors.Join(errs...)

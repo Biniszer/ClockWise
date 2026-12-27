@@ -48,8 +48,8 @@ WHERE roles_copy.version < EXCLUDED.version;
 DELETE FROM roles_copy WHERE id = $1;
 
 -- name: UpsertRoleAssignment :exec
-INSERT INTO role_assignments_copy (id, employment_id, role_id, scope, version) VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (id) DO UPDATE SET employment_id = EXCLUDED.employment_id, role_id = EXCLUDED.role_id,
+INSERT INTO role_assignments_copy (id, employment_id, person_id, role_id, scope, version) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (id) DO UPDATE SET employment_id = EXCLUDED.employment_id, person_id = EXCLUDED.person_id, role_id = EXCLUDED.role_id,
     scope = EXCLUDED.scope, version = EXCLUDED.version
 WHERE role_assignments_copy.version < EXCLUDED.version;
 
@@ -82,7 +82,7 @@ SELECT a.employment_id, a.scope, r.permissions
 FROM role_assignments_copy a
 JOIN roles_copy r ON r.id = a.role_id
 JOIN employments_copy e ON e.id = a.employment_id
-WHERE e.person_id = $1;
+WHERE e.person_id = $1 AND a.person_id = e.person_id;
 
 -- name: InsertTemplate :one
 INSERT INTO templates (id, owner_id, name, shared, definition) VALUES ($1, $2, $3, $4, $5) RETURNING *;

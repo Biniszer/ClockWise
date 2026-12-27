@@ -933,16 +933,46 @@ func (a API) RequestPersonAccount(w http.ResponseWriter, r *http.Request, id api
 		fail(w, r, err)
 		return
 	}
-	p, err := a.store.RequestAccount(r.Context(), id, version, in.Login)
+	p, changed, err := a.store.RequestAccount(r.Context(), id, version, in.Login)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	status := http.StatusAccepted
-	if p.Version == version {
-		status = http.StatusOK
+	reply(w, accepted(changed), p.Version, toPerson(p))
+}
+
+func accepted(changed bool) int {
+	if changed {
+		return http.StatusAccepted
 	}
-	reply(w, status, p.Version, toPerson(p))
+	return http.StatusOK
+}
+
+func (a API) RequestAccounts(w http.ResponseWriter, r *http.Request) {
+	if err := a.organizationWide(r, "person.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, organization.ImportMaxBytes)
+	var in api.AccountsRequest
+	if err := decode(r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	if len(in.Accounts) == 0 || len(in.Accounts) > organization.ImportMaxRows {
+		fail(w, r, &organization.InvalidError{Reason: fmt.Sprintf("accounts takes 1 to %d items", organization.ImportMaxRows)})
+		return
+	}
+	requests := make([]store.AccountRequest, 0, len(in.Accounts))
+	for _, x := range in.Accounts {
+		requests = append(requests, store.AccountRequest{PersonID: x.PersonId, Login: x.Login})
+	}
+	requested, err := a.store.RequestAccounts(r.Context(), requests)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusAccepted, 0, api.AccountsRequested{Requested: requested})
 }
 
 func (a API) BlockPersonAccount(w http.ResponseWriter, r *http.Request, id api.Id) {
@@ -963,11 +993,7 @@ func (a API) setAccountBlocked(w http.ResponseWriter, r *http.Request, id uuid.U
 		fail(w, r, err)
 		return
 	}
-	status := http.StatusOK
-	if changed {
-		status = http.StatusAccepted
-	}
-	reply(w, status, p.Version, toPerson(p))
+	reply(w, accepted(changed), p.Version, toPerson(p))
 }
 
 func (a API) DeletePerson(w http.ResponseWriter, r *http.Request, id api.Id, params api.DeletePersonParams) {

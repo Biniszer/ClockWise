@@ -253,7 +253,7 @@ func (e env) grant(employment uuid.UUID, sc *orgv1.Scope, permissions ...string)
 	role := uuid.Must(uuid.NewV7())
 	e.feed(store.TopicRoles, role, &orgv1.Role{Id: role.String(), Name: "r", Permissions: permissions, Version: 1})
 	id := uuid.Must(uuid.NewV7())
-	e.feed(store.TopicRoleAssignment, id, &orgv1.RoleAssignment{Id: id.String(), EmploymentId: employment.String(), RoleId: role.String(), Scope: sc, Version: 1})
+	e.feed(store.TopicRoleAssignment, id, &orgv1.RoleAssignment{Id: id.String(), EmploymentId: employment.String(), PersonId: proto.String(e.holder(employment).String()), RoleId: role.String(), Scope: sc, Version: 1})
 }
 
 func organizationScope() *orgv1.Scope {
@@ -349,4 +349,13 @@ func (e env) feedKey(topic, key string, payload []byte) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+}
+
+func (e env) holder(employment uuid.UUID) uuid.UUID {
+	e.t.Helper()
+	var person uuid.UUID
+	if err := e.pool.QueryRow(context.Background(), `SELECT person_id FROM employments_copy WHERE id = $1`, employment).Scan(&person); err != nil {
+		e.t.Fatal(err)
+	}
+	return person
 }

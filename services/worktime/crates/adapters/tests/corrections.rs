@@ -73,6 +73,11 @@ async fn employment(pool: &PgPool, person: u128, emp: u128, axis: Vec<(Date, Opt
 
 async fn grant(pool: &PgPool, assignment: u128, emp: u128, role: u128, scope: Scope) {
     let mut conn = pool.acquire().await.unwrap();
+    let person = sqlx::query_scalar("SELECT person_id FROM employments_copy WHERE id = $1")
+        .bind(id(emp))
+        .fetch_optional(pool)
+        .await
+        .unwrap();
     copies::upsert_role_assignments(
         &mut conn,
         &[Versioned {
@@ -80,6 +85,7 @@ async fn grant(pool: &PgPool, assignment: u128, emp: u128, role: u128, scope: Sc
             value: RoleAssignment {
                 id: id(assignment),
                 employment: id(emp),
+                person,
                 role: id(role),
                 scope,
             },

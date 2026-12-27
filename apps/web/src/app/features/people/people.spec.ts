@@ -2,7 +2,7 @@ import { firstValueFrom, of, throwError } from 'rxjs';
 
 import { DefaultService as OrganizationApi } from '../../../api/organization';
 import { ApiProblem } from '../../core/problems';
-import { ImportStep } from './import';
+import { ImportStep, requestAccounts } from './import';
 import { personsOf } from './people';
 import { parseFraction, valueOn } from './person';
 
@@ -88,5 +88,22 @@ describe('ImportStep', () => {
     await step.check();
     await step.save();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('requestAccounts', () => {
+  const saved = { created: 1, updated: 0, unchanged: 0, accounts: [{ personId: 'p', login: 'jan' }] };
+
+  it('requests the accounts of a saved import and keeps the import when that fails', async () => {
+    const ok = { requestAccounts: () => of({ requested: 1 }) } as unknown as OrganizationApi;
+    expect((await firstValueFrom(requestAccounts(ok, saved))).accountsRequested).toBe(1);
+
+    const refused = {
+      requestAccounts: () => throwError(() => new ApiProblem(422, 'login_taken', undefined, 'taken')),
+    } as unknown as OrganizationApi;
+    const out = await firstValueFrom(requestAccounts(refused, saved));
+    expect(out.created).toBe(1);
+    expect(out.accountsRequested).toBeUndefined();
+    expect(out.accountsError).toBeTruthy();
   });
 });

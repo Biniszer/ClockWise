@@ -112,8 +112,22 @@ func TestA23ImportPreviewsThenSavesAllOrNothing(t *testing.T) {
 	fields := acknowledged(p.Counts)
 	fields["createAccounts"] = "true"
 	result := into[api.ImportResult](t, e.upload("/v1/imports/persons", good, fields).expect(t, http.StatusOK))
-	if result != (api.ImportResult{Created: 1, Updated: 1, AccountsRequested: 1}) {
+	if result.Created != 1 || result.Updated != 1 || result.Unchanged != 0 || len(result.Accounts) != 1 || result.Accounts[0].Login != "jan.nowy" {
 		t.Fatalf("result = %+v", result)
+	}
+	employee := e.login(existing.Id)
+	employee.call("POST", "/v1/accounts", map[string]any{"accounts": result.Accounts}).expectProblem(t, http.StatusForbidden, "forbidden")
+	e.call("POST", "/v1/accounts", map[string]any{"accounts": []any{}}).expectProblem(t, http.StatusBadRequest, "validation")
+	for _, want := range []int{1, 0} {
+		got := into[api.AccountsRequested](t, e.call("POST", "/v1/accounts", map[string]any{"accounts": result.Accounts}).expect(t, http.StatusAccepted))
+		if got.Requested != want {
+			t.Fatalf("requested %d accounts, want %d", got.Requested, want)
+		}
+	}
+	taken := []byte(importHeader + "E2,Anna,Zmieniona,jan.nowy,,Zakład,2026-01-01,,0.5\n")
+	p = into[api.ImportPreview](t, e.upload("/v1/imports/persons?dryRun=true", taken, map[string]string{"createAccounts": "true"}).expect(t, http.StatusOK))
+	if p.Counts.Error != 1 || p.Rows[0].Errors[0] != (api.ImportFieldError{Field: "login", Code: "login_taken"}) {
+		t.Fatalf("taken login = %+v", p)
 	}
 	created := into[api.PersonPage](t, e.call("GET", "/v1/persons?q=Nowy", nil).expect(t, http.StatusOK)).Items
 	if len(created) != 1 || created[0].AccountState != api.PersonAccountStatePending || *created[0].Login != "jan.nowy" {
@@ -121,7 +135,7 @@ func TestA23ImportPreviewsThenSavesAllOrNothing(t *testing.T) {
 	}
 
 	again := into[api.ImportResult](t, e.upload("/v1/imports/persons", good, acknowledged(api.ImportCounts{Unchanged: 2})).expect(t, http.StatusOK))
-	if again != (api.ImportResult{Unchanged: 2}) {
+	if again.Unchanged != 2 || again.Created+again.Updated+len(again.Accounts) != 0 {
 		t.Fatalf("again = %+v", again)
 	}
 
@@ -159,5 +173,5 @@ func TestA23ImportPreviewsThenSavesAllOrNothing(t *testing.T) {
 	e.upload("/v1/imports/persons?dryRun=true", []byte("firstName\nJan\n"), nil).expectProblem(t, http.StatusBadRequest, "validation")
 	e.upload("/v1/imports/persons?dryRun=true", bytes.Repeat([]byte("x"), 5<<20+1), nil).
 		expectProblem(t, http.StatusRequestEntityTooLarge, "import_too_large")
-	e.login(existing.Id).upload("/v1/imports/persons?dryRun=true", good, nil).expectProblem(t, http.StatusForbidden, "forbidden")
+	employee.upload("/v1/imports/persons?dryRun=true", good, nil).expectProblem(t, http.StatusForbidden, "forbidden")
 }

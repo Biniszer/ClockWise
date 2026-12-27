@@ -32,7 +32,7 @@ const contribute = (budget, doc, container) => {
 for (const doc of docs.filter((d) => d.kind === "Deployment")) {
   for (const container of containersOf(doc)) {
     if (!container.env?.some((env) => env.name === "DATABASE_URL")) continue;
-    const budget = container.env.find((env) => /^[A-Z]+_DB_CONNECTIONS_MAX$/.test(env.name))?.value;
+    const budget = container.env.find((env) => /^[A-Z_]+_DB_CONNECTIONS_MAX$/.test(env.name))?.value;
     const label = `Deployment/${doc.metadata?.name}: ${container.name}`;
     if (budget === undefined) errors.push(`no *_DB_CONNECTIONS_MAX: ${label}`);
     else contribute(Number(budget), doc, container.name);

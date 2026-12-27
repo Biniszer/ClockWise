@@ -58,14 +58,6 @@ func audit(ctx context.Context, q *db.Queries, kind string, target uuid.UUID, su
 	return nil
 }
 
-func assignmentAudit(ctx context.Context, q *db.Queries, employment, target uuid.UUID, before, after any) error {
-	e, err := q.GetEmployment(ctx, employment)
-	if err != nil {
-		return notFound("employment", employment, err)
-	}
-	return audit(ctx, q, "assignment", target, &e.PersonID, before, after)
-}
-
 func (s *Store) ListAudit(ctx context.Context, person *uuid.UUID, page Page) ([]AuditEntry, string, error) {
 	before, err := afterID(page.Cursor)
 	if err != nil {

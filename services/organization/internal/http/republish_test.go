@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
+	"github.com/Biniszer/clockwise/services/organization/migrations"
 )
 
 var liveKeys = map[string]string{
@@ -30,6 +32,17 @@ var liveKeys = map[string]string{
 	store.TopicDevices:         `SELECT count(*) FROM devices`,
 }
 
+var allTopics = append(slices.Clone(store.Topics), store.AccessTopics...)
+
+func allSources() []events.Source { return append(store.Sources(), store.AccessSources()...) }
+
+func (e env) republish(ctx context.Context, seed []string, args ...string) error {
+	return errors.Join(
+		events.RepublishCommand(ctx, e.pools[migrations.APIRole], events.Kafka{Brokers: seed}, args, store.Sources(), store.EnsureTopics(store.Topics)),
+		events.RepublishCommand(ctx, e.pools[migrations.AccessRole], events.Kafka{Brokers: seed}, args, store.AccessSources(), store.EnsureTopics(store.AccessTopics)),
+	)
+}
+
 func admin(t *testing.T, seed []string) (*kgo.Client, *kadm.Client) {
 	t.Helper()
 	client, err := kgo.NewClient(kgo.SeedBrokers(seed...))
@@ -42,7 +55,7 @@ func admin(t *testing.T, seed []string) (*kgo.Client, *kadm.Client) {
 
 func ends(t *testing.T, adm *kadm.Client) map[string]map[int32]int64 {
 	t.Helper()
-	listed, err := adm.ListEndOffsets(context.Background(), store.Topics...)
+	listed, err := adm.ListEndOffsets(context.Background(), allTopics...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +113,7 @@ func between(t *testing.T, seed []string, from, to map[string]map[int32]int64) m
 func (e env) lastPublished() map[string]map[string][]byte {
 	e.t.Helper()
 	out := map[string]map[string][]byte{}
-	for _, topic := range store.Topics {
+	for _, topic := range allTopics {
 		out[topic] = map[string][]byte{}
 		for _, p := range e.outbox(topic) {
 			out[topic][p.key] = p.payload
@@ -120,7 +133,7 @@ func TestR01RepublishPublishesTheLiveState(t *testing.T) {
 	_, _, production := e.tree()
 	anna := e.person("Anna", nil)
 	emp := e.employment(anna.Id, production.Id, "2026-01-01", nil, full())
-	if err := e.store.AddIdentity(ctx, anna.Id, "anna-subject"); err != nil {
+	if err := e.access.AddIdentity(ctx, anna.Id, "anna-subject"); err != nil {
 		t.Fatal(err)
 	}
 	e.issue(anna.Id, "plastic")
@@ -138,12 +151,13 @@ func TestR01RepublishPublishesTheLiveState(t *testing.T) {
 	if err := e.store.DeletePerson(ctx, gone.Id, gone.Version); err != nil {
 		t.Fatal(err)
 	}
+	e.finishDeletions()
 	expected := e.lastPublished()
-	if _, err := e.pool.Exec(ctx, `DELETE FROM outbox`); err != nil {
+	if _, err := e.pool.Exec(ctx, `DELETE FROM public.outbox; DELETE FROM access.outbox`); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: seed}, nil, store.Sources(), store.EnsureTopics); err != nil {
+	if err := e.republish(ctx, seed); err != nil {
 		t.Fatal(err)
 	}
 
@@ -188,19 +202,19 @@ func TestR05RepublishOfChosenTopics(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	client, adm := admin(t, brokers)
-	if err := store.EnsureTopics(ctx, client); err != nil {
+	if err := store.EnsureTopics(allTopics)(ctx, client); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.pool.Exec(ctx, `DELETE FROM outbox`); err != nil {
+	if _, err := e.pool.Exec(ctx, `DELETE FROM public.outbox; DELETE FROM access.outbox`); err != nil {
 		t.Fatal(err)
 	}
 
-	err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: brokers}, []string{"--topic", "organization.unknown"}, store.Sources(), store.EnsureTopics)
+	err := events.RepublishCommand(ctx, e.pools[migrations.APIRole], events.Kafka{Brokers: brokers}, []string{"--topic", store.TopicRoles}, store.Sources(), store.EnsureTopics(store.Topics))
 	if !errors.Is(err, events.ErrUnknownTopic) {
 		t.Fatalf("unknown topic: %v", err)
 	}
 	before := ends(t, adm)
-	if err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: brokers}, []string{"--topic", store.TopicRoles}, store.Sources(), store.EnsureTopics); err != nil {
+	if err := events.RepublishCommand(ctx, e.pools[migrations.AccessRole], events.Kafka{Brokers: brokers}, []string{"--topic", store.TopicRoles}, store.AccessSources(), store.EnsureTopics(store.AccessTopics)); err != nil {
 		t.Fatal(err)
 	}
 

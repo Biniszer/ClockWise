@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -39,9 +40,9 @@ type ImportedRow struct {
 }
 
 type ImportOutcome struct {
-	Rows              []ImportedRow
-	Counts            ImportCounts
-	AccountsRequested int
+	Rows     []ImportedRow
+	Counts   ImportCounts
+	Accounts []AccountRequest
 }
 
 type ImportOptions struct {
@@ -137,12 +138,12 @@ func (s *Store) importRow(ctx context.Context, q *db.Queries, publish func(event
 		return fail("employeeNumber", err)
 	}
 	if r.Login != "" && opt.CreateAccounts && !p.Account.HasAccount() {
-		before := p.Account
-		if err := requestAccount(ctx, q, &p, r.Login, publish); err != nil {
+		if err := freeLogin(ctx, q, p.ID, r.Login, out.Accounts); err != nil {
 			return fail("login", err)
 		}
-		if before != p.Account {
-			out.AccountsRequested++
+		claimed := slices.ContainsFunc(out.Accounts, func(c AccountRequest) bool { return c.PersonID == p.ID })
+		if !claimed && (p.Account != organization.AccountPending || p.Login.Value != r.Login) {
+			out.Accounts = append(out.Accounts, AccountRequest{PersonID: p.ID, Login: r.Login})
 			changes = append(changes, "account")
 		}
 	} else if r.Login != "" && p.Account.HasAccount() && p.Login.Value != r.Login {
@@ -164,9 +165,28 @@ func (s *Store) importRow(ctx context.Context, q *db.Queries, publish func(event
 	return nil
 }
 
+func freeLogin(ctx context.Context, q *db.Queries, person uuid.UUID, login string, claimed []AccountRequest) error {
+	if err := organization.CheckLogin(login); err != nil {
+		return err
+	}
+	for _, c := range claimed {
+		if (c.Login == login) != (c.PersonID == person) {
+			return organization.ErrLoginTaken
+		}
+	}
+	taken, err := q.LoginTaken(ctx, db.LoginTakenParams{Login: login, PersonID: person})
+	if err != nil {
+		return fmt.Errorf("check login: %w", err)
+	}
+	if taken {
+		return organization.ErrLoginTaken
+	}
+	return nil
+}
+
 func importPerson(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, r organization.ImportRow) (
 	organization.Person, bool, []string, error) {
-	row, err := q.LockPersonByEmployeeNumber(ctx, &r.EmployeeNumber)
+	id, err := q.LockPersonByEmployeeNumber(ctx, &r.EmployeeNumber)
 	if errors.Is(err, pgx.ErrNoRows) {
 		data, err := organization.CheckPersonData(organization.PersonData{
 			FirstName: r.FirstName, LastName: r.LastName, Email: emailOf(r, organization.Opt[string]{}),
@@ -191,7 +211,13 @@ func importPerson(ctx context.Context, q *db.Queries, publish func(events.Event,
 	if err != nil {
 		return organization.Person{}, false, nil, fmt.Errorf("load person %s: %w", r.EmployeeNumber, err)
 	}
-	p := person(row)
+	p, err := lockPerson(ctx, q, id)
+	if errors.Is(err, organization.ErrNotFound) {
+		return organization.Person{}, false, nil, organization.ErrEmployeeNumberTaken
+	}
+	if err != nil {
+		return organization.Person{}, false, nil, err
+	}
 	data, err := organization.CheckPersonData(organization.PersonData{
 		FirstName: r.FirstName, LastName: r.LastName, Email: emailOf(r, p.Email), EmployeeNumber: p.EmployeeNumber,
 	})
@@ -303,15 +329,15 @@ func (s *Store) importInSavepoint(ctx context.Context, tx pgx.Tx, r organization
 		if err != nil {
 			return err
 		}
-		return events.Enqueue(ctx, sp, e)
+		return enqueue(ctx, sp, e)
 	}
-	requested := out.AccountsRequested
+	requested := len(out.Accounts)
 	if err := s.importRow(ctx, db.New(sp), publish, r, department, opt, res, out); err != nil {
 		_ = sp.Rollback(ctx)
 		return err
 	}
 	if len(res.Errors) > 0 {
-		out.AccountsRequested = requested
+		out.Accounts = out.Accounts[:requested]
 		return sp.Rollback(ctx)
 	}
 	return sp.Commit(ctx)

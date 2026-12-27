@@ -168,6 +168,11 @@ func newEnv(t *testing.T, checks map[string]health.Check) env {
 	hubDone := make(chan struct{})
 	go func() { _ = hub.Run(hubCtx); close(hubDone) }()
 	t.Cleanup(func() { stopHub(); <-hubDone })
+	for listening := false; !listening; time.Sleep(5 * time.Millisecond) {
+		if err := p.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle' AND query = $1)`, "LISTEN "+push.Channel).Scan(&listening); err != nil {
+			t.Fatal(err)
+		}
+	}
 	e := env{t: t, pool: p, url: srv.URL, clock: clock, root: uuid.New(), a: uuid.New(), b: uuid.New()}
 	warsaw := "Europe/Warsaw"
 	e.department(e.root, nil, &warsaw)
@@ -232,7 +237,7 @@ func (e env) grant(employment uuid.UUID, sc *orgv1.Scope, permissions ...string)
 	role := uuid.Must(uuid.NewV7())
 	e.feed(store.TopicRoles, role, &orgv1.Role{Id: role.String(), Name: "r", Permissions: permissions, Version: 1})
 	id := uuid.Must(uuid.NewV7())
-	e.feed(store.TopicRoleAssignment, id, &orgv1.RoleAssignment{Id: id.String(), EmploymentId: employment.String(), RoleId: role.String(), Scope: sc, Version: 1})
+	e.feed(store.TopicRoleAssignment, id, &orgv1.RoleAssignment{Id: id.String(), EmploymentId: employment.String(), PersonId: proto.String(e.holder(employment).String()), RoleId: role.String(), Scope: sc, Version: 1})
 }
 
 func organizationScope() *orgv1.Scope {
@@ -642,4 +647,13 @@ func (e env) personOf(subject string) uuid.UUID {
 		e.t.Fatal(err)
 	}
 	return id
+}
+
+func (e env) holder(employment uuid.UUID) uuid.UUID {
+	e.t.Helper()
+	var person uuid.UUID
+	if err := e.pool.QueryRow(context.Background(), `SELECT person_id FROM employments_copy WHERE id = $1`, employment).Scan(&person); err != nil {
+		e.t.Fatal(err)
+	}
+	return person
 }

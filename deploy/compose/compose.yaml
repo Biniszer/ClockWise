@@ -18,6 +18,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       CLOCKWISE_INSTANCE: ${CLOCKWISE_INSTANCE}
       ORGANIZATION_DB_PASSWORD: ${ORGANIZATION_DB_PASSWORD:?}
+      ORGANIZATION_API_DB_PASSWORD: ${ORGANIZATION_API_DB_PASSWORD:?}
+      ORGANIZATION_ACCESS_DB_PASSWORD: ${ORGANIZATION_ACCESS_DB_PASSWORD:?}
       ATTENDANCE_DB_PASSWORD: ${ATTENDANCE_DB_PASSWORD:?}
       SCHEDULES_DB_PASSWORD: ${SCHEDULES_DB_PASSWORD:?}
       ABSENCES_DB_PASSWORD: ${ABSENCES_DB_PASSWORD:?}
@@ -28,6 +30,9 @@ services:
     volumes:
       - postgres:/var/lib/postgresql
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./postgres/roles.sh:/roles.sh:ro
+    post_start:
+      - command: ["sh", "/roles.sh"]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 2s

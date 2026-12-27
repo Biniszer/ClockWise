@@ -463,6 +463,7 @@ pub struct Role {
 pub struct RoleAssignment {
     pub id: Uuid,
     pub employment: Uuid,
+    pub person: Option<Uuid>,
     pub role: Uuid,
     pub scope: infra::scope::Scope,
 }
@@ -494,13 +495,14 @@ pub async fn upsert_role_assignments(
         let scope =
             serde_json::to_value(&row.value.scope).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         sqlx::query!(
-            "INSERT INTO role_assignments_copy (id, employment_id, role_id, scope, version)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (id) DO UPDATE SET employment_id = EXCLUDED.employment_id, role_id = EXCLUDED.role_id,
+            "INSERT INTO role_assignments_copy (id, employment_id, person_id, role_id, scope, version)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (id) DO UPDATE SET employment_id = EXCLUDED.employment_id, person_id = EXCLUDED.person_id, role_id = EXCLUDED.role_id,
                  scope = EXCLUDED.scope, version = EXCLUDED.version
              WHERE role_assignments_copy.version < EXCLUDED.version",
             row.value.id,
             row.value.employment,
+            row.value.person,
             row.value.role,
             scope,
             row.version,

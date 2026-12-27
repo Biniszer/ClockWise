@@ -4,6 +4,13 @@
 {{- range $name, $svc := .Values.services }}
 {{- $image := default $name $svc.image }}
 {{- $db := regexReplaceAll "-.*" $name "" }}
+{{- $access := eq $name "organization-access" }}
+{{- $dbUser := ternary "organization_api" $db (eq $name "organization") }}
+{{- $kafkaUser := $db }}
+{{- if $access }}
+{{- $dbUser = "organization_access" }}
+{{- $kafkaUser = $name }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -23,7 +30,7 @@ spec:
     metadata:
       labels: { app: {{ $name }} }
       annotations:
-        clockwise/kafka-password: {{ include "clockwise.kafkaPassword" (dict "root" $root "user" $db) | sha256sum }}
+        clockwise/kafka-password: {{ include "clockwise.kafkaPassword" (dict "root" $root "user" $kafkaUser) | sha256sum }}
     spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
@@ -55,28 +62,31 @@ spec:
           ports: [{ containerPort: {{ $svc.port }} }]
           env:
             - { name: CLOCKWISE_INSTANCE, value: {{ $root.Values.instance.name }} }
-            {{- if and $root.Values.instance.testData (eq $name "organization") }}
+            {{- if and $root.Values.instance.testData $access }}
             - { name: CLOCKWISE_TEST_DATA, value: "true" }
             {{- end }}
             - { name: HTTP_ADDR, value: ":{{ $svc.port }}" }
             - { name: SSL_CERT_DIR, value: /etc/ssl/certs:/etc/clockwise-ca }
-            {{- include "clockwise.dbEnv" (dict "root" $root "service" $db) | nindent 12 }}
-            - { name: {{ upper $db }}_DB_CONNECTIONS_MAX, value: {{ required (printf "services.%s.dbConnections is required" $name) $svc.dbConnections | quote }} }
+            {{- include "clockwise.dbEnv" (dict "root" $root "service" $db "user" $dbUser) | nindent 12 }}
+            - { name: {{ ternary "ORGANIZATION_ACCESS" (upper $db) $access }}_DB_CONNECTIONS_MAX, value: {{ required (printf "services.%s.dbConnections is required" $name) $svc.dbConnections | quote }} }
             - { name: KAFKA_BROKERS, value: {{ include "clockwise.brokers" $root }} }
-            - { name: KAFKA_USERNAME, value: {{ $db }} }
+            - { name: KAFKA_USERNAME, value: {{ $kafkaUser }} }
             - name: KAFKA_PASSWORD
-              valueFrom: { secretKeyRef: { name: clockwise-kafka, key: {{ $db }} } }
+              valueFrom: { secretKeyRef: { name: clockwise-kafka, key: {{ $kafkaUser }} } }
             - { name: OIDC_ISSUER, value: {{ $auth }} }
             - { name: OIDC_JWKS_URL, value: {{ $auth }}/oauth/v2/keys }
             - name: OIDC_AUDIENCE
               valueFrom: { configMapKeyRef: { name: clockwise-oidc, key: project-id } }
-            {{- if eq $db "organization" }}
+            {{- if $access }}
             - { name: ZITADEL_URL, value: {{ $auth }} }
+            - { name: ZITADEL_INTERNAL_URL, value: "http://{{ $root.Release.Name }}-zitadel-http:8080" }
             - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-service.json }
             - { name: ORGANIZATION_PUBLIC_URL, value: {{ $public }} }
             {{- with $root.Values.tls.caSha256 }}
             - { name: ORGANIZATION_INSTANCE_CA_SHA256, value: {{ . | quote }} }
             {{- end }}
+            {{- end }}
+            {{- if eq $name "organization" }}
             - name: ORGANIZATION_BADGE_KEYS
               valueFrom: { secretKeyRef: { name: clockwise-badge-keys, key: keys } }
             {{- end }}
@@ -106,14 +116,14 @@ spec:
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
             - { name: ca, mountPath: /etc/clockwise-ca, readOnly: true }
-            {{- if eq $db "organization" }}
+            {{- if $access }}
             - { name: machinekey, mountPath: /machinekey, readOnly: true }
             {{- end }}
       volumes:
         - { name: tmp, emptyDir: {} }
         - name: ca
           configMap: { name: clockwise-ca }
-        {{- if eq $db "organization" }}
+        {{- if $access }}
         - name: machinekey
           secret: { secretName: organization-service-key }
         {{- end }}

@@ -509,6 +509,7 @@ impl Handler for RoleAssignments {
                 let value = copies::RoleAssignment {
                     id,
                     employment: uuid(&a.employment_id)?,
+                    person: a.person_id.as_deref().map(uuid).transpose()?,
                     role: uuid(&a.role_id)?,
                     scope: scope(a.scope)?,
                 };

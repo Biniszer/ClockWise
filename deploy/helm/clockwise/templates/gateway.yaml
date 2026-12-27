@@ -89,6 +89,18 @@ spec:
       timeouts: { request: 0s }
       backendRefs: [{ name: {{ $name }}, port: {{ (index $.Values.services $name).port }} }]
     {{- end }}
+    - matches:
+        - path: { type: RegularExpression, value: "/organization/v1/persons/[^/]+/(account|activation-code)(/.*)?" }
+        - path: { type: PathPrefix, value: /organization/v1/roles }
+        - path: { type: PathPrefix, value: /organization/v1/role-assignments }
+        - path: { type: PathPrefix, value: /organization/v1/assignment-audit }
+        - path: { type: PathPrefix, value: /organization/v1/devices }
+        - path: { type: PathPrefix, value: /organization/v1/pairings }
+        - path: { type: PathPrefix, value: /organization/v1/accounts }
+      filters:
+        - type: ExtensionRef
+          extensionRef: { group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: organization-access }
+      backendRefs: [{ name: organization-access, port: {{ index .Values.services "organization-access" "port" }} }]
     {{- range $name, $svc := .Values.services }}
     {{- if not $svc.image }}
     - matches: [{ path: { type: PathPrefix, value: /{{ $name }}/v1/ } }]
@@ -101,6 +113,16 @@ spec:
     - matches: [{ path: { type: PathPrefix, value: / } }]
       backendRefs: [{ name: web, port: {{ .Values.web.port }} }]
 ---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: organization-access
+spec:
+  urlRewrite:
+    path:
+      type: ReplaceRegexMatch
+      replaceRegexMatch: { pattern: "^/organization/v1/", substitution: "/v1/" }
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -110,4 +132,8 @@ spec:
   rules:
     - matches: [{ path: { type: PathPrefix, value: /ui/v2/login } }]
       backendRefs: [{ name: {{ .Release.Name }}-zitadel-login, port: 3000 }]
-    - backendRefs: [{ name: {{ .Release.Name }}-zitadel, port: 8080 }]
+    - matches:
+        - path: { type: Exact, value: /.well-known/openid-configuration }
+        - path: { type: PathPrefix, value: /oauth/v2 }
+        - path: { type: PathPrefix, value: /oidc/v1 }
+      backendRefs: [{ name: {{ .Release.Name }}-zitadel, port: 8080 }]

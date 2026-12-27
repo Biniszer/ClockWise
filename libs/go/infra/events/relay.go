@@ -15,6 +15,7 @@ const (
 	relayLock  = 0x0C10_C000_0001
 	relayBatch = 5000
 	relayPoll  = time.Second
+	relayKey   = `$1::bigint + CASE current_schema() WHEN 'public' THEN 0 ELSE hashtext(current_schema()) END`
 )
 
 type Relay struct {
@@ -49,11 +50,11 @@ func (r *Relay) lead(ctx context.Context) error {
 	defer func() {
 		quiet := context.WithoutCancel(ctx)
 		if locked {
-			_, _ = conn.Exec(quiet, `SELECT pg_advisory_unlock($1)`, relayLock)
+			_, _ = conn.Exec(quiet, `SELECT pg_advisory_unlock(`+relayKey+`)`, relayLock)
 		}
 		_ = conn.Close(quiet)
 	}()
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, relayLock).Scan(&locked); err != nil {
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(`+relayKey+`)`, relayLock).Scan(&locked); err != nil {
 		return fmt.Errorf("lock: %w", err)
 	}
 	if !locked {

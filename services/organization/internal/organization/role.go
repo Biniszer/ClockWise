@@ -78,6 +78,7 @@ func NewScope(kind ScopeKind, departments []DepartmentScope) (Scope, error) {
 type RoleAssignment struct {
 	ID           uuid.UUID
 	EmploymentID uuid.UUID
+	PersonID     uuid.UUID
 	RoleID       uuid.UUID
 	Scope        Scope
 	Version      int64

@@ -13,6 +13,8 @@ observability:
 services:
   organization:
     placement: { clockwise/role: organization }
+  organization-access:
+    placement: { clockwise/role: organization-access }
   attendance:
     placement: { clockwise/role: attendance }
   schedules:

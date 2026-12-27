@@ -93,7 +93,7 @@ pub async fn model(pool: &PgPool, actor: Uuid, others: &[Uuid]) -> sqlx::Result<
            FROM role_assignments_copy a
            JOIN roles_copy r ON r.id = a.role_id
            JOIN employments_copy e ON e.id = a.employment_id
-           WHERE e.person_id = $1"#,
+           WHERE e.person_id = $1 AND a.person_id = e.person_id"#,
         actor,
     )
     .fetch_all(pool)

@@ -132,6 +132,7 @@ async fn grant_period_close(pool: &PgPool) -> Result<Uuid, Box<dyn Error>> {
             value: RoleAssignment {
                 id: ASSIGNMENT,
                 employment,
+                person: Some(person),
                 role: ROLE,
                 scope: infra::scope::Scope::Organization,
             },

@@ -81,10 +81,13 @@ func template(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = admin.Close(ctx) }()
+	if _, err := admin.Exec(ctx, "CREATE ROLE "+migrations.APIRole+" LOGIN PASSWORD 'test'; CREATE ROLE "+migrations.AccessRole+" LOGIN PASSWORD 'test'"); err != nil {
+		return err
+	}
 	if _, err := admin.Exec(ctx, "CREATE DATABASE migrated"); err != nil {
 		return err
 	}
-	pool, err := pool(ctx, "migrated")
+	pool, err := pool(ctx, "migrated", "")
 	if err != nil {
 		return err
 	}
@@ -92,29 +95,38 @@ func template(ctx context.Context) error {
 	if err := migrations.Up(ctx, pool); err != nil {
 		return err
 	}
-	_, err = pool.Exec(ctx, `DELETE FROM outbox;
+	_, err = pool.Exec(ctx, `DELETE FROM outbox; DELETE FROM access.outbox;
 		INSERT INTO persons (id, first_name, last_name, version) VALUES ('019a3a00-0000-7000-8000-0000000000aa', 'Test', 'Admin', 1);
+		INSERT INTO accounts (person_id) VALUES ('019a3a00-0000-7000-8000-0000000000aa');
 		INSERT INTO identities (subject, person_id) VALUES ('tester', '019a3a00-0000-7000-8000-0000000000aa');
 		INSERT INTO employments (id, person_id, start_date, axes, version) VALUES ('019a3a00-0000-7000-8000-0000000000ab', '019a3a00-0000-7000-8000-0000000000aa', '2000-01-01',
 			'{"department":[{"from":"2000-01-01","value":"019a3a00-0000-7000-8000-0000000000ac"}],"fte":[{"from":"2000-01-01","value":{"fraction":{"numerator":1,"denominator":1}}}],"fullTimeNorm":[{"from":"2000-01-01","value":{"dailyMinutes":480,"weeklyMinutes":2400}}],"additionalHoursThreshold":[{"from":"2000-01-01","value":null}]}', 1);
-		INSERT INTO role_assignments (id, employment_id, role_id, scope, version) VALUES ('019a3a00-0000-7000-8000-0000000000ad', '019a3a00-0000-7000-8000-0000000000ab', '019a3a00-0000-7000-8000-000000000004', '{"kind":"organization"}', 1);`)
+		INSERT INTO role_assignments (id, employment_id, person_id, role_id, scope, version) VALUES ('019a3a00-0000-7000-8000-0000000000ad', '019a3a00-0000-7000-8000-0000000000ab', '019a3a00-0000-7000-8000-0000000000aa', '019a3a00-0000-7000-8000-000000000004', '{"kind":"organization"}', 1);`)
 	return err
 }
 
-func pool(ctx context.Context, name string) (*pgxpool.Pool, error) {
+func pool(ctx context.Context, name, role string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(pgURL)
 	if err != nil {
 		return nil, err
 	}
 	cfg.ConnConfig.Database = name
+	if role != "" {
+		cfg.ConnConfig.User, cfg.ConnConfig.Password = role, "test"
+	}
+	if role == migrations.AccessRole {
+		cfg.ConnConfig.RuntimeParams["search_path"] = "access,public"
+	}
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
 type env struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
+	pools   map[string]*pgxpool.Pool
 	url     string
 	store   *store.Store
+	access  *store.Store
 	token   string
 	clock   *atomic.Int64
 	devices *fakeProvider
@@ -132,19 +144,31 @@ func newEnv(t *testing.T) env {
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name+" TEMPLATE migrated"); err != nil {
 		t.Fatal(err)
 	}
-	p, err := pool(ctx, name)
-	if err != nil {
-		t.Fatal(err)
+	pools := map[string]*pgxpool.Pool{}
+	for _, role := range []string{"", migrations.APIRole, migrations.AccessRole} {
+		p, err := pool(ctx, name, role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(p.Close)
+		pools[role] = p
 	}
-	t.Cleanup(p.Close)
 	clock := &atomic.Int64{}
 	clock.Store(today.UnixNano())
 	now := func() time.Time { return time.Unix(0, clock.Load()).UTC() }
-	s := store.New(p, permissions.All, now)
+	s, access := store.New(pools[migrations.APIRole], permissions.All, now), store.New(pools[migrations.AccessRole], permissions.All, now)
 	devices := &fakeProvider{}
-	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s), Pairing{Provider: devices, Issuer: testIssuer, Project: testAudience, PublicURL: testPublicURL, InstanceCA: testInstanceCA, Now: now}))
+	router := NewRouter(pools[migrations.APIRole], s, idp.authenticator(s))
+	accessRouter := NewAccessRouter(pools[migrations.AccessRole], access, idp.authenticator(access), Pairing{Provider: devices, Issuer: testIssuer, Project: testAudience, PublicURL: testPublicURL, InstanceCA: testInstanceCA, Now: now})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if AccessPath(r.URL.Path) {
+			accessRouter.ServeHTTP(w, r)
+			return
+		}
+		router.ServeHTTP(w, r)
+	}))
 	t.Cleanup(srv.Close)
-	return env{t: t, pool: p, url: srv.URL, store: s, token: idp.token("tester"), clock: clock, devices: devices}
+	return env{t: t, pool: pools[""], pools: pools, url: srv.URL, store: s, access: access, token: idp.token("tester"), clock: clock, devices: devices}
 }
 
 type response struct {
@@ -221,7 +245,7 @@ type published struct {
 
 func (e env) outbox(topic string) []published {
 	e.t.Helper()
-	rows, err := e.pool.Query(context.Background(), `SELECT key, ce_type, payload FROM outbox WHERE topic = $1 ORDER BY id`, topic)
+	rows, err := e.pool.Query(context.Background(), `SELECT key, ce_type, payload FROM (SELECT * FROM public.outbox UNION ALL SELECT * FROM access.outbox) o WHERE topic = $1 ORDER BY id`, topic)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -302,7 +326,7 @@ func TestReadinessFollowsDatabase(t *testing.T) {
 	}
 	defer p.Close()
 	s := store.New(p, permissions.All, time.Now)
-	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s), Pairing{Now: time.Now}))
+	srv := httptest.NewServer(NewRouter(p, s, idp.authenticator(s)))
 	defer srv.Close()
 
 	status := func(path string) int {
@@ -365,7 +389,7 @@ func TestO01EventReachesTheTopic(t *testing.T) {
 	defer client.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	if err := store.EnsureTopics(context.Background(), client); err != nil {
+	if err := store.EnsureTopics(store.Topics)(context.Background(), client); err != nil {
 		t.Fatal(err)
 	}
 	go func() { _ = (&events.Relay{Pool: e.pool, Client: client}).Run(ctx); close(done) }()

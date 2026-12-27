@@ -11,8 +11,8 @@ message Person {
   optional string email = 4;
   optional string employee_number = 5;
   int64 version = 6;
-  AccountState account_state = 7;
-  optional string login = 8;
+  AccountState account_state = 7 [deprecated = true];
+  optional string login = 8 [deprecated = true];
 }
 
 enum AccountState {
@@ -97,6 +97,7 @@ message RoleAssignment {
   string role_id = 3;
   Scope scope = 4;
   int64 version = 5;
+  optional string person_id = 6;
 }
 
 message Scope {

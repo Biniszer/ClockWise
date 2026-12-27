@@ -11,7 +11,9 @@
 {{- $operator := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "postgres-operator")) }}
 {{- $apps := dict "podSelector" (dict "matchExpressions" (list (dict "key" "app" "operator" "In" "values" $services))) }}
 {{- $fileApps := dict "podSelector" (dict "matchExpressions" (list (dict "key" "app" "operator" "In" "values" $files))) }}
-{{- $dbJobs := dict "podSelector" (dict "matchExpressions" (list (dict "key" "batch.kubernetes.io/job-name" "operator" "In" "values" (list "zitadel-setup" "badge-key-activate")))) }}
+{{- $dbJobs := dict "podSelector" (dict "matchExpressions" (list (dict "key" "batch.kubernetes.io/job-name" "operator" "In" "values" (list "badge-key-activate")))) }}
+{{- $accessApp := dict "podSelector" (dict "matchLabels" (dict "app" "organization-access")) }}
+{{- $setupJob := dict "podSelector" (dict "matchLabels" (dict "batch.kubernetes.io/job-name" "zitadel-setup")) }}
 {{- $bucketJob := dict "podSelector" (dict "matchLabels" (dict "batch.kubernetes.io/job-name" "rustfs-buckets")) }}
 {{- $accessJob := dict "podSelector" (dict "matchLabels" (dict "batch.kubernetes.io/job-name" "kafka-access")) }}
 {{- $zitadel := dict "app.kubernetes.io/name" "zitadel" "app.kubernetes.io/instance" .Release.Name }}
@@ -84,7 +86,7 @@ spec:
   podSelector: { matchLabels: {{ toJson $zitadel }} }
   policyTypes: [Ingress]
   ingress:
-    - from: {{ toJson (list $envoy (dict "podSelector" (dict "matchLabels" $login))) }}
+    - from: {{ toJson (list $envoy $accessApp $setupJob (dict "podSelector" (dict "matchLabels" $login))) }}
       ports: [{ port: 8080 }, { port: 4143 }]
 ---
 apiVersion: networking.k8s.io/v1

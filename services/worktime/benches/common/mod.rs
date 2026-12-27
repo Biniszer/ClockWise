@@ -102,6 +102,7 @@ pub async fn grant_measures_read(pool: &PgPool) -> Result<(), Box<dyn Error>> {
             value: RoleAssignment {
                 id: ASSIGNMENT,
                 employment,
+                person: Some(person),
                 role: ROLE,
                 scope: infra::scope::Scope::Organization,
             },

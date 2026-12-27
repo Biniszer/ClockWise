@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/services/organization/gen/db"
@@ -41,7 +43,7 @@ func (s *Store) DuePersons(ctx context.Context, page Page) ([]organization.Perso
 	return items, cursor, nil
 }
 
-func (s *Store) retainedUntil(ctx context.Context, q *db.Queries, row db.Person) (organization.Date, error) {
+func (s *Store) retainedUntil(ctx context.Context, q *db.Queries, row db.PersonAccount) (organization.Date, error) {
 	emps, err := q.EmploymentsOfPerson(ctx, row.ID)
 	if err != nil {
 		return 0, fmt.Errorf("load employments of %s: %w", row.ID, err)
@@ -60,8 +62,11 @@ func (s *Store) retainedUntil(ctx context.Context, q *db.Queries, row db.Person)
 }
 
 func (s *Store) DeletePerson(ctx context.Context, id uuid.UUID, version int64) error {
-	return s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
-		row, err := q.LockPerson(ctx, id)
+	return s.inTx(ctx, func(q *db.Queries, _ func(events.Event, error) error) error {
+		if _, err := lockPerson(ctx, q, id); err != nil {
+			return err
+		}
+		row, err := q.GetPerson(ctx, id)
 		if err != nil {
 			return notFound("person", id, err)
 		}
@@ -75,55 +80,99 @@ func (s *Store) DeletePerson(ctx context.Context, id uuid.UUID, version int64) e
 		if until >= organization.DateOf(s.now()) {
 			return &RetentionError{Until: until}
 		}
-		assignments, err := q.AssignmentIDsOfPerson(ctx, id)
-		if err != nil {
-			return fmt.Errorf("load assignments of %s: %w", id, err)
+		if err := q.InsertPersonDeletion(ctx, id); err != nil {
+			return fmt.Errorf("request deletion of %s: %w", id, err)
 		}
-		emps, err := q.EmploymentIDsOfPerson(ctx, id)
-		if err != nil {
-			return fmt.Errorf("load employments of %s: %w", id, err)
-		}
-		badges, err := q.BadgeIDsOfPerson(ctx, id)
-		if err != nil {
-			return fmt.Errorf("load badges of %s: %w", id, err)
-		}
-		subjects, err := q.SubjectsOfPerson(ctx, id)
-		if err != nil {
-			return fmt.Errorf("load identities of %s: %w", id, err)
-		}
-		for _, step := range []func(context.Context, uuid.UUID) error{
-			q.DeleteAuditAboutPerson, q.DeleteAssignmentsOfPerson, q.DeleteEmploymentsOfPerson, q.DeleteIdentitiesOfPerson,
-			q.DeleteIdpJobsOfPerson, q.DeleteBadgesOfPerson, q.DeletePerson,
-		} {
-			if err := step(ctx, id); err != nil {
-				return fmt.Errorf("delete person %s: %w", id, err)
-			}
-		}
-		for _, a := range assignments {
-			if err := publish(roleAssignmentTombstone(a)); err != nil {
-				return err
-			}
-		}
-		for _, b := range badges {
-			if err := publish(event(TopicBadges, "badge", b.String(), nil)); err != nil {
-				return err
-			}
-		}
-		for _, e := range emps {
-			if err := publish(event(TopicEmployments, "employment", e.String(), nil)); err != nil {
-				return err
-			}
-		}
-		for _, sub := range subjects {
-			if err := q.InsertDeleteAccountJob(ctx, db.InsertDeleteAccountJobParams{ID: newID(), PersonID: id, Subject: &sub}); err != nil {
-				return fmt.Errorf("queue account deletion: %w", err)
-			}
-		}
-		if len(subjects) > 0 || row.IdentitiesVersion > 0 {
-			if err := publish(event(TopicIdentities, "identities", id.String(), nil)); err != nil {
-				return err
-			}
-		}
-		return publish(event(TopicPersons, "person", id.String(), nil))
+		return nil
 	})
+}
+
+func (s *Store) eachDeletion(ctx context.Context, list func(*db.Queries, context.Context) ([]uuid.UUID, error),
+	step func(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, id uuid.UUID) error) error {
+	ids, err := list(db.New(s.pool), ctx)
+	if err != nil {
+		return fmt.Errorf("list requested deletions: %w", err)
+	}
+	var errs []error
+	for _, id := range ids {
+		if err := s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
+			return step(ctx, q, publish, id)
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("delete person %s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Store) RevokeDeletedPersons(ctx context.Context) error {
+	return s.eachDeletion(ctx, (*db.Queries).DeletionsWithAccess, revokeAccess)
+}
+
+func revokeAccess(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, id uuid.UUID) error {
+	if _, err := q.LockAccount(ctx, id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("lock account: %w", err)
+	}
+	assignments, err := q.AssignmentIDsOfPerson(ctx, id)
+	if err != nil {
+		return fmt.Errorf("load assignments: %w", err)
+	}
+	subjects, err := q.SubjectsOfPerson(ctx, id)
+	if err != nil {
+		return fmt.Errorf("load identities: %w", err)
+	}
+	for _, step := range []func(context.Context, uuid.UUID) error{
+		q.DeleteAuditAboutPerson, q.DeleteAssignmentsOfPerson, q.DeleteIdentitiesOfPerson, q.DeleteIdpJobsOfPerson, q.DeleteAccountOfPerson,
+	} {
+		if err := step(ctx, id); err != nil {
+			return err
+		}
+	}
+	for _, a := range assignments {
+		if err := publish(roleAssignmentTombstone(a)); err != nil {
+			return err
+		}
+	}
+	for _, sub := range subjects {
+		if err := q.InsertDeleteAccountJob(ctx, db.InsertDeleteAccountJobParams{ID: newID(), PersonID: id, Subject: &sub}); err != nil {
+			return fmt.Errorf("queue account deletion: %w", err)
+		}
+	}
+	if len(subjects) == 0 {
+		return nil
+	}
+	return publish(event(TopicIdentities, "identities", id.String(), nil))
+}
+
+func (s *Store) FinishDeletions(ctx context.Context) error {
+	return s.eachDeletion(ctx, (*db.Queries).DeletionsWithoutAccess, erase)
+}
+
+func erase(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, id uuid.UUID) error {
+	if _, err := q.LockPerson(ctx, id); err != nil {
+		return fmt.Errorf("lock person: %w", err)
+	}
+	emps, err := q.EmploymentIDsOfPerson(ctx, id)
+	if err != nil {
+		return fmt.Errorf("load employments: %w", err)
+	}
+	badges, err := q.BadgeIDsOfPerson(ctx, id)
+	if err != nil {
+		return fmt.Errorf("load badges: %w", err)
+	}
+	for _, step := range []func(context.Context, uuid.UUID) error{q.DeleteEmploymentsOfPerson, q.DeleteBadgesOfPerson, q.DeletePerson} {
+		if err := step(ctx, id); err != nil {
+			return err
+		}
+	}
+	for _, b := range badges {
+		if err := publish(event(TopicBadges, "badge", b.String(), nil)); err != nil {
+			return err
+		}
+	}
+	for _, e := range emps {
+		if err := publish(event(TopicEmployments, "employment", e.String(), nil)); err != nil {
+			return err
+		}
+	}
+	return publish(event(TopicPersons, "person", id.String(), nil))
 }

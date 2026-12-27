@@ -310,3 +310,17 @@ func TestZ03DeactivatedDeviceGetsNoToken(t *testing.T) {
 		t.Fatal("deactivated device still gets tokens")
 	}
 }
+
+func TestInternalAddressReachesTheInstanceOfThePublicOne(t *testing.T) {
+	t.Parallel()
+	z := zitadel(t)
+	public := z.adapter
+	internal := &Zitadel{
+		url: public.url, InternalURL: strings.Replace(public.url, "localhost", "127.0.0.1", 1),
+		userID: public.userID, signer: public.signer, client: public.client, Instance: "test",
+	}
+	project, err := internal.EnsureProject(context.Background(), "ClockWise")
+	if err != nil || project != z.project {
+		t.Fatalf("project = %q, %v, want %q", project, err, z.project)
+	}
+}

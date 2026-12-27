@@ -2,16 +2,17 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
-
-	"fmt"
-	"strconv"
 
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -35,7 +36,18 @@ const (
 	TopicDevices         = "organization.devices"
 )
 
-var Topics = []string{TopicPersons, TopicEmployments, TopicDepartments, TopicRoles, TopicRoleAssignments, TopicHolidays, TopicIdentities, TopicBadges, TopicBadgeKeys, TopicDevices}
+var (
+	Topics       = []string{TopicPersons, TopicEmployments, TopicDepartments, TopicHolidays, TopicBadges, TopicBadgeKeys}
+	AccessTopics = []string{TopicRoles, TopicRoleAssignments, TopicIdentities, TopicDevices}
+)
+
+func enqueue(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	schema := "public"
+	if slices.Contains(AccessTopics, e.Topic) {
+		schema = "access"
+	}
+	return events.EnqueueTo(ctx, tx, pgx.Identifier{schema, "outbox"}, e)
+}
 
 func event(topic, entity, key string, msg proto.Message) (events.Event, error) {
 	e := events.Event{
@@ -69,18 +81,7 @@ func personEvent(p organization.Person) (events.Event, error) {
 		Email:          p.Email.Ptr(),
 		EmployeeNumber: p.EmployeeNumber.Ptr(),
 		Version:        p.Version,
-		AccountState:   accountStates[p.Account],
-		Login:          p.Login.Ptr(),
 	})
-}
-
-var accountStates = map[organization.AccountState]orgv1.AccountState{
-	organization.AccountNone:    orgv1.AccountState_ACCOUNT_STATE_NONE,
-	organization.AccountPending: orgv1.AccountState_ACCOUNT_STATE_PENDING,
-	organization.AccountInvited: orgv1.AccountState_ACCOUNT_STATE_INVITED,
-	organization.AccountFailed:  orgv1.AccountState_ACCOUNT_STATE_FAILED,
-	organization.AccountActive:  orgv1.AccountState_ACCOUNT_STATE_ACTIVE,
-	organization.AccountBlocked: orgv1.AccountState_ACCOUNT_STATE_BLOCKED,
 }
 
 func identitiesEvent(person uuid.UUID, subjects []string, version int64, blocked bool) (events.Event, error) {
@@ -146,7 +147,7 @@ func roleTombstone(id uuid.UUID) (events.Event, error) {
 	return event(TopicRoles, "role", id.String(), nil)
 }
 
-func roleAssignmentEvent(a organization.RoleAssignment) (events.Event, error) {
+func RoleAssignmentEvent(a organization.RoleAssignment) (events.Event, error) {
 	scope := &orgv1.Scope{}
 	switch a.Scope.Kind {
 	case organization.ScopeSelf:
@@ -161,7 +162,7 @@ func roleAssignmentEvent(a organization.RoleAssignment) (events.Event, error) {
 		scope.Kind = &orgv1.Scope_Departments{Departments: &orgv1.DepartmentsScope{Entries: entries}}
 	}
 	return event(TopicRoleAssignments, "role_assignment", a.ID.String(), &orgv1.RoleAssignment{
-		Id: a.ID.String(), EmploymentId: a.EmploymentID.String(), RoleId: a.RoleID.String(), Scope: scope, Version: a.Version,
+		Id: a.ID.String(), EmploymentId: a.EmploymentID.String(), PersonId: proto.String(a.PersonID.String()), RoleId: a.RoleID.String(), Scope: scope, Version: a.Version,
 	})
 }
 
@@ -182,11 +183,15 @@ var holidaySources = map[organization.HolidaySource]orgv1.HolidaySource{
 	organization.HolidayManual:    orgv1.HolidaySource_HOLIDAY_SOURCE_MANUAL,
 }
 
-func EnsureTopics(ctx context.Context, client *kgo.Client) error {
+func EnsureTopics(topics []string) func(context.Context, *kgo.Client) error {
+	return func(ctx context.Context, client *kgo.Client) error { return ensureTopics(ctx, client, topics) }
+}
+
+func ensureTopics(ctx context.Context, client *kgo.Client, topics []string) error {
 	compact := "compact"
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	results, err := kadm.NewClient(client).CreateTopics(ctx, -1, -1, map[string]*string{"cleanup.policy": &compact}, Topics...)
+	results, err := kadm.NewClient(client).CreateTopics(ctx, -1, -1, map[string]*string{"cleanup.policy": &compact}, topics...)
 	if err != nil {
 		return fmt.Errorf("create topics: %w", err)
 	}

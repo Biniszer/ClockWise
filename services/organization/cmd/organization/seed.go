@@ -8,8 +8,10 @@ import (
 	"encoding/base32"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/signal"
 	"slices"
@@ -70,7 +72,7 @@ func seedE2E() error {
 		return fmt.Errorf("seed-e2e runs only on instance %q or with CLOCKWISE_TEST_DATA=true, not on %q", e2eInstance, cfg.Instance)
 	}
 	flags := flag.NewFlagSet("seed-e2e", flag.ContinueOnError)
-	ownerKey := flags.String("owner-key", "", "key file of the instance owner, who registers the second factor (default: ZITADEL_KEY_FILE)")
+	secrets := flags.String("secrets", "", "Kubernetes Secrets (kubectl get secret … -o json) with the database owner, the badge keys and the key of the instance owner, who registers the second factor (default: the environment)")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
 	}
@@ -83,21 +85,31 @@ func seedE2E() error {
 		return err
 	}
 	provider.Instance = cfg.Instance
-	owner := provider
-	if *ownerKey != "" {
-		if owner, err = idp.Load(values["ZITADEL_URL"], *ownerKey); err != nil {
+	owner, badgeSeeds := provider, os.Getenv("ORGANIZATION_BADGE_KEYS")
+	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database url: %w", err)
+	}
+	if *secrets != "" {
+		found, err := clusterSecrets(*secrets)
+		if err != nil {
 			return err
 		}
+		if owner, err = ownerProvider(values, found["clockwise-owner.json"]); err != nil {
+			return err
+		}
+		badgeSeeds = string(found["keys"])
+		poolConfig.ConnConfig.User, poolConfig.ConnConfig.Password = string(found["username"]), string(found["password"])
 	}
-	keys, err := store.ParseBadgeKeys(os.Getenv("ORGANIZATION_BADGE_KEYS"))
+	keys, err := store.ParseBadgeKeys(badgeSeeds)
 	if err != nil {
 		return fmt.Errorf("invalid configuration:\nORGANIZATION_BADGE_KEYS: %w", err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := openPool(ctx, poolConfig, false)
 	if err != nil {
-		return fmt.Errorf("database pool: %w", err)
+		return err
 	}
 	defer pool.Close()
 	s := store.New(pool, permissions.All, time.Now).WithBadgeKeys(keys)
@@ -119,6 +131,44 @@ func seedE2E() error {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
+}
+
+func clusterSecrets(file string) (map[string][]byte, error) {
+	raw, err := os.ReadFile(file) //nolint:gosec
+	if err != nil {
+		return nil, fmt.Errorf("read secrets: %w", err)
+	}
+	var list struct {
+		Items []struct {
+			Data map[string][]byte `json:"data"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, fmt.Errorf("decode secrets: %w", err)
+	}
+	found := map[string][]byte{}
+	for _, item := range list.Items {
+		maps.Copy(found, item.Data)
+	}
+	for _, name := range []string{"clockwise-owner.json", "keys", "username", "password"} {
+		if len(found[name]) == 0 {
+			return nil, fmt.Errorf("secrets: no %s", name)
+		}
+	}
+	return found, nil
+}
+
+func ownerProvider(values map[string]string, key []byte) (*idp.Zitadel, error) {
+	file, err := os.CreateTemp("", "owner-*.json")
+	if err != nil {
+		return nil, fmt.Errorf("owner key: %w", err)
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	_, err = file.Write(key)
+	if err := errors.Join(err, file.Close()); err != nil {
+		return nil, fmt.Errorf("owner key: %w", err)
+	}
+	return identityProvider(map[string]string{"ZITADEL_URL": values["ZITADEL_URL"], "ZITADEL_KEY_FILE": file.Name()})
 }
 
 func seed(ctx context.Context, s *store.Store, adminSubject string, root uuid.UUID, start organization.Date) (e2eSeed, error) {
