@@ -17,6 +17,10 @@ export interface PendingConfirmation {
   state?: string;
 }
 
+export function authCheckUrl({ origin, pathname }: Pick<Location, 'origin' | 'pathname'>): string | undefined {
+  return pathname === '/confirm' ? origin + pathname : undefined;
+}
+
 export function isChallenge(body: unknown): body is AccessChallenge & { nonce: string } {
   return typeof body === 'object' && body !== null && 'request' in body && 'nonce' in body;
 }

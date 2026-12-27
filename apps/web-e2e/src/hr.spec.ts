@@ -50,6 +50,7 @@ test('screen 12: a file with an error is blocked, the fixed one saves; account i
   expect((await requested).status()).toBe(202);
   await confirmOperation(page);
   await button(page, 'confirm-back').click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
   await expect(async () => {
     await page.reload();
     await expect(button(page, 'code')).toBeVisible({ timeout: 2_000 });
@@ -58,6 +59,7 @@ test('screen 12: a file with an error is blocked, the fixed one saves; account i
   await confirmOperation(page);
   await expect(page.locator('[data-test=confirm-qr]')).toBeVisible();
   await button(page, 'confirm-back').click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
   await button(page, 'block').click();
   await expect(button(page, 'unblock')).toBeVisible();
   await expect(button(page, 'code')).toHaveCount(0);
@@ -146,6 +148,7 @@ test('screen 15: printing three people skips the one without a badge; a silent d
   });
   expect(paired.status()).toBe(201);
   await button(page, 'confirm-back').click();
+  await page.waitForURL(/\/badges/);
   await expect(
     page.locator('[data-test=device-list] tr', { hasText: `Kiosk ${n}` }).locator('[data-test=silent]'),
   ).toBeVisible();

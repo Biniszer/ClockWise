@@ -8,7 +8,7 @@ import { of } from 'rxjs';
 import { DefaultService as OrganizationApi } from '../../../api/organization';
 import { SessionStore } from '../session.store';
 import { Confirm } from './confirm';
-import { Confirmation, codeChallenge, confirmationInterceptor } from './confirmation';
+import { Confirmation, authCheckUrl, codeChallenge, confirmationInterceptor } from './confirmation';
 
 const request = { id: 'r1', operation: 'activation_code', status: 'awaiting_confirmation' };
 
@@ -67,6 +67,11 @@ describe('confirmation of a sensitive operation', () => {
       code_challenge: await codeChallenge(saved?.verifier ?? ''),
       code_challenge_method: 'S256',
     });
+  });
+
+  it('keeps its own state away from the check of the main session', () => {
+    expect(authCheckUrl(new URL('https://cw/confirm?code=c&state=s'))).toBe('https://cw/confirm');
+    expect(authCheckUrl(new URL('https://cw/callback?code=c&state=s'))).toBeUndefined();
   });
 
   it('matches the PKCE example of RFC 7636', async () => {

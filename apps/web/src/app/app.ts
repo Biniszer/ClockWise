@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/cor
 import { Router } from '@angular/router';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 
+import { authCheckUrl } from './core/auth/confirmation';
 import { Shell } from './core/layout/shell';
 import { SessionStore } from './core/session.store';
 
@@ -17,7 +18,7 @@ export class App implements OnInit {
   private readonly router = inject(Router);
 
   ngOnInit(): void {
-    this.oidc.checkAuth().subscribe({
+    this.oidc.checkAuth(authCheckUrl(location)).subscribe({
       next: ({ isAuthenticated }) => {
         this.session.authChecked(isAuthenticated ? 'in' : 'out');
         if (isAuthenticated) {
