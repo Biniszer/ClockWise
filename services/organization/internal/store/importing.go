@@ -143,7 +143,7 @@ func (s *Store) importRow(ctx context.Context, q *db.Queries, publish func(event
 		}
 		claimed := slices.ContainsFunc(out.Accounts, func(c AccountRequest) bool { return c.PersonID == p.ID })
 		if !claimed && (p.Account != organization.AccountPending || p.Login.Value != r.Login) {
-			out.Accounts = append(out.Accounts, AccountRequest{PersonID: p.ID, Login: r.Login})
+			out.Accounts = append(out.Accounts, AccountRequest{PersonID: p.ID, Login: r.Login, Email: emailOf(r, p.Email)})
 			changes = append(changes, "account")
 		}
 	} else if r.Login != "" && p.Account.HasAccount() && p.Login.Value != r.Login {

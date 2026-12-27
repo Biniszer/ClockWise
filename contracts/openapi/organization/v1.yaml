@@ -178,6 +178,27 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /v1/persons/{id}/account/email:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      operationId: setPersonAccountEmail
+      description: >-
+        Sets the address that gets mails about sensitive operations, apart from the contact address of the person. Without
+        email the address is removed, which is refused for an administrator. The former address is notified too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountEmail' }
+      responses:
+        '200': { $ref: '#/components/responses/Person' }
+        '202': { $ref: '#/components/responses/AccessChallenge' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/accounts:
     post:
       operationId: requestAccounts
@@ -787,6 +808,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AccessRequestPage' }
         '400': { $ref: '#/components/responses/Problem' }
+  /v1/access-requests/mail:
+    get:
+      operationId: getMailStatus
+      description: Whether mails about sensitive operations are sent and which could not be delivered. Administrators only.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailStatus' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /v1/access-requests/{id}/confirm:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1178,6 +1211,7 @@ components:
       properties:
         personId: { type: string, format: uuid }
         login: { type: string }
+        email: { type: string }
     AccountsRequest:
       type: object
       required: [accounts]
@@ -1300,12 +1334,38 @@ components:
         login: { type: string }
         accountState: { type: string, enum: [none, pending, invited, failed, active, blocked] }
         accountError: { type: string }
+        accountEmail: { type: string, description: Address for mails about sensitive operations }
         version: { type: integer, format: int64 }
     AccountRequest:
       type: object
       required: [login]
       properties:
         login: { type: string }
+        email: { type: string, description: Address for mails about sensitive operations }
+    AccountEmail:
+      type: object
+      properties:
+        email: { type: string }
+    MailStatus:
+      type: object
+      required: [enabled, waiting, failed, administratorsWithoutEmail]
+      properties:
+        administratorsWithoutEmail: { type: integer, format: int64 }
+        enabled: { type: boolean }
+        waiting: { type: integer, format: int64, description: Mails that failed at least once and are retried }
+        lastError: { type: string }
+        failed:
+          type: array
+          description: Mails given up in the last 30 days, newest first
+          items: { $ref: '#/components/schemas/FailedMail' }
+    FailedMail:
+      type: object
+      required: [personId, address, failedAt, error]
+      properties:
+        personId: { type: string, format: uuid }
+        address: { type: string }
+        failedAt: { type: string, format: date-time }
+        error: { type: string }
     ActivationCode:
       type: object
       required: [code, url, expiresAt, qr]
@@ -1603,6 +1663,7 @@ components:
           accounts_request,
           account_unblock,
           account_block,
+          account_email,
           activation_code,
           login_reset,
           assignment_create,
@@ -1654,7 +1715,8 @@ components:
         at: { type: string, format: date-time }
         actorPersonId: { type: string, format: uuid }
         approverPersonId: { type: string, format: uuid }
-        kind: { type: string, enum: [assignment, role, account, activation_code, login_reset, pairing_code, request] }
+        kind:
+          { type: string, enum: [assignment, role, account, activation_code, login_reset, pairing_code, request, mail] }
         targetId: { type: string, format: uuid }
         subjectPersonId: { type: string, format: uuid }
         before: { type: object, additionalProperties: true }

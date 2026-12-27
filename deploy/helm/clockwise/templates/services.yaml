@@ -1,6 +1,10 @@
 {{- $root := . }}
 {{- $auth := include "clockwise.authUrl" . }}
 {{- $public := include "clockwise.webOrigin" . }}
+{{- $mail := .Values.mail }}
+{{- if not (kindIs "bool" $mail.enabled) }}
+{{- fail "mail.enabled: set true with mail.host and mail.from, or false to run without mails about sensitive operations (D-077)" }}
+{{- end }}
 {{- range $name, $svc := .Values.services }}
 {{- $image := default $name $svc.image }}
 {{- $db := regexReplaceAll "-.*" $name "" }}
@@ -31,6 +35,10 @@ spec:
       labels: { app: {{ $name }} }
       annotations:
         clockwise/kafka-password: {{ include "clockwise.kafkaPassword" (dict "root" $root "user" $kafkaUser) | sha256sum }}
+        {{- if and $access $mail.enabled }}
+        clockwise/smtp-password: {{ $root.Values.secrets.smtpPassword | default "" | sha256sum }}
+        config.linkerd.io/skip-outbound-ports: {{ $mail.port | quote }}
+        {{- end }}
     spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
@@ -84,6 +92,21 @@ spec:
             - { name: ZITADEL_INTERNAL_URL, value: "http://{{ $root.Release.Name }}-zitadel-http:8080" }
             - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-service.json }
             - { name: ORGANIZATION_PUBLIC_URL, value: {{ $public }} }
+            {{- if $mail.enabled }}
+            - { name: SMTP_HOST, value: {{ required "mail.host" $mail.host | quote }} }
+            - { name: SMTP_PORT, value: {{ $mail.port | quote }} }
+            - { name: SMTP_FROM, value: {{ required "mail.from" $mail.from | quote }} }
+            {{- with $mail.username }}
+            - { name: SMTP_USERNAME, value: {{ . | quote }} }
+            - name: SMTP_PASSWORD
+              valueFrom: { secretKeyRef: { name: clockwise-smtp, key: password } }
+            {{- end }}
+            {{- with $mail.ca }}
+            - { name: SMTP_CA, value: {{ . | quote }} }
+            {{- end }}
+            {{- else }}
+            - { name: SMTP_DISABLED, value: "true" }
+            {{- end }}
             {{- with $root.Values.tls.caSha256 }}
             - { name: ORGANIZATION_INSTANCE_CA_SHA256, value: {{ . | quote }} }
             {{- end }}

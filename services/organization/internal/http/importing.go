@@ -78,7 +78,7 @@ func (a API) ImportPersons(w http.ResponseWriter, r *http.Request, params api.Im
 	default:
 		accounts := make([]api.PersonLogin, 0, len(out.Accounts))
 		for _, x := range out.Accounts {
-			accounts = append(accounts, api.PersonLogin{PersonId: x.PersonID, Login: x.Login})
+			accounts = append(accounts, api.PersonLogin{PersonId: x.PersonID, Login: x.Login, Email: x.Email.Ptr()})
 		}
 		reply(w, http.StatusOK, 0, api.ImportResult{
 			Created: out.Counts.Create, Updated: out.Counts.Update, Unchanged: out.Counts.Unchanged, Accounts: accounts,

@@ -48,6 +48,10 @@ spec:
     - to:
         - podSelector: {}
         - {{ toJson $envoy }}
+    {{- if and (eq $name "organization-access") $.Values.mail.enabled }}
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]
+      ports: [{ port: {{ $.Values.mail.port }}, protocol: TCP }]
+    {{- end }}
     {{- with $.Values.networkPolicy.extraEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

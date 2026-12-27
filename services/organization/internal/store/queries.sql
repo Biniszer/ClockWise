@@ -506,3 +506,68 @@ SELECT * FROM access_confirmations WHERE nonce_hash = $1 AND request_id = $2 AND
 
 -- name: UseAccessConfirmation :execrows
 DELETE FROM access_confirmations WHERE nonce_hash = $1;
+
+-- name: SetAccountEmail :exec
+UPDATE accounts SET email = $2 WHERE person_id = $1;
+
+-- name: SetCodeExpiry :exec
+UPDATE accounts SET code_expires_at = sqlc.narg(code_expires_at) WHERE person_id = $1;
+
+-- name: ExpiredCodes :many
+SELECT person_id FROM accounts WHERE code_expires_at <= sqlc.arg(now)::timestamptz ORDER BY person_id;
+
+-- name: PersonByLogin :one
+SELECT id FROM person_accounts WHERE login = sqlc.arg(login)::text;
+
+-- name: AdministratorsWithoutEmail :one
+SELECT count(DISTINCT a.person_id)
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+LEFT JOIN accounts c ON c.person_id = a.person_id
+WHERE r.permissions && sqlc.arg(permissions)::text[] AND a.scope ->> 'kind' = 'organization' AND c.email IS NULL;
+
+-- name: MailRecipients :many
+SELECT c.person_id, c.email::text AS email FROM accounts c
+WHERE c.email IS NOT NULL AND (
+    c.person_id = ANY (sqlc.arg(persons)::uuid[])
+    OR c.state = 'active' AND EXISTS (
+        SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
+        WHERE a.person_id = c.person_id AND a.scope ->> 'kind' = 'organization' AND r.permissions && sqlc.arg(permissions)::text[]))
+ORDER BY c.person_id;
+
+-- name: InsertAccessMail :exec
+INSERT INTO access_mails (id, person_id, address, subject, body, created_at, next_attempt_at) VALUES ($1, $2, $3, $4, $5, $6, $6);
+
+-- name: ClaimAccessMail :one
+SELECT * FROM access_mails WHERE failed_at IS NULL AND next_attempt_at <= sqlc.arg(now)::timestamptz
+ORDER BY next_attempt_at, id
+LIMIT 1
+FOR UPDATE SKIP LOCKED;
+
+-- name: RetryAccessMail :exec
+UPDATE access_mails SET attempts = attempts + 1, next_attempt_at = $2, last_error = $3 WHERE id = $1;
+
+-- name: FailAccessMail :exec
+UPDATE access_mails SET attempts = attempts + 1, failed_at = $2, last_error = $3, subject = '', body = '' WHERE id = $1;
+
+-- name: DeleteAccessMail :exec
+DELETE FROM access_mails WHERE id = $1;
+
+-- name: DeleteFailedAccessMails :exec
+DELETE FROM access_mails WHERE failed_at < sqlc.arg(before)::timestamptz;
+
+-- name: DeleteAccessMailsOfPerson :exec
+DELETE FROM access_mails WHERE person_id = $1;
+
+-- name: FailedAccessMails :many
+SELECT person_id, address, failed_at::timestamptz AS failed_at, coalesce(last_error, '')::text AS last_error FROM access_mails
+WHERE failed_at IS NOT NULL ORDER BY failed_at DESC LIMIT 100;
+
+-- name: DelayedAccessMails :one
+SELECT count(*) AS waiting, coalesce(max(last_error), '')::text AS last_error FROM access_mails WHERE failed_at IS NULL AND attempts > 0;
+
+-- name: LastMailSetting :one
+SELECT coalesce((SELECT (after ->> 'enabled')::boolean FROM assignment_audit WHERE kind = 'mail' AND after ? 'enabled' ORDER BY id DESC LIMIT 1), true)::boolean;
+
+-- name: LockExpiredCode :one
+SELECT person_id FROM accounts WHERE person_id = $1 AND code_expires_at <= sqlc.arg(now)::timestamptz FOR UPDATE SKIP LOCKED;

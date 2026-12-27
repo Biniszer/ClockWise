@@ -26,7 +26,13 @@ function setup(permissions: string[]) {
             }),
         },
       },
-      { provide: OrganizationApi, useValue: { listAccessRequests: () => of({ items: [] }) } },
+      {
+        provide: OrganizationApi,
+        useValue: {
+          listAccessRequests: () => of({ items: [] }),
+          getMailStatus: () => of({ enabled: false, waiting: 0, failed: [], administratorsWithoutEmail: 0 }),
+        },
+      },
       { provide: AbsencesApi, useValue: { listPending: () => of({ items: [{}, {}] }) } },
       {
         provide: SchedulesApi,
@@ -55,9 +61,16 @@ describe('InboxStore', () => {
     expect(store.incoming()).toBe(1);
   });
 
+  it('reads the state of mails only for administrators', async () => {
+    const store = setup(['role.manage']);
+    await store.refresh();
+    expect(store.mail()?.enabled).toBe(false);
+  });
+
   it('asks only the services the user may decide in', async () => {
     const store = setup(['absence.approve']);
     await store.refresh();
+    expect(store.mail()).toBeNull();
     expect(store.total()).toBe(2);
   });
 

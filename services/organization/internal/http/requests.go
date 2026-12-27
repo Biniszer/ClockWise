@@ -222,6 +222,30 @@ func (a API) ListAccessRequests(w http.ResponseWriter, r *http.Request, params a
 	reply(w, http.StatusOK, 0, out)
 }
 
+func (a API) GetMailStatus(w http.ResponseWriter, r *http.Request) {
+	acc, err := a.access(r)
+	if err == nil {
+		err = allow(acc.Administrator())
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	s, err := a.store.MailStatus(r.Context())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.MailStatus{Enabled: s.Enabled, Waiting: s.Waiting, AdministratorsWithoutEmail: s.AdministratorsWithoutEmail, Failed: make([]api.FailedMail, 0, len(s.Failed))}
+	if s.LastError != "" {
+		out.LastError = &s.LastError
+	}
+	for _, f := range s.Failed {
+		out.Failed = append(out.Failed, api.FailedMail{PersonId: f.PersonID, Address: f.Address, FailedAt: f.FailedAt, Error: f.Error})
+	}
+	reply(w, http.StatusOK, 0, out)
+}
+
 func (a API) ApproveAccessRequest(w http.ResponseWriter, r *http.Request, id api.Id) {
 	acc, err := a.access(r)
 	if err != nil {

@@ -5,6 +5,7 @@ const operations: Record<AccessOperation, () => string> = {
   accounts_request: () => $localize`:@@access.op.accountsRequest:Create accounts for many people`,
   account_unblock: () => $localize`:@@access.op.accountUnblock:Unblock an account`,
   account_block: () => $localize`:@@access.op.accountBlock:Block the account of an administrator`,
+  account_email: () => $localize`:@@access.op.accountEmail:Change the address for notifications`,
   activation_code: () => $localize`:@@access.op.activationCode:Issue an activation code`,
   login_reset: () => $localize`:@@access.op.loginReset:Reset the login`,
   assignment_create: () => $localize`:@@access.op.assignmentCreate:Grant a role`,
@@ -32,6 +33,7 @@ interface State {
   scope?: { kind: string; departments?: { departmentId: string; includeSubtree: boolean }[] };
   name?: string;
   login?: string;
+  email?: string | null;
   count?: number;
   permissions?: string[];
 }
@@ -61,6 +63,9 @@ export function details(
   const login = after.login ?? before.login;
   if (login) {
     out.push(login);
+  }
+  if ((before.email ?? null) !== (after.email ?? null)) {
+    out.push(`${before.email ?? '—'} → ${after.email ?? '—'}`);
   }
   if (after.count !== undefined) {
     out.push($localize`:@@access.count:people: ${after.count}:count:`);

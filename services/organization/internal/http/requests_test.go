@@ -104,9 +104,16 @@ func (e env) administrator(name string, department uuid.UUID) (env, uuid.UUID, e
 	return admin, p.Id, emp
 }
 
+func (e env) address(person uuid.UUID) {
+	e.t.Helper()
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO accounts (person_id, email) VALUES ($1, 'administrator@example.com') ON CONFLICT (person_id) DO UPDATE SET email = excluded.email`, person); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e env) activate(person uuid.UUID) {
 	e.t.Helper()
-	if _, err := e.pool.Exec(context.Background(), `UPDATE accounts SET state = 'active' WHERE person_id = $1`, person); err != nil {
+	if _, err := e.pool.Exec(context.Background(), `UPDATE accounts SET state = 'active', email = coalesce(email, (SELECT lower(last_name) || '@example.com' FROM persons WHERE id = $1)) WHERE person_id = $1`, person); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -246,12 +253,14 @@ func TestM03SecondAdministrator(t *testing.T) {
 	annaEmp := e.employment(anna.Id, production.Id, "2026-01-01", nil, full())
 	grant := map[string]any{"employmentId": annaEmp.Id, "roleId": store.AdministratorRole, "scope": organizationScope()}
 
+	e.address(anna.Id)
 	alone := e.challenge("POST", "/v1/role-assignments", grant)
 	own := into[api.RoleAssignment](t, e.confirm(alone, e.freshLogin(alone)).expect(t, http.StatusCreated))
 	annas := e.login(anna.Id)
 	e.activate(anna.Id)
 
 	bolek := e.person("Bolek", nil)
+	e.address(bolek.Id)
 	bolekEmp := e.employment(bolek.Id, production.Id, "2026-01-01", nil, full())
 	grant["employmentId"] = bolekEmp.Id
 	waiting := func(from env, method, path string, body any, ifMatch ...string) uuid.UUID {
@@ -293,7 +302,9 @@ func TestM03SecondAdministrator(t *testing.T) {
 		t.Fatalf("audit = %+v", audit)
 	}
 
-	celina := e.employment(e.person("Celina", nil).Id, production.Id, "2026-01-01", nil, full())
+	last := e.person("Celina", nil)
+	e.address(last.Id)
+	celina := e.employment(last.Id, production.Id, "2026-01-01", nil, full())
 	grant["employmentId"] = celina.Id
 	id = waiting(e, "POST", "/v1/role-assignments", grant)
 	annas.send("POST", path(id, "withdraw"), nil).expectProblem(t, http.StatusNotFound, "not_found")

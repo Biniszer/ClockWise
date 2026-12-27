@@ -235,6 +235,13 @@ services:
     port: 8105
     memory: 512Mi
     dbConnections: 8
+mail:
+  enabled: null
+  host: ""
+  port: 587
+  from: ""
+  username: ""
+  ca: ""
 networkPolicy:
   extraEgress: []
 secrets: {}

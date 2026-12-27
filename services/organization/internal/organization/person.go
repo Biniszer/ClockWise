@@ -32,6 +32,7 @@ type Person struct {
 	Login        Opt[string]
 	Account      AccountState
 	AccountError Opt[string]
+	AccountEmail Opt[string]
 	Version      int64
 }
 
@@ -52,6 +53,13 @@ func CheckPersonData(p PersonData) (PersonData, error) {
 		}
 	}
 	return p, nil
+}
+
+func CheckEmail(email string) error {
+	if a, err := mail.ParseAddress(email); err != nil || a.Address != email || len(email) > 254 {
+		return invalid("email %q is invalid", email)
+	}
+	return nil
 }
 
 var loginFormat = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*[a-z0-9]$`)

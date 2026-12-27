@@ -439,6 +439,14 @@ export class Roles {
           : statusText(outcome as AccessRequestStatus);
       return `${operationText(operation)} — ${text}`;
     }
+    if (e.kind === AuditEntryKindEnum.Mail) {
+      const after = e.after as { enabled?: boolean };
+      return after.enabled === undefined
+        ? $localize`:@@roles.audit.mailFailed:a notification was not delivered`
+        : after.enabled
+          ? $localize`:@@roles.audit.mailOn:e-mail notifications turned on`
+          : $localize`:@@roles.audit.mailOff:e-mail notifications turned off`;
+    }
     const approver = e.approverPersonId
       ? $localize`:@@roles.audit.approved: (approved by ${this.nameOf(e.approverPersonId)}:name:)`
       : '';

@@ -205,6 +205,14 @@ type AxisKind = 'department' | 'fte' | 'end';
           }
         </div>
 
+        <form *cwCan="['person.manage']" (submit)="setAccountEmail($event, p)" data-test="account-email">
+          <label>
+            <span i18n="@@person.accountEmail">Address for notifications about the account</span>
+            <input name="accountEmail" type="email" [value]="p.accountEmail ?? ''" />
+          </label>
+          <p-button type="submit" label="Change address" i18n-label="@@person.changeAccountEmail" />
+        </form>
+
         <h2 i18n="@@person.employments">Employments</h2>
         <table data-test="employments">
           <thead>
@@ -433,9 +441,16 @@ export class PersonCard {
       this.organization.requestPersonAccount({
         id: p.id,
         ifMatch: `"${p.version}"`,
-        accountRequest: { login: login.trim() },
+        accountRequest: { login: login.trim(), email: p.accountEmail ?? p.email },
       }),
     );
+    this.reload();
+  }
+
+  async setAccountEmail(event: Event, p: Person): Promise<void> {
+    event.preventDefault();
+    const email = String(new FormData(event.target as HTMLFormElement).get('accountEmail') ?? '').trim() || undefined;
+    await this.act(this.organization.setPersonAccountEmail({ id: p.id, accountEmail: { email } }));
     this.reload();
   }
 

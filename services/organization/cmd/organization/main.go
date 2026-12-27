@@ -30,6 +30,8 @@ import (
 	orghttp "github.com/Biniszer/clockwise/services/organization/internal/http"
 	"github.com/Biniszer/clockwise/services/organization/internal/idp"
 	"github.com/Biniszer/clockwise/services/organization/internal/kafkaaccess"
+	"github.com/Biniszer/clockwise/services/organization/internal/mail"
+	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 	"github.com/Biniszer/clockwise/services/organization/migrations"
 )
@@ -39,10 +41,10 @@ const (
 	accessService = "organization-access"
 )
 
-const usage = "usage: organization serve|serve-access|migrate|bootstrap --login … --first-name … --last-name … [--email …]|zitadel-setup [--token] [--organization <name> [--service-key-out <file>]] [--out <file>] [--client-out <file>] [--web-origin <url>]…|badge-keys generate|activate <id>|revoke <id>|seed-e2e [--secrets <file>]|republish [--topic <t>]… [--since <time>|auto]|republish-access [--topic <t>]… [--since <time>|auto]|kafka-access"
+const usage = "usage: organization serve|serve-access|migrate|bootstrap --login … --first-name … --last-name … --email …|recover --login …|mail-test [--to …]|zitadel-setup [--token] [--organization <name> [--service-key-out <file>]] [--out <file>] [--client-out <file>] [--web-origin <url>]…|badge-keys generate|activate <id>|revoke <id>|seed-e2e [--secrets <file>]|republish [--topic <t>]… [--since <time>|auto]|republish-access [--topic <t>]… [--since <time>|auto]|kafka-access"
 
 func main() {
-	commands := map[string]func() error{"serve": serve, "serve-access": serveAccess, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish(false), "republish-access": republish(true), "kafka-access": kafkaAccess}
+	commands := map[string]func() error{"serve": serve, "serve-access": serveAccess, "migrate": migrate, "bootstrap": bootstrap, "recover": recoverAccess, "mail-test": mailTest, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish(false), "republish-access": republish(true), "kafka-access": kafkaAccess}
 	if a := argument(); a == "-h" || a == "--help" {
 		fmt.Println(usage)
 		return
@@ -108,13 +110,43 @@ func identityProvider(values map[string]string) (*idp.Zitadel, error) {
 func bootstrap() error {
 	flags := flag.NewFlagSet("bootstrap", flag.ContinueOnError)
 	login := flags.String("login", "", "administrator login")
-	email := flags.String("email", "", "administrator email (optional)")
+	email := flags.String("email", "", "administrator email for mails about sensitive operations")
 	first := flags.String("first-name", "", "administrator first name")
 	last := flags.String("last-name", "", "administrator last name")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
 	}
+	return issueServerCode(func(ctx context.Context, s *store.Store) (organization.Person, error) {
+		return s.Bootstrap(ctx, store.BootstrapInput{Login: *login, FirstName: *first, LastName: *last, Email: *email})
+	})
+}
+
+func recoverAccess() error {
+	flags := flag.NewFlagSet("recover", flag.ContinueOnError)
+	login := flags.String("login", "", "login of an administrator who lost access; the old password and second factor stop working")
+	if err := flags.Parse(os.Args[2:]); err != nil {
+		return err
+	}
+	return issueServerCode(func(ctx context.Context, s *store.Store) (organization.Person, error) {
+		return s.RecoverLogin(ctx, *login)
+	})
+}
+
+func issueServerCode(prepare func(context.Context, *store.Store) (organization.Person, error)) error {
 	cfg, err := config.Load(service, ":8101", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	values, err := env("ZITADEL_URL", "ZITADEL_KEY_FILE")
+	if err != nil {
+		return err
+	}
+	provider, err := identityProvider(values)
+	if err != nil {
+		return err
+	}
+	provider.Instance = cfg.Instance
+	sender, err := mail.FromEnv(os.LookupEnv)
 	if err != nil {
 		return err
 	}
@@ -125,11 +157,47 @@ func bootstrap() error {
 		return fmt.Errorf("database pool: %w", err)
 	}
 	defer pool.Close()
-	p, err := store.New(pool, permissions.All, time.Now).Bootstrap(ctx, store.BootstrapInput{Login: *login, FirstName: *first, LastName: *last, Email: *email})
+	s := store.New(pool, permissions.All, time.Now).WithMail(sender != nil, cfg.Instance)
+	p, err := prepare(ctx, s)
 	if err != nil {
-		return fmt.Errorf("bootstrap: %w", err)
+		return err
 	}
-	fmt.Printf("administrator %s created; the identity provider account is created by organization serve-access\n", p.ID)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	code, err := s.ServerCode(ctx, p.ID, provider)
+	if err != nil {
+		return fmt.Errorf("the administrator is saved, but there is no code yet; run: organization recover --login %s: %w", p.Login.Value, err)
+	}
+	fmt.Printf("administrator: %s\nactivation code: %s\nopen: %s\nvalid until: %s, works once\n", p.Login.Value, code.Code, code.URL, code.ExpiresAt.UTC().Format("2006-01-02 15:04 MST"))
+	return nil
+}
+
+func mailTest() error {
+	flags := flag.NewFlagSet("mail-test", flag.ContinueOnError)
+	to := flags.String("to", "", "recipient (default: the sender address)")
+	if err := flags.Parse(os.Args[2:]); err != nil {
+		return err
+	}
+	sender, err := mail.FromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	if sender == nil {
+		fmt.Println("mails are turned off: administrators get no mail about sensitive operations")
+		return nil
+	}
+	if *to == "" {
+		*to = sender.From()
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	if err := sender.Send(ctx, mail.Message{
+		ID: uuid.NewString(), To: *to, Subject: "[ClockWise " + os.Getenv("CLOCKWISE_INSTANCE") + "] Wiadomość próbna", Date: time.Now(),
+		Body: "To wiadomość próbna z instalacji ClockWise. Powiadomienia o operacjach wrażliwych działają.\n",
+	}); err != nil {
+		return fmt.Errorf("test mail: %w", err)
+	}
+	fmt.Printf("test mail sent to %s\n", *to)
 	return nil
 }
 
@@ -284,7 +352,7 @@ func serveAccess() error {
 	return process{name: accessService, addr: ":8107", topics: store.AccessTopics, access: true, prepare: prepareAccess}.run()
 }
 
-func prepareAccess(_ context.Context, cfg config.Base, pool *pgxpool.Pool) (http.Handler, []func(context.Context) error, error) {
+func prepareAccess(ctx context.Context, cfg config.Base, pool *pgxpool.Pool) (http.Handler, []func(context.Context) error, error) {
 	values, err := env("ZITADEL_URL", "ZITADEL_KEY_FILE", "ORGANIZATION_PUBLIC_URL", "OIDC_CLIENT_ID")
 	if err != nil {
 		return nil, nil, err
@@ -298,7 +366,14 @@ func prepareAccess(_ context.Context, cfg config.Base, pool *pgxpool.Pool) (http
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid configuration:\nORGANIZATION_INSTANCE_CA_SHA256: %w", err)
 	}
-	s := store.New(pool, permissions.All, time.Now)
+	sender, err := mail.FromEnv(os.LookupEnv)
+	if err != nil {
+		return nil, nil, err
+	}
+	s := store.New(pool, permissions.All, time.Now).WithMail(sender != nil, cfg.Instance)
+	if err := s.RecordMailSetting(ctx); err != nil {
+		return nil, nil, err
+	}
 	guard, oidc, err := authenticator(s)
 	if err != nil {
 		return nil, nil, err
@@ -308,7 +383,7 @@ func prepareAccess(_ context.Context, cfg config.Base, pool *pgxpool.Pool) (http
 		InstanceCA: instanceCA, Now: time.Now,
 		Logins: auth.NewLoginVerifier(oidc["OIDC_ISSUER"], values["OIDC_CLIENT_ID"], &auth.KeySet{URL: oidc["OIDC_JWKS_URL"]}),
 	})
-	return router, []func(context.Context) error{
+	jobs := []func(context.Context) error{
 		func(ctx context.Context) error { return identityJobs(ctx, s, provider) },
 		every(time.Minute, "block retired devices", func(ctx context.Context) error {
 			n, err := s.BlockRetiredDevices(ctx)
@@ -319,7 +394,12 @@ func prepareAccess(_ context.Context, cfg config.Base, pool *pgxpool.Pool) (http
 		}),
 		every(time.Minute, "expire access requests", s.ExpireRequests),
 		every(5*time.Minute, "activate invited accounts", func(ctx context.Context) error { return s.ActivateInvitedAccounts(ctx, provider) }),
-	}, nil
+		every(time.Minute, "revoke expired codes", func(ctx context.Context) error { return s.RevokeExpiredCodes(ctx, provider) }),
+	}
+	if sender != nil {
+		jobs = append(jobs, every(10*time.Second, "send mails", func(ctx context.Context) error { return s.SendMails(ctx, sender.Send) }))
+	}
+	return router, jobs, nil
 }
 
 const serviceAccount = "organization-service"

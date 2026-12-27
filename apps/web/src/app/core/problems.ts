@@ -38,6 +38,8 @@ const messages: Record<string, () => string> = {
     $localize`:@@problem.confirmationRefused:The confirmation was refused. Start the operation again.`,
   request_closed: () => $localize`:@@problem.requestClosed:This request is already closed.`,
   own_request: () => $localize`:@@problem.ownRequest:Someone else has to decide about this request.`,
+  administrator_email_missing: () =>
+    $localize`:@@problem.administratorEmail:An administrator needs an address for notifications. Set it on the card of the person first.`,
   own_account: () => $localize`:@@problem.ownAccount:You cannot reset your own login.`,
   idp_unavailable: () => $localize`:@@problem.idpUnavailable:The sign-in service is not available. Try again later.`,
   no_badges: () => $localize`:@@problem.noBadges:None of the selected people has a valid badge.`,

@@ -66,6 +66,7 @@ type Operation struct {
 	Confirmation    *Confirmation
 
 	changes []change
+	former  []db.MailRecipientsRow
 }
 
 func (o *Operation) approver() *uuid.UUID {
@@ -150,11 +151,15 @@ func (s *Store) inConfirmedTx(ctx context.Context, op *Operation, fn func(q *db.
 			}
 			second = op.SecondPerson && op.Confirmation.Approver == nil && administrators > 1
 		}
+		without, err := q.AdministratorsWithoutEmail(ctx, AdministratorPermissions)
+		if err != nil {
+			return fmt.Errorf("administrators without email: %w", err)
+		}
 		attempt, err := tx.Begin(ctx)
 		if err != nil {
 			return fmt.Errorf("begin attempt: %w", err)
 		}
-		op.changes = nil
+		op.changes, op.former = nil, nil
 		if err := fn(db.New(attempt), func(e events.Event, err error) error {
 			if err != nil {
 				return err
@@ -162,6 +167,11 @@ func (s *Store) inConfirmedTx(ctx context.Context, op *Operation, fn func(q *db.
 			return enqueue(ctx, attempt, e)
 		}); err != nil {
 			return err
+		}
+		if left, err := db.New(attempt).AdministratorsWithoutEmail(ctx, AdministratorPermissions); err != nil {
+			return fmt.Errorf("administrators without email: %w", err)
+		} else if left > without {
+			return organization.ErrAdministratorEmail
 		}
 		undo := func() error {
 			if err := attempt.Rollback(ctx); err != nil {
@@ -189,7 +199,24 @@ func (s *Store) inConfirmedTx(ctx context.Context, op *Operation, fn func(q *db.
 		if err := attempt.Commit(ctx); err != nil {
 			return fmt.Errorf("commit attempt: %w", err)
 		}
-		return s.settle(ctx, q, op.Confirmation.Request, RequestDone, op.Confirmation.Approver)
+		if err := s.settle(ctx, q, op.Confirmation.Request, RequestDone, op.Confirmation.Approver); err != nil {
+			return err
+		}
+		row, err := q.GetAccessRequest(ctx, op.Confirmation.Request)
+		if err != nil {
+			return notFound("access request", op.Confirmation.Request, err)
+		}
+		n := requestNotice(accessRequest(row))
+		n.former = op.former
+		if len(op.changes) > 1 {
+			n.subjects = nil
+			for _, c := range op.changes {
+				if c.subject != nil {
+					n.subjects = append(n.subjects, *c.subject)
+				}
+			}
+		}
+		return s.notify(ctx, q, n)
 	})
 	if err != nil {
 		return err
@@ -254,6 +281,9 @@ func (s *Store) awaitApproval(ctx context.Context, q *db.Queries, id uuid.UUID) 
 		return nil, notFound("access request", id, err)
 	}
 	r := accessRequest(row)
+	if err := s.notify(ctx, q, requestNotice(r)); err != nil {
+		return nil, err
+	}
 	return &PendingError{Request: r}, auditRequest(ctx, q, r, string(r.Status), "")
 }
 
@@ -363,8 +393,11 @@ func (s *Store) Close(ctx context.Context, a Access, id uuid.UUID, status Reques
 			return err
 		}
 		row, err := q.GetAccessRequest(ctx, id)
+		if err != nil {
+			return notFound("access request", id, err)
+		}
 		r = accessRequest(row)
-		return err
+		return s.notify(ctx, q, requestNotice(r))
 	})
 	return r, err
 }
@@ -454,7 +487,12 @@ func (s *Store) ExpireRequests(ctx context.Context) error {
 			if err := s.settle(ctx, q, row.ID, RequestExpired, nil); err != nil {
 				return err
 			}
-			if err := auditRequest(ctx, q, accessRequest(row), string(RequestExpired), ""); err != nil {
+			r := accessRequest(row)
+			if err := auditRequest(ctx, q, r, string(RequestExpired), ""); err != nil {
+				return err
+			}
+			r.Status = RequestExpired
+			if err := s.notify(ctx, q, requestNotice(r)); err != nil {
 				return err
 			}
 		}

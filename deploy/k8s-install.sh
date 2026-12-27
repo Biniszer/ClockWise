@@ -82,3 +82,7 @@ EOF
 helm upgrade --install clockwise helm/clockwise --namespace clockwise --create-namespace \
   -f "$values" -f <(chart_values) "$@" -f <(zitadel_db) -f "$work/release.yaml" --timeout 20m
 kubectl --namespace clockwise wait --for=condition=Available deployment --all --timeout 10m
+kubectl --namespace clockwise exec deploy/organization-access -c organization-access -- /organization mail-test || {
+  echo "ClockWise is installed, but mails about sensitive operations do not leave: fix mail.* in the values and secrets.smtpPassword, then install again" >&2
+  exit 1
+}
