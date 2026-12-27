@@ -121,7 +121,7 @@ func revokeAccess(ctx context.Context, q *db.Queries, publish func(events.Event,
 		return fmt.Errorf("load identities: %w", err)
 	}
 	for _, step := range []func(context.Context, uuid.UUID) error{
-		q.DeleteAuditAboutPerson, q.DeleteAssignmentsOfPerson, q.DeleteIdentitiesOfPerson, q.DeleteIdpJobsOfPerson, q.DeleteAccountOfPerson,
+		q.DeleteAuditAboutPerson, q.DeleteAccessRequestsAboutPerson, q.DeleteAssignmentsOfPerson, q.DeleteIdentitiesOfPerson, q.DeleteIdpJobsOfPerson, q.DeleteAccountOfPerson,
 	} {
 		if err := step(ctx, id); err != nil {
 			return err
@@ -132,15 +132,22 @@ func revokeAccess(ctx context.Context, q *db.Queries, publish func(events.Event,
 			return err
 		}
 	}
-	for _, sub := range subjects {
-		if err := q.InsertDeleteAccountJob(ctx, db.InsertDeleteAccountJobParams{ID: newID(), PersonID: id, Subject: &sub}); err != nil {
-			return fmt.Errorf("queue account deletion: %w", err)
-		}
+	if err := queueAccountDeletion(ctx, q, id, subjects); err != nil {
+		return err
 	}
 	if len(subjects) == 0 {
 		return nil
 	}
 	return publish(event(TopicIdentities, "identities", id.String(), nil))
+}
+
+func queueAccountDeletion(ctx context.Context, q *db.Queries, person uuid.UUID, subjects []string) error {
+	for _, sub := range subjects {
+		if err := q.InsertDeleteAccountJob(ctx, db.InsertDeleteAccountJobParams{ID: newID(), PersonID: person, Subject: &sub}); err != nil {
+			return fmt.Errorf("queue account deletion: %w", err)
+		}
+	}
+	return nil
 }
 
 func (s *Store) FinishDeletions(ctx context.Context) error {

@@ -119,7 +119,7 @@ func TestA23ImportPreviewsThenSavesAllOrNothing(t *testing.T) {
 	employee.call("POST", "/v1/accounts", map[string]any{"accounts": result.Accounts}).expectProblem(t, http.StatusForbidden, "forbidden")
 	e.call("POST", "/v1/accounts", map[string]any{"accounts": []any{}}).expectProblem(t, http.StatusBadRequest, "validation")
 	for _, want := range []int{1, 0} {
-		got := into[api.AccountsRequested](t, e.call("POST", "/v1/accounts", map[string]any{"accounts": result.Accounts}).expect(t, http.StatusAccepted))
+		got := into[api.AccountsRequested](t, e.call("POST", "/v1/accounts", map[string]any{"accounts": result.Accounts}).expect(t, http.StatusOK))
 		if got.Requested != want {
 			t.Fatalf("requested %d accounts, want %d", got.Requested, want)
 		}

@@ -13,7 +13,6 @@ import {
   BadgePrintLayoutEnum,
   Device,
   DefaultService as OrganizationApi,
-  PairingCode,
   Person,
 } from '../../../api/organization';
 import { Can } from '../../core/permissions';
@@ -279,20 +278,6 @@ function contactsOf(api: AttendanceApi, devices: readonly Device[]): Observable<
         />
         <p-button type="submit" label="Add device" data-test="add-device" i18n-label="@@devices.add" />
       </form>
-      @if (pairing(); as p) {
-        <div class="row" data-test="pairing">
-          <img [src]="'data:image/png;base64,' + p.code.qr" alt="Pairing QR code" i18n-alt="@@devices.pairingQr" />
-          <div>
-            <p>
-              <strong>{{ p.name }}</strong>
-            </p>
-            <p>
-              <span i18n="@@devices.code">Code:</span> <strong data-test="pairing-code">{{ p.code.code }}</strong>
-            </p>
-            <p i18n="@@devices.codeExpires">Valid until {{ p.code.expiresAt }}</p>
-          </div>
-        </div>
-      }
       <table data-test="device-list">
         <thead>
           <tr>
@@ -372,7 +357,6 @@ export class Badges {
   readonly department = signal<string | null>(null);
   readonly subtree = signal(true);
   readonly layout = signal<BadgePrintLayoutEnum>(BadgePrintLayoutEnum.A4);
-  readonly pairing = signal<{ name: string; code: PairingCode } | null>(null);
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly busy = signal(false);
@@ -503,8 +487,7 @@ export class Badges {
   }
 
   private async pairNow(d: Device): Promise<void> {
-    const code = await firstValueFrom(this.organization.createPairingCode({ id: d.id }));
-    this.pairing.set({ name: d.name, code });
+    await firstValueFrom(this.organization.createPairingCode({ id: d.id }));
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 import { generateKeyPairSync } from 'node:crypto';
 
-import { signIn } from './session';
+import { confirmOperation, signIn } from './session';
 
 const suffix = () => String(Date.now() % 100_000_000);
 const year = new Date().getFullYear();
@@ -24,6 +24,7 @@ async function addPerson(page: Page, lastName: string): Promise<string> {
 test('screen 12: a file with an error is blocked, the fixed one saves; account invited, code, blocked', async ({
   page,
 }) => {
+  test.setTimeout(240_000);
   const n = suffix();
   const header = 'employeeNumber,firstName,lastName,login,email,department,from,to,fte';
   const file = (fte: string) => csv('people.csv', `${header}\nI${n},Anna,Import${n},,,E2E,${today},,${fte}\n`);
@@ -47,15 +48,22 @@ test('screen 12: a file with an error is blocked, the fixed one saves; account i
   const requested = page.waitForResponse((r) => r.url().endsWith('/account') && r.request().method() === 'POST');
   await button(page, 'request').click();
   expect((await requested).status()).toBe(202);
+  await confirmOperation(page);
+  await button(page, 'confirm-back').click();
   await expect(async () => {
     await page.reload();
     await expect(button(page, 'code')).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
   await button(page, 'code').click();
-  await expect(page.locator('[data-test=activation-qr]')).toBeVisible();
+  await confirmOperation(page);
+  await expect(page.locator('[data-test=confirm-qr]')).toBeVisible();
+  await button(page, 'confirm-back').click();
   await button(page, 'block').click();
   await expect(button(page, 'unblock')).toBeVisible();
   await expect(button(page, 'code')).toHaveCount(0);
+
+  await page.goto('/access');
+  await expect(page.locator('[data-test=access-requests]')).toContainText(`imp${n}`);
 });
 
 test('screen 13: new policy, Labour Code error at the field, past version after the impact, new department', async ({
@@ -100,6 +108,7 @@ test('screen 14: who has access shows the grant and how it applies', async ({ pa
 });
 
 test('screen 15: printing three people skips the one without a badge; a silent device is flagged', async ({ page }) => {
+  test.setTimeout(240_000);
   const n = suffix();
   await signIn(page);
   for (const i of [1, 2, 3]) {
@@ -124,8 +133,9 @@ test('screen 15: printing three people skips the one without a badge; a silent d
 
   await page.locator('[data-test=device-name]').fill(`Kiosk ${n}`);
   await button(page, 'add-device').click();
-  await expect(page.locator('[data-test=pairing] img')).toBeVisible();
-  const code = (await page.locator('[data-test=pairing-code]').textContent())?.trim() ?? '';
+  await confirmOperation(page);
+  await expect(page.locator('[data-test=confirm-qr]')).toBeVisible();
+  const code = (await page.locator('[data-test=confirm-code]').textContent())?.trim() ?? '';
   const { publicKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048,
     publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -135,7 +145,7 @@ test('screen 15: printing three people skips the one without a badge; a silent d
     data: { code, publicKey },
   });
   expect(paired.status()).toBe(201);
-  await page.reload();
+  await button(page, 'confirm-back').click();
   await expect(
     page.locator('[data-test=device-list] tr', { hasText: `Kiosk ${n}` }).locator('[data-test=silent]'),
   ).toBeVisible();

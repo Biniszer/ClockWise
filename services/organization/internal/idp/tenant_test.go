@@ -2,7 +2,12 @@ package idp
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha1" //nolint:gosec
+	"encoding/base32"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -162,4 +167,66 @@ func TestS03OnlyTheOwnerRegistersASecondFactorForOthers(t *testing.T) {
 	if _, err := owner.RegisterTOTP(ctx, id, func(string) string { return "000000" }); err == nil || !strings.Contains(err.Error(), "verify totp") {
 		t.Fatalf("owner = %v, want refusal only of the wrong code", err)
 	}
+}
+
+func totp(t *testing.T, secret string, now time.Time) string {
+	t.Helper()
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.TrimRight(strings.ToUpper(secret), "="))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := hmac.New(sha1.New, key)
+	_ = binary.Write(mac, binary.BigEndian, now.Unix()/30)
+	sum := mac.Sum(nil)
+	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[sum[len(sum)-1]&0xf:])&0x7fffffff%1_000_000)
+}
+
+func TestS04RestrictedAccountReadsWhenTheFactorsWereVerified(t *testing.T) {
+	owner, service := restricted(t)
+	ctx := context.Background()
+	const password = "Secr3t-Passw0rd!"
+	id, err := service.PasswordUser(ctx, NewUser{Login: login(), FirstName: "E2E", LastName: "Sesja"}, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := time.Now()
+	secret, err := owner.RegisterTOTP(ctx, id, func(s string) string { return totp(t, s, registered) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	var created struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := owner.call(ctx, http.MethodPost, "/v2/sessions", map[string]any{"checks": map[string]any{
+		"user": map[string]string{"userId": id}, "password": map[string]string{"password": password},
+	}}, &created); err != nil {
+		t.Fatal(err)
+	}
+	read := func() Session {
+		t.Helper()
+		s, err := service.Session(ctx, created.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.UserID != id {
+			t.Fatalf("session of %q, want %q", s.UserID, id)
+		}
+		return s
+	}
+	if read().StrongSince(start) {
+		t.Fatal("a password alone counts as two factors")
+	}
+	time.Sleep(time.Until(registered.Truncate(30 * time.Second).Add(31 * time.Second)))
+	if err := owner.call(ctx, http.MethodPatch, "/v2/sessions/"+created.SessionID, map[string]any{"checks": map[string]any{
+		"totp": map[string]string{"code": totp(t, secret, time.Now())},
+	}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	s := read()
+	if !s.StrongSince(start) || s.StrongSince(time.Now()) {
+		t.Fatalf("session = %+v", s)
+	}
+	_, err = service.Session(ctx, "none")
+	refused(t, "unknown session", err)
 }

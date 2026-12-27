@@ -242,7 +242,7 @@ DELETE FROM employments WHERE person_id = $1;
 DELETE FROM identities WHERE person_id = $1;
 
 -- name: DeleteIdpJobsOfPerson :exec
-DELETE FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid;
+DELETE FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid AND kind <> 'delete_account';
 
 -- name: DeleteAccountOfPerson :exec
 DELETE FROM accounts WHERE person_id = $1;
@@ -425,8 +425,8 @@ JOIN employments e ON e.id = a.employment_id AND e.person_id = a.person_id
 ORDER BY a.id;
 
 -- name: InsertAudit :exec
-INSERT INTO assignment_audit (id, actor_person_id, kind, target_id, subject_person_id, before, after)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO assignment_audit (id, actor_person_id, approver_person_id, kind, target_id, subject_person_id, before, after)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: ListAudit :many
 SELECT * FROM assignment_audit
@@ -444,3 +444,65 @@ SELECT k.id, k.status,
 FROM badge_keys k LEFT JOIN badges b ON b.key_id = k.id
 GROUP BY k.id, k.status
 ORDER BY k.status, k.id;
+
+-- name: HasDeleteAccountJob :one
+SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid AND kind = 'delete_account');
+
+-- name: PostponeIdpJob :exec
+UPDATE idp_jobs SET next_attempt_at = $2 WHERE id = $1;
+
+-- name: CountActiveAdministrators :one
+SELECT count(DISTINCT a.person_id)
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+JOIN accounts c ON c.person_id = a.person_id
+WHERE r.permissions && sqlc.arg(permissions)::text[] AND a.scope ->> 'kind' = 'organization' AND c.state = 'active';
+
+-- name: HoldsOrganizationWide :one
+SELECT EXISTS (
+    SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
+    WHERE a.person_id = sqlc.arg(person_id) AND a.scope ->> 'kind' = 'organization' AND r.permissions && sqlc.arg(permissions)::text[]
+);
+
+-- name: InsertAccessRequest :exec
+INSERT INTO access_requests (id, operation, actor_person_id, subject_person_id, subject_excluded, target_id, before, after, method, path, if_match, body, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
+
+-- name: GetAccessRequest :one
+SELECT * FROM access_requests WHERE id = $1;
+
+-- name: LockAccessRequest :one
+SELECT * FROM access_requests WHERE id = $1 FOR UPDATE;
+
+-- name: AwaitApproval :exec
+UPDATE access_requests SET status = 'awaiting_approval', expires_at = $2 WHERE id = $1;
+
+-- name: SettleAccessRequest :exec
+UPDATE access_requests SET status = $2, approver_person_id = $3, settled_at = $4, body = NULL WHERE id = $1;
+
+-- name: ListAccessRequests :many
+SELECT * FROM access_requests
+WHERE status <> 'awaiting_confirmation'
+  AND (sqlc.arg(everyone)::boolean OR actor_person_id = sqlc.arg(viewer) OR subject_person_id = sqlc.arg(viewer)::uuid)
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
+  AND (sqlc.arg(before_id)::uuid = '00000000-0000-0000-0000-000000000000' OR id < sqlc.arg(before_id)::uuid)
+ORDER BY id DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: ExpiredAccessRequests :many
+SELECT * FROM access_requests WHERE status = 'awaiting_approval' AND expires_at <= $1 ORDER BY id FOR UPDATE SKIP LOCKED;
+
+-- name: DeleteUnconfirmedAccessRequests :exec
+DELETE FROM access_requests WHERE status = 'awaiting_confirmation' AND expires_at <= $1;
+
+-- name: DeleteAccessRequestsAboutPerson :exec
+DELETE FROM access_requests WHERE subject_person_id = sqlc.arg(person_id)::uuid;
+
+-- name: InsertAccessConfirmation :exec
+INSERT INTO access_confirmations (nonce_hash, request_id, person_id, created_at, expires_at) VALUES ($1, $2, $3, $4, $5);
+
+-- name: GetAccessConfirmation :one
+SELECT * FROM access_confirmations WHERE nonce_hash = $1 AND request_id = $2 AND person_id = $3;
+
+-- name: UseAccessConfirmation :execrows
+DELETE FROM access_confirmations WHERE nonce_hash = $1;

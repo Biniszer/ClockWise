@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
 import { DefaultService as AbsencesApi } from '../../api/absences';
+import { AccessRequest, DefaultService as OrganizationApi } from '../../api/organization';
 import { DefaultService as SchedulesApi } from '../../api/schedules';
 import { DefaultService as WorktimeApi } from '../../api/worktime';
-import { InboxStore, badge } from './inbox.store';
+import { InboxStore, badge, unseenAccess } from './inbox.store';
 import { SessionStore } from './session.store';
 
 function setup(permissions: string[]) {
@@ -25,6 +26,7 @@ function setup(permissions: string[]) {
             }),
         },
       },
+      { provide: OrganizationApi, useValue: { listAccessRequests: () => of({ items: [] }) } },
       { provide: AbsencesApi, useValue: { listPending: () => of({ items: [{}, {}] }) } },
       {
         provide: SchedulesApi,
@@ -57,6 +59,13 @@ describe('InboxStore', () => {
     const store = setup(['absence.approve']);
     await store.refresh();
     expect(store.total()).toBe(2);
+  });
+
+  it('counts requests to approve and new operations of others', () => {
+    const r = (actorPersonId: string, createdAt: string, approvable = false) =>
+      ({ actorPersonId, createdAt, approvable }) as AccessRequest;
+    const items = [r('x', '2026-12-01'), r('x', '2026-12-03'), r('me', '2026-12-03'), r('x', '2026-12-01', true)];
+    expect(unseenAccess(items, '2026-12-02', 'me')).toBe(2);
   });
 
   it('caps the badge', () => {

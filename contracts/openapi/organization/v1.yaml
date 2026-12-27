@@ -25,7 +25,14 @@ paths:
       operationId: listPersons
       parameters:
         - { name: q, in: query, schema: { type: string } }
-        - { name: id, in: query, style: form, explode: true, description: '1–500 persons, without q and cursor', schema: { type: array, maxItems: 500, items: { type: string, format: uuid } } }
+        - {
+            name: id,
+            in: query,
+            style: form,
+            explode: true,
+            description: '1–500 persons, without q and cursor',
+            schema: { type: array, maxItems: 500, items: { type: string, format: uuid } },
+          }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -107,7 +114,7 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Person' }
-        '202': { $ref: '#/components/responses/Person' }
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '412': { $ref: '#/components/responses/Problem' }
@@ -118,12 +125,12 @@ paths:
       - $ref: '#/components/parameters/Id'
     post:
       operationId: blockPersonAccount
-      description: Blocks the account at once in every service; the identity provider follows asynchronously.
+      description: Blocks the account at once in every service; the identity provider follows asynchronously. Needs confirmation only for an administrator.
       responses:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Person' }
-        '202': { $ref: '#/components/responses/Person' }
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
   /v1/persons/{id}/account/unblock:
@@ -136,7 +143,7 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Person' }
-        '202': { $ref: '#/components/responses/Person' }
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '404': { $ref: '#/components/responses/Problem' }
   /v1/persons/{id}/activation-code:
     parameters:
@@ -144,6 +151,7 @@ paths:
     post:
       operationId: issueActivationCode
       responses:
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '200':
@@ -154,6 +162,22 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /v1/persons/{id}/account/reset:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: resetPersonLogin
+      description: >-
+        Replaces the account in the identity provider with a new one of the same login. The old password, second factor
+        and tokens stop working at once; a new activation code is issued separately.
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200': { $ref: '#/components/responses/Person' }
+        '202': { $ref: '#/components/responses/AccessChallenge' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/accounts:
     post:
       operationId: requestAccounts
@@ -166,11 +190,12 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/AccountsRequest' }
       responses:
-        '202':
+        '200':
           description: Accounts requested
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AccountsRequested' }
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
@@ -195,8 +220,13 @@ paths:
               required: [file]
               properties:
                 file: { type: string, format: binary }
-                createAccounts: { type: boolean, description: Check the logins and return the accounts to request with POST /v1/accounts. }
-                acknowledgedCounts: { type: string, description: JSON ImportCounts of the confirmed preview; required unless dryRun. }
+                createAccounts:
+                  {
+                    type: boolean,
+                    description: Check the logins and return the accounts to request with POST /v1/accounts.,
+                  }
+                acknowledgedCounts:
+                  { type: string, description: JSON ImportCounts of the confirmed preview; required unless dryRun. }
       responses:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
@@ -638,6 +668,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RoleInput' }
       responses:
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '200': { $ref: '#/components/responses/Role' }
@@ -668,6 +699,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RoleAssignmentCreate' }
       responses:
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -706,6 +738,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -725,6 +758,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/Scope' }
       responses:
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -734,10 +768,98 @@ paths:
         '412': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '428': { $ref: '#/components/responses/Problem' }
+  /v1/access-requests:
+    get:
+      operationId: listAccessRequests
+      description: >-
+        Sensitive operations that were confirmed, newest first. Administrators see all of them, others see those they
+        requested or that concern them.
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/AccessRequestStatus' } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessRequestPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /v1/access-requests/{id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: confirmAccessRequest
+      description: >-
+        Confirms the request with an ID token of a fresh login that carries the nonce of the challenge. Executes the
+        content stored with the request and answers like the confirmed operation itself, or with 202 and no nonce when a
+        second administrator has to approve it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccessConfirmation' }
+      responses:
+        '200':
+          description: The answer of the confirmed operation
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '201':
+          description: The answer of the confirmed operation
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '202': { $ref: '#/components/responses/AccessChallenge' }
+        '204': { description: The confirmed operation has no content }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/access-requests/{id}/approval:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: approveAccessRequest
+      description: Starts the approval by a second administrator; it takes effect after confirmAccessRequest.
+      responses:
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '202': { $ref: '#/components/responses/AccessChallenge' }
+  /v1/access-requests/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: rejectAccessRequest
+      responses:
+        '200': { $ref: '#/components/responses/AccessRequest' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/access-requests/{id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: withdrawAccessRequest
+      responses:
+        '200': { $ref: '#/components/responses/AccessRequest' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /v1/assignment-audit:
     get:
       operationId: listAssignmentAudit
-      description: Changes of role assignments and role permissions, newest first (D-021).
+      description: Changes of role assignments, role permissions and accounts and the outcome of access requests, newest first (D-021, D-077).
       parameters:
         - { name: personId, in: query, schema: { type: string, format: uuid } }
         - $ref: '#/components/parameters/Limit'
@@ -794,6 +916,7 @@ paths:
     post:
       operationId: createPairingCode
       responses:
+        '202': { $ref: '#/components/responses/AccessChallenge' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '201':
@@ -909,18 +1032,24 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
-    Id:
-      { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-    IfMatch:
-      { name: If-Match, in: header, schema: { type: string } }
-    Limit:
-      { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
-    Cursor:
-      { name: cursor, in: query, schema: { type: string } }
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    IfMatch: { name: If-Match, in: header, schema: { type: string } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
   headers:
     ETag:
       schema: { type: string }
   responses:
+    AccessChallenge:
+      description: Nothing changed yet; confirm with a fresh login, or wait for the second administrator when there is no nonce
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AccessChallenge' }
+    AccessRequest:
+      description: Access request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AccessRequest' }
     Problem:
       description: Problem Details (RFC 9457)
       content:
@@ -1015,7 +1144,11 @@ components:
       required: [field, code]
       properties:
         field: { type: string }
-        code: { type: string, description: 'required, invalid, unknown_department, duplicate_row, login_taken, login_immutable, employee_number_taken or a rule code' }
+        code:
+          {
+            type: string,
+            description: 'required, invalid, unknown_department, duplicate_row, login_taken, login_immutable, employee_number_taken or a rule code',
+          }
     ImportPreviewRow:
       type: object
       required: [row, employeeNumber, action, changes, errors]
@@ -1108,7 +1241,7 @@ components:
       properties:
         code: { type: string }
         expiresAt: { type: string, format: date-time }
-        qr: { type: string, format: byte, description: "PNG with the QR code of {url, code}" }
+        qr: { type: string, format: byte, description: 'PNG with the QR code of {url, code}' }
     PairingRequest:
       type: object
       required: [code, publicKey]
@@ -1180,7 +1313,7 @@ components:
         code: { type: string }
         url: { type: string, format: uri }
         expiresAt: { type: string, format: date-time }
-        qr: { type: string, format: byte, description: "PNG with the QR code of url" }
+        qr: { type: string, format: byte, description: 'PNG with the QR code of url' }
     Me:
       type: object
       required: [personId, firstName, lastName, permissions]
@@ -1459,6 +1592,60 @@ components:
       properties:
         from: { type: string, format: date }
         timeZone: { type: string, nullable: true }
+    AccessRequestStatus:
+      type: string
+      enum: [awaiting_confirmation, awaiting_approval, done, failed, rejected, withdrawn, expired]
+    AccessOperation:
+      type: string
+      enum:
+        [
+          account_request,
+          accounts_request,
+          account_unblock,
+          account_block,
+          activation_code,
+          login_reset,
+          assignment_create,
+          assignment_scope,
+          assignment_delete,
+          role_update,
+          pairing_code,
+        ]
+    AccessRequest:
+      type: object
+      required: [id, operation, status, actorPersonId, createdAt, expiresAt, approvable]
+      properties:
+        id: { type: string, format: uuid }
+        operation: { $ref: '#/components/schemas/AccessOperation' }
+        status: { $ref: '#/components/schemas/AccessRequestStatus' }
+        actorPersonId: { type: string, format: uuid }
+        approverPersonId: { type: string, format: uuid }
+        subjectPersonId: { type: string, format: uuid }
+        targetId: { type: string, format: uuid }
+        before: { type: object, additionalProperties: true }
+        after: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        settledAt: { type: string, format: date-time }
+        approvable: { type: boolean, description: The caller may approve or reject the request. }
+    AccessRequestPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AccessRequest' } }
+        nextCursor: { type: string }
+    AccessChallenge:
+      type: object
+      required: [request]
+      properties:
+        request: { $ref: '#/components/schemas/AccessRequest' }
+        nonce: { type: string, description: Nonce of the login that confirms the request; works once. }
+        nonceExpiresAt: { type: string, format: date-time }
+    AccessConfirmation:
+      type: object
+      required: [idToken]
+      properties:
+        idToken: { type: string }
     AuditEntry:
       type: object
       required: [id, at, kind, targetId]
@@ -1466,7 +1653,8 @@ components:
         id: { type: string, format: uuid }
         at: { type: string, format: date-time }
         actorPersonId: { type: string, format: uuid }
-        kind: { type: string, enum: [assignment, role] }
+        approverPersonId: { type: string, format: uuid }
+        kind: { type: string, enum: [assignment, role, account, activation_code, login_reset, pairing_code, request] }
         targetId: { type: string, format: uuid }
         subjectPersonId: { type: string, format: uuid }
         before: { type: object, additionalProperties: true }

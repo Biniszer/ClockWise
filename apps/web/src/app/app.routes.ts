@@ -2,12 +2,19 @@ import { Route } from '@angular/router';
 
 import { signedIn } from './core/auth/auth';
 import { Callback } from './core/auth/callback';
+import { Confirm } from './core/auth/confirm';
 import { Login } from './core/auth/login';
 import { requirePermission } from './core/permissions';
 
 export const appRoutes: Route[] = [
   { path: 'login', component: Login },
   { path: 'callback', component: Callback },
+  { path: 'confirm', canActivate: [signedIn], component: Confirm },
+  {
+    path: 'access',
+    canActivate: [signedIn],
+    loadComponent: () => import('./features/access/access').then((m) => m.Access),
+  },
   {
     path: 'period',
     canActivate: [signedIn],

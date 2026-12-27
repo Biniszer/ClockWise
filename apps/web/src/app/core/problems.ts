@@ -34,6 +34,12 @@ const messages: Record<string, () => string> = {
   edit_past_forbidden: () => $localize`:@@problem.editPastForbidden:You cannot change past dates.`,
   escalation: () => $localize`:@@problem.escalation:You cannot grant more than you have yourself.`,
   own_assignment: () => $localize`:@@problem.ownAssignment:You cannot change your own grants.`,
+  confirmation_refused: () =>
+    $localize`:@@problem.confirmationRefused:The confirmation was refused. Start the operation again.`,
+  request_closed: () => $localize`:@@problem.requestClosed:This request is already closed.`,
+  own_request: () => $localize`:@@problem.ownRequest:Someone else has to decide about this request.`,
+  own_account: () => $localize`:@@problem.ownAccount:You cannot reset your own login.`,
+  idp_unavailable: () => $localize`:@@problem.idpUnavailable:The sign-in service is not available. Try again later.`,
   no_badges: () => $localize`:@@problem.noBadges:None of the selected people has a valid badge.`,
   too_many_badges: () => $localize`:@@problem.tooManyBadges:At most 1000 cards at once.`,
   kp_violation: () => $localize`:@@problem.kpViolation:Some values break the Labour Code minimums. See the fields.`,

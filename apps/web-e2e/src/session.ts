@@ -1,6 +1,7 @@
 import { workspaceRoot } from '@nx/devkit';
 import { Browser, expect, Page } from '@playwright/test';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createHmac } from 'node:crypto';
 
 export interface WebUser {
@@ -44,9 +45,14 @@ export async function zitadelForm(page: Page, user = web): Promise<void> {
     return;
   }
   const submit = page.locator('#submit-button, [data-testid="submit-button"]');
-  await page.locator('[name="loginName"]').fill(user.login);
-  await submit.click();
-  await page.locator('[name="password"]').fill(required(user.password, 'password'));
+  const password = page.locator('[name="password"]');
+  const loginName = page.locator('[name="loginName"]');
+  await password.or(loginName).first().waitFor();
+  if (await loginName.isVisible()) {
+    await loginName.fill(user.login);
+    await submit.click();
+  }
+  await password.fill(required(user.password, 'password'));
   await submit.click();
   const code = page.locator('[name="code"]');
   const back = page.waitForURL(inApp);
@@ -62,16 +68,36 @@ export async function zitadelForm(page: Page, user = web): Promise<void> {
       ),
     ])
   ) {
-    await code.fill(totp(required(user.totpSecret, 'TOTP secret')));
+    await code.fill(await freshTotp(user));
     await submit.click();
   }
   await expect(page).toHaveURL(inApp);
 }
 
+async function freshTotp(user: WebUser): Promise<string> {
+  const file = join(workspaceRoot, `dist/.playwright/apps/web-e2e/totp-${user.login}`);
+  const used = existsSync(file) ? Number(readFileSync(file, 'utf8')) : 0;
+  const wait = (used + 1) * 30_000 - Date.now();
+  if (wait > 0) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, String(Math.floor(Date.now() / 30_000)));
+  return totp(required(user.totpSecret, 'TOTP secret'));
+}
+
+export async function confirmOperation(page: Page, user = web): Promise<void> {
+  await page.locator('[data-test=confirm-login] button').click();
+  const zitadel = new URL(process.env['OIDC_ISSUER'] ?? 'http://localhost:8081').host;
+  await page.waitForURL((url) => url.host === zitadel);
+  await zitadelForm(page, user);
+  await expect(page.locator('[data-test=confirm-done]')).toBeVisible();
+}
+
 const baseURL = process.env['BASE_URL'] ?? 'http://localhost:4200';
 
 const inApp = (url: URL): boolean =>
-  url.origin === new URL(baseURL).origin && !/^\/(login|callback)/.test(url.pathname);
+  url.origin === new URL(baseURL).origin && !/^\/(login|callback)/.test(url.pathname) && !url.searchParams.has('code');
 
 function required(value: string, what: string): string {
   if (!value) {

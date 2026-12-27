@@ -285,7 +285,7 @@ func serveAccess() error {
 }
 
 func prepareAccess(_ context.Context, cfg config.Base, pool *pgxpool.Pool) (http.Handler, []func(context.Context) error, error) {
-	values, err := env("ZITADEL_URL", "ZITADEL_KEY_FILE", "ORGANIZATION_PUBLIC_URL")
+	values, err := env("ZITADEL_URL", "ZITADEL_KEY_FILE", "ORGANIZATION_PUBLIC_URL", "OIDC_CLIENT_ID")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -306,6 +306,7 @@ func prepareAccess(_ context.Context, cfg config.Base, pool *pgxpool.Pool) (http
 	router := orghttp.NewAccessRouter(pool, s, guard, orghttp.Pairing{
 		Provider: provider, Issuer: oidc["OIDC_ISSUER"], Project: oidc["OIDC_AUDIENCE"], PublicURL: values["ORGANIZATION_PUBLIC_URL"],
 		InstanceCA: instanceCA, Now: time.Now,
+		Logins: auth.NewLoginVerifier(oidc["OIDC_ISSUER"], values["OIDC_CLIENT_ID"], &auth.KeySet{URL: oidc["OIDC_JWKS_URL"]}),
 	})
 	return router, []func(context.Context) error{
 		func(ctx context.Context) error { return identityJobs(ctx, s, provider) },
@@ -316,6 +317,7 @@ func prepareAccess(_ context.Context, cfg config.Base, pool *pgxpool.Pool) (http
 			}
 			return err
 		}),
+		every(time.Minute, "expire access requests", s.ExpireRequests),
 		every(5*time.Minute, "activate invited accounts", func(ctx context.Context) error { return s.ActivateInvitedAccounts(ctx, provider) }),
 	}, nil
 }

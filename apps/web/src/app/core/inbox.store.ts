@@ -3,6 +3,7 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import { Observable, catchError, firstValueFrom, map, of } from 'rxjs';
 
 import { DefaultService as AbsencesApi } from '../../api/absences';
+import { AccessRequest, DefaultService as OrganizationApi } from '../../api/organization';
 import { DefaultService as SchedulesApi } from '../../api/schedules';
 import { DefaultService as WorktimeApi } from '../../api/worktime';
 import { hasAny } from './permissions';
@@ -20,11 +21,18 @@ interface InboxState {
   absences: number;
   swaps: number;
   incoming: number;
+  access: number;
+}
+
+const SEEN = 'clockwise.accessSeen';
+
+export function unseenAccess(items: readonly AccessRequest[], seen: string, me: string): number {
+  return items.filter((r) => r.approvable || (r.actorPersonId !== me && (r.settledAt ?? r.createdAt) > seen)).length;
 }
 
 export const InboxStore = signalStore(
   { providedIn: 'root' },
-  withState<InboxState>({ corrections: 0, absences: 0, swaps: 0, incoming: 0 }),
+  withState<InboxState>({ corrections: 0, absences: 0, swaps: 0, incoming: 0, access: 0 }),
   withComputed((store) => ({
     total: computed(() => store.corrections() + store.absences() + store.swaps()),
   })),
@@ -35,16 +43,22 @@ export const InboxStore = signalStore(
       worktime = inject(WorktimeApi),
       absences = inject(AbsencesApi),
       schedules = inject(SchedulesApi),
+      organization = inject(OrganizationApi),
     ) => {
       const count = (allowed: boolean, source: () => Observable<number>): Promise<number> =>
         allowed ? firstValueFrom(source().pipe(catchError(() => of(0)))) : Promise.resolve(0);
       return {
+        accessSeen(items: readonly AccessRequest[]): void {
+          const me = session.person()?.personId ?? '';
+          localStorage.setItem(`${SEEN}.${me}`, new Date().toISOString());
+          patchState(store, { access: items.filter((r) => r.approvable).length });
+        },
         async refresh(): Promise<void> {
           const me = session.person();
           const granted = me?.permissions ?? [];
           const today = new Date().toISOString().slice(0, 10);
           const until = new Date(Date.now() + 61 * 86_400_000).toISOString().slice(0, 10);
-          const [corrections, pendingAbsences, swaps, incoming] = await Promise.all([
+          const [corrections, pendingAbsences, swaps, incoming, access] = await Promise.all([
             count(hasAny(granted, ['correction_request.approve']), () =>
               worktime
                 .listRequests({ limit: PAGE })
@@ -65,8 +79,17 @@ export const InboxStore = signalStore(
                   ),
                 ),
             ),
+            count(!!me, () =>
+              organization
+                .listAccessRequests({ limit: PAGE })
+                .pipe(
+                  map((p) =>
+                    unseenAccess(p.items, localStorage.getItem(`${SEEN}.${me?.personId}`) ?? '', me?.personId ?? ''),
+                  ),
+                ),
+            ),
           ]);
-          patchState(store, { corrections, absences: pendingAbsences, swaps, incoming });
+          patchState(store, { corrections, absences: pendingAbsences, swaps, incoming, access });
         },
       };
     },

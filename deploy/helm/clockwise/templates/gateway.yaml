@@ -94,6 +94,7 @@ spec:
         - path: { type: PathPrefix, value: /organization/v1/roles }
         - path: { type: PathPrefix, value: /organization/v1/role-assignments }
         - path: { type: PathPrefix, value: /organization/v1/assignment-audit }
+        - path: { type: PathPrefix, value: /organization/v1/access-requests }
         - path: { type: PathPrefix, value: /organization/v1/devices }
         - path: { type: PathPrefix, value: /organization/v1/pairings }
         - path: { type: PathPrefix, value: /organization/v1/accounts }

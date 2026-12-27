@@ -32,6 +32,7 @@ import (
 const (
 	testIssuer   = "http://idp.test"
 	testAudience = "clockwise"
+	testClient   = "clockwise-web"
 )
 
 type issuer struct {
@@ -57,16 +58,24 @@ func (i *issuer) authenticator(s *store.Store) *auth.Authenticator {
 	return auth.New(testIssuer, testAudience, &auth.KeySet{URL: i.server.URL}, s.PersonBySubject)
 }
 
+func (i *issuer) logins() *auth.LoginVerifier {
+	return auth.NewLoginVerifier(testIssuer, testClient, &auth.KeySet{URL: i.server.URL})
+}
+
 func (i *issuer) token(subject string) string {
+	return i.sign(subject, testAudience, nil)
+}
+
+func (i *issuer) sign(subject, audience string, extra map[string]any) string {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: i.key}, (&jose.SignerOptions{}).WithHeader("kid", "test"))
 	if err != nil {
 		panic(err)
 	}
 	now := time.Now()
 	raw, err := jwt.Signed(signer).Claims(jwt.Claims{
-		Issuer: testIssuer, Subject: subject, Audience: jwt.Audience{testAudience},
+		Issuer: testIssuer, Subject: subject, Audience: jwt.Audience{audience},
 		IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(time.Hour)),
-	}).Serialize()
+	}).Claims(extra).Serialize()
 	if err != nil {
 		panic(err)
 	}
@@ -101,6 +110,8 @@ type fakeProvider struct {
 	reactivated []string
 	inactive    map[string]bool
 	methods     map[string][]string
+	sessions    map[string]idpapi.Session
+	sessionErr  error
 }
 
 func (f *fakeProvider) CreateMachineUser(_ context.Context, userID, _ string) error {
@@ -229,7 +240,7 @@ func TestL04LoginIsRequiredValidAndUnique(t *testing.T) {
 	for _, bad := range []string{"ab", "Jan", "-jan", "jan.", "jan kowalski", strings.Repeat("a", 65)} {
 		e.call("POST", path, account(bad), etag(p.Version)).expectProblem(t, http.StatusBadRequest, "validation")
 	}
-	pending := into[api.Person](t, e.call("POST", path, account("jan.bez-maila"), etag(p.Version)).expect(t, http.StatusAccepted))
+	pending := into[api.Person](t, e.call("POST", path, account("jan.bez-maila"), etag(p.Version)).expect(t, http.StatusOK))
 	if pending.AccountState != api.PersonAccountStatePending || pending.Login == nil || *pending.Login != "jan.bez-maila" || pending.Version != p.Version {
 		t.Fatalf("person = %+v", pending)
 	}
@@ -252,7 +263,7 @@ func (e env) requestAccount(login string) api.Person {
 		"firstName": "Ola", "lastName": "Konto", "email": login + "@example.com",
 	}).expect(e.t, http.StatusCreated))
 	return into[api.Person](e.t, e.call("POST", "/v1/persons/"+p.Id.String()+"/account", account(login), etag(1)).
-		expect(e.t, http.StatusAccepted))
+		expect(e.t, http.StatusOK))
 }
 
 func TestL01AccountWithEmailPassesLoginAndEmail(t *testing.T) {
@@ -265,7 +276,7 @@ func TestL01AccountWithEmailPassesLoginAndEmail(t *testing.T) {
 		t.Fatalf("calls = %+v", provider.calls)
 	}
 	bare := e.person("Bezmaila", nil)
-	e.call("POST", "/v1/persons/"+bare.Id.String()+"/account", account("bez.maila"), etag(bare.Version)).expect(t, http.StatusAccepted)
+	e.call("POST", "/v1/persons/"+bare.Id.String()+"/account", account("bez.maila"), etag(bare.Version)).expect(t, http.StatusOK)
 	e.process(provider)
 	if len(provider.calls) != 2 || provider.calls[1].Email != nil {
 		t.Fatalf("calls = %+v", provider.calls)
@@ -280,7 +291,7 @@ func TestL05ActivationCodeNeedsAnInvitedAccountAndPersonManage(t *testing.T) {
 	emp := e.employment(p.Id, production.Id, "2026-01-01", nil, full())
 	path := "/v1/persons/" + p.Id.String() + "/activation-code"
 	e.call("POST", path, nil).expectProblem(t, http.StatusUnprocessableEntity, "account_not_ready")
-	e.call("POST", "/v1/persons/"+p.Id.String()+"/account", account("kodowa"), etag(p.Version)).expect(t, http.StatusAccepted)
+	e.call("POST", "/v1/persons/"+p.Id.String()+"/account", account("kodowa"), etag(p.Version)).expect(t, http.StatusOK)
 	e.call("POST", path, nil).expectProblem(t, http.StatusUnprocessableEntity, "account_not_ready")
 	e.process(&fakeProvider{})
 	code := into[api.ActivationCode](t, e.call("POST", path, nil).expect(t, http.StatusOK))
@@ -406,7 +417,7 @@ func TestI08PermanentFailureMarksTheAccountFailed(t *testing.T) {
 	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM idp_jobs`).Scan(&jobs); err != nil || jobs != 0 {
 		t.Fatalf("%d jobs left: %v", jobs, err)
 	}
-	again := into[api.Person](t, e.call("POST", "/v1/persons/"+p.Id.String()+"/account", account("taken"), etag(got.Version)).expect(t, http.StatusAccepted))
+	again := into[api.Person](t, e.call("POST", "/v1/persons/"+p.Id.String()+"/account", account("taken"), etag(got.Version)).expect(t, http.StatusOK))
 	if again.AccountState != api.PersonAccountStatePending {
 		t.Fatalf("retried = %+v", again)
 	}
@@ -511,7 +522,7 @@ func TestL09BlockedAccountIsRejectedAtOnceAndActivationNeedsMFA(t *testing.T) {
 	person.call("GET", "/v1/me", nil).expect(t, http.StatusOK)
 
 	before := identities().GetVersion()
-	blocked := into[api.Person](t, e.call("POST", path+"block", nil).expect(t, http.StatusAccepted))
+	blocked := into[api.Person](t, e.call("POST", path+"block", nil).expect(t, http.StatusOK))
 	if blocked.AccountState != api.PersonAccountStateBlocked {
 		t.Fatalf("blocked = %+v", blocked)
 	}
@@ -525,7 +536,7 @@ func TestL09BlockedAccountIsRejectedAtOnceAndActivationNeedsMFA(t *testing.T) {
 		t.Fatalf("deactivated = %v", provider.deactivated)
 	}
 
-	unblocked := into[api.Person](t, e.call("POST", path+"unblock", nil).expect(t, http.StatusAccepted))
+	unblocked := into[api.Person](t, e.call("POST", path+"unblock", nil).expect(t, http.StatusOK))
 	if unblocked.AccountState != api.PersonAccountStateInvited || identities().GetBlocked() {
 		t.Fatalf("unblocked = %+v, identities = %v", unblocked, identities())
 	}
@@ -537,8 +548,8 @@ func TestL09BlockedAccountIsRejectedAtOnceAndActivationNeedsMFA(t *testing.T) {
 	}
 	state(api.PersonAccountStateActive)
 
-	e.call("POST", path+"block", nil).expect(t, http.StatusAccepted)
-	e.call("POST", path+"unblock", nil).expect(t, http.StatusAccepted)
+	e.call("POST", path+"block", nil).expect(t, http.StatusOK)
+	e.call("POST", path+"unblock", nil).expect(t, http.StatusOK)
 	e.process(provider)
 	if len(provider.deactivated) != 1 {
 		t.Fatalf("block then unblock before the job deactivated the user: %v", provider.deactivated)

@@ -16,7 +16,7 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
-var accessPath = regexp.MustCompile(`^/v1/((roles|role-assignments|assignment-audit|devices|pairings|accounts)(/|$)|persons/[^/]+/(account|activation-code)(/|$))`)
+var accessPath = regexp.MustCompile(`^/v1/((roles|role-assignments|assignment-audit|access-requests|devices|pairings|accounts)(/|$)|persons/[^/]+/(account|activation-code)(/|$))`)
 
 func AccessPath(path string) bool { return accessPath.MatchString(path) }
 
@@ -41,15 +41,20 @@ func NewAccessRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Aut
 
 func router(name string, pool *pgxpool.Pool, a API, authenticator *auth.Authenticator, access bool) http.Handler {
 	mux := http.NewServeMux()
+	a.replay = mux
 	health.Register(mux, map[string]health.Check{
 		"database": func(ctx context.Context) error {
 			_, err := pool.Exec(ctx, "SELECT 1")
 			return err
 		},
 	})
+	middlewares := []api.MiddlewareFunc{authenticated(authenticator)}
+	if access {
+		middlewares = append([]api.MiddlewareFunc{recorded}, middlewares...)
+	}
 	api.HandlerWithOptions(a, api.StdHTTPServerOptions{
 		BaseRouter:       part{mux, access},
-		Middlewares:      []api.MiddlewareFunc{authenticated(authenticator)},
+		Middlewares:      middlewares,
 		ErrorHandlerFunc: badRequest,
 	})
 	return otelhttp.NewHandler(server.Recover(mux), name,
@@ -65,7 +70,7 @@ func authenticated(authenticator *auth.Authenticator) api.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		guarded := authenticator.Middleware(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodPost && r.URL.Path == "/v1/pairings" {
+			if replayed(r) || r.Method == http.MethodPost && r.URL.Path == "/v1/pairings" {
 				next.ServeHTTP(w, r)
 				return
 			}
