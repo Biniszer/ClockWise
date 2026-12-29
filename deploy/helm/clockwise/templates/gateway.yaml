@@ -1,3 +1,6 @@
+{{- if regexMatch "^[0-9.]+$|:" .Values.domain }}
+{{- fail (printf "domain must be a DNS name, got %q: certificates, Zitadel and paired kiosks are bound to it" .Values.domain) }}
+{{- end }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
 metadata:
@@ -13,6 +16,8 @@ spec:
   provider:
     type: Kubernetes
     kubernetes:
+      envoyService:
+        name: clockwise-gateway
       envoyDeployment:
         patch:
           type: StrategicMerge
@@ -62,6 +67,11 @@ metadata:
 spec:
   parentRefs: [{ name: clockwise, sectionName: http }]
   rules:
+    - matches: [{ path: { type: Exact, value: /oauth/v2/keys } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { hostname: {{ .Values.domain }} }
+      backendRefs: [{ name: {{ .Release.Name }}-zitadel, port: 8080 }]
     - filters:
         - type: RequestRedirect
           requestRedirect: { scheme: https, port: {{ .Values.gateway.apiPort }}, statusCode: 301 }

@@ -15,6 +15,10 @@ if [[ $domain == --check ]]; then
 fi
 [[ $env =~ ^[a-z][a-z0-9-]{0,30}$ && $env != local ]] || usage
 [[ $domain =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] || usage
+if [[ $domain =~ ^[0-9.]+$ ]]; then
+  echo "the domain must be a DNS name, got $domain: the certificate, Zitadel and paired kiosks are bound to it" >&2
+  exit 2
+fi
 case $mode in "" | --new-ca | --new-anchor | --drop-old-anchor | --check) ;; *) usage ;; esac
 file=${CLOCKWISE_SECRETS:-$HOME/.config/clockwise/secrets}/$env.sops.yaml
 if [[ ! -f $file ]]; then

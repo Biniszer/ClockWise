@@ -46,9 +46,6 @@ spec:
       {{- with $svc.placement }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with $root.Values.hostAliases }}
-      hostAliases: {{- toYaml . | nindent 8 }}
-      {{- end }}
       {{- if eq $name $db }}
       initContainers:
         - name: migrate
@@ -82,7 +79,7 @@ spec:
             - name: KAFKA_PASSWORD
               valueFrom: { secretKeyRef: { name: clockwise-kafka, key: {{ $kafkaUser }} } }
             - { name: OIDC_ISSUER, value: {{ $auth }} }
-            - { name: OIDC_JWKS_URL, value: {{ $auth }}/oauth/v2/keys }
+            - { name: OIDC_JWKS_URL, value: "http://clockwise-gateway.envoy-gateway-system.svc:{{ $root.Values.gateway.httpPort }}/oauth/v2/keys" }
             - name: OIDC_AUDIENCE
               valueFrom: { configMapKeyRef: { name: clockwise-oidc, key: project-id } }
             {{- if $access }}
