@@ -3,7 +3,14 @@
 {{- if not (regexMatch "^sha-[0-9a-f]{7,40}$" $tag) -}}
 {{- fail (printf "images.tags.%s must be sha-<commit> (D-068), got %q" .name $tag) -}}
 {{- end -}}
-{{ .root.Values.images.registry }}/clockwise-{{ .name }}:{{ $tag }}
+{{- $digest := index .root.Values.images.digests .name -}}
+{{- if and (not $digest) (not .root.Values.instance.testData) -}}
+{{- fail (printf "images.digests.%s is required: install a published release (D-078)" .name) -}}
+{{- end -}}
+{{- if and $digest (not (regexMatch "^sha256:[0-9a-f]{64}$" $digest)) -}}
+{{- fail (printf "images.digests.%s must be sha256:<64 hex>, got %q" .name $digest) -}}
+{{- end -}}
+{{ .root.Values.images.registry }}/clockwise-{{ .name }}:{{ $tag }}{{ with $digest }}@{{ . }}{{ end }}
 {{- end -}}
 
 {{- define "clockwise.brokers" -}}

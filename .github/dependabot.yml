@@ -13,11 +13,16 @@ updates:
       - /tools/actionlint
       - /tools/sops
       - /tools/oras
+      - /tools/cosign
+      - /tools/syft
+      - /tools/grype
     schedule:
       interval: weekly
     ignore:
       - dependency-name: oras.land/oras
         versions: [">=1.5.0"]
+      - dependency-name: github.com/sigstore/cosign/v3
+        versions: [">=3.1.4"]
     cooldown:
       default-days: 7
     groups:

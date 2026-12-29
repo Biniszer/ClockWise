@@ -1,7 +1,7 @@
 {
   "name": "clockwise",
   "private": true,
-  "packageManager": "pnpm@12.9.0",
+  "packageManager": "pnpm@12.10.0",
   "devDependencies": {
     "@angular-devkit/core": "~22.2.0",
     "@angular-devkit/schematics": "~22.2.0",

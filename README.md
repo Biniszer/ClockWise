@@ -41,8 +41,8 @@ A native mobile app for employees is outside the MVP.
 Every other tool is pinned in the repository and needs no separate install:
 
 - Go tools (`buf`, `oasdiff`, `oapi-codegen`, `govulncheck`, `golangci-lint`, `helm`) in `tools/go.mod`;
-  `gitleaks`, `actionlint` and `sops` with `age-keygen` in their own modules (`tools/gitleaks`,
-  `tools/actionlint`, `tools/sops`),
+  `gitleaks`, `actionlint`, `sops` with `age-keygen`, `oras`, `cosign`, `syft` and `grype` in their own
+  modules (`tools/<name>`),
   run through `tools/run <tool>`; Go builds each one on first use.
 - Cargo tools (`cargo-nextest`, `cargo-deny`, `zizmor`) in `tools/rust-tools.txt`, installed by
   `tools/install-rust-tools.sh`.
@@ -276,9 +276,10 @@ composite actions in `.github/actions/`. Every action is pinned to a commit SHA,
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `ci.yml` | pull requests, pushes to `main` | lists affected projects by Nx tag, then runs `check` (and `build` on `main`) in parallel jobs: `go` (one job per project), `rust`, `web`, `contracts` (`lint`, `breaking` against `main`); `secrets` scans the new commits with gitleaks; `workflows` runs actionlint and zizmor. `ci-ok` is the only required check. |
-| `images.yml` | pushes to `main`, manual | builds and pushes the six service images to GHCR in parallel (`sha-<7>` and `main` tags) |
+| `images.yml` | pushes to `main` and `release/X.Y`, manual | builds the changed images, writes their SBOMs, publishes the release artifact `clockwise-release:sha-<7>` with image digests and signs it with cosign |
+| `release.yml` | tags `vX.Y.Z` | takes the signed `sha-<7>` artifact of the tagged commit, scans it, waits for approval, adds the chart, publishes and signs `clockwise-release:X.Y.Z` and creates the GitHub release |
 | `e2e.yml` | pushes to `main`, manual, pull requests labelled `e2e`, nightly when `main` changed | `attendance:e2e` on the compose stack, with throwaway secrets generated in the runner |
-| `security.yml` | nightly, manual | gitleaks over the whole history, `govulncheck` in every Go module, `cargo deny check` |
+| `security.yml` | nightly, manual | gitleaks over the whole history, `govulncheck` in every Go module, `cargo deny check`, vulnerability scan of the newest release and of the third-party images |
 
 Dependabot opens grouped weekly updates for Go, Cargo, npm and Actions, after a 7-day cooldown.
 

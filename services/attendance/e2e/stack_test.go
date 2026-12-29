@@ -186,9 +186,10 @@ func (s *stack) zitadelSetup(org string) error {
 	if err != nil {
 		return err
 	}
+	state := filepath.Join(home, ".local/state/clockwise", instance, "zitadel")
 	var project string
 	for range 60 {
-		if project, err = s.withEnv("organization", org, "zitadel-setup"); err == nil {
+		if project, err = s.withEnv("organization", org, "zitadel-setup", "--client-out", filepath.Join(state, "client-id")); err == nil {
 			break
 		}
 		time.Sleep(time.Second)
@@ -196,8 +197,7 @@ func (s *stack) zitadelSetup(org string) error {
 	if err != nil {
 		return err
 	}
-	file := filepath.Join(home, ".local/state/clockwise", instance, "zitadel/project-id")
-	return os.WriteFile(file, []byte(project), 0o600)
+	return os.WriteFile(filepath.Join(state, "project-id"), []byte(project), 0o600)
 }
 
 func (s *stack) badgeKey(org string) error {

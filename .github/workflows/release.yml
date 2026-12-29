@@ -1,0 +1,173 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  RELEASE: ghcr.io/biniszer/clockwise-release
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      source: ${{ steps.source.outputs.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: source
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not vX.Y.Z"
+            exit 1
+          fi
+          published=$(tools/run oras repo tags "$RELEASE")
+          if grep -Fxq "$version" <<< "$published"; then
+            echo "::error::$version is already published and never changes"
+            exit 1
+          fi
+          source=$(deploy/release-verify.sh "sha-${GITHUB_SHA::7}")
+          revision=$(tools/run oras manifest fetch "$source" | jq -r '.annotations["org.opencontainers.image.revision"]')
+          if [ "$revision" != "$GITHUB_SHA" ]; then
+            echo "::error::$source belongs to $revision"
+            exit 1
+          fi
+          tools/run oras pull "$source" -o source
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+
+      - run: deploy/scan.sh source/sbom/*.json
+
+      - if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: deploy/scan.sh --external
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: push
+        env:
+          SOURCE: ${{ needs.check.outputs.source }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          published=$(tools/run oras repo tags "$RELEASE")
+          if grep -Fxq "$version" <<< "$published"; then
+            echo "::error::$version is already published and never changes"
+            exit 1
+          fi
+          tools/run oras pull "$SOURCE" -o release
+          tools/run helm dependency build deploy/helm/clockwise
+          tools/run helm package deploy/helm/clockwise --version "$version" --app-version "$version" -d release
+          cd release
+          printf 'version: %s\n' "$version" >> release.yaml
+          files=(release.yaml "clockwise-$version.tgz:application/vnd.cncf.helm.chart.content.v1.tar+gzip")
+          for sbom in sbom/*.json; do files+=("$sbom:application/vnd.cyclonedx+json"); done
+          ../tools/run oras push "$RELEASE:$version" "${files[@]}" \
+            --artifact-type application/vnd.clockwise.release.v1 \
+            --annotation "org.opencontainers.image.version=$version" \
+            --annotation "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          echo "image=$RELEASE@$(../tools/run oras resolve "$RELEASE:$version")" >> "$GITHUB_OUTPUT"
+
+  sign:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+        run: tools/run cosign sign --yes "$IMAGE"
+
+  github:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          image=$(deploy/release-verify.sh "$version")
+          tools/run oras pull "$image" -o release
+          flags=(--verify-tag --generate-notes --title "ClockWise $version" --notes "Install with \`RELEASE=$version\`. Signed artifact: \`$image\`")
+          if [[ $version == *-rc.* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" release/sbom/*.json
