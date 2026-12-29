@@ -13,6 +13,7 @@
 {{- $fileApps := dict "podSelector" (dict "matchExpressions" (list (dict "key" "app" "operator" "In" "values" $files))) }}
 {{- $dbJobs := dict "podSelector" (dict "matchExpressions" (list (dict "key" "batch.kubernetes.io/job-name" "operator" "In" "values" (list "zitadel-setup" "badge-key-activate")))) }}
 {{- $bucketJob := dict "podSelector" (dict "matchLabels" (dict "batch.kubernetes.io/job-name" "rustfs-buckets")) }}
+{{- $accessJob := dict "podSelector" (dict "matchLabels" (dict "batch.kubernetes.io/job-name" "kafka-access")) }}
 {{- $zitadel := dict "app.kubernetes.io/name" "zitadel" "app.kubernetes.io/instance" .Release.Name }}
 {{- $login := dict "app.kubernetes.io/name" "zitadel-login" "app.kubernetes.io/instance" .Release.Name }}
 {{- $postgres := dict "cluster-name" .Values.postgres.cluster }}
@@ -106,7 +107,7 @@ spec:
   podSelector: { matchLabels: {{ toJson $redpanda }} }
   policyTypes: [Ingress]
   ingress:
-    - from: {{ toJson (list $apps) }}
+    - from: {{ toJson (list $apps $accessJob) }}
       ports: [{ port: 9093 }, { port: 4143 }]
     - from: {{ toJson (list (dict "podSelector" (dict "matchLabels" $redpanda)) (dict "podSelector" (dict "matchLabels" $redpandaJob))) }}
 {{- end }}

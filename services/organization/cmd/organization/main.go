@@ -17,7 +17,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
@@ -25,19 +24,21 @@ import (
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/libs/go/infra/server"
 	"github.com/Biniszer/clockwise/libs/go/infra/telemetry"
+	"github.com/Biniszer/clockwise/services/organization/gen/access"
 	"github.com/Biniszer/clockwise/services/organization/gen/permissions"
 	orghttp "github.com/Biniszer/clockwise/services/organization/internal/http"
 	"github.com/Biniszer/clockwise/services/organization/internal/idp"
+	"github.com/Biniszer/clockwise/services/organization/internal/kafkaaccess"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 	"github.com/Biniszer/clockwise/services/organization/migrations"
 )
 
 const service = "organization"
 
-const usage = "usage: organization serve|migrate|bootstrap --login … --first-name … --last-name … [--email …]|zitadel-setup [--token] [--organization <name> [--service-key-out <file>]] [--out <file>] [--client-out <file>] [--web-origin <url>]…|badge-keys generate|activate <id>|revoke <id>|seed-e2e [--owner-key <file>]|republish [--topic <t>]… [--since <time>|auto]"
+const usage = "usage: organization serve|migrate|bootstrap --login … --first-name … --last-name … [--email …]|zitadel-setup [--token] [--organization <name> [--service-key-out <file>]] [--out <file>] [--client-out <file>] [--web-origin <url>]…|badge-keys generate|activate <id>|revoke <id>|seed-e2e [--owner-key <file>]|republish [--topic <t>]… [--since <time>|auto]|kafka-access"
 
 func main() {
-	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish}
+	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish, "kafka-access": kafkaAccess}
 	if a := argument(); a == "-h" || a == "--help" {
 		fmt.Println(usage)
 		return
@@ -145,7 +146,11 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	values, err := env("KAFKA_BROKERS", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL", "ZITADEL_URL", "ZITADEL_KEY_FILE", "ORGANIZATION_PUBLIC_URL")
+	values, err := env("OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL", "ZITADEL_URL", "ZITADEL_KEY_FILE", "ORGANIZATION_PUBLIC_URL")
+	if err != nil {
+		return err
+	}
+	kafkaConfig, err := events.KafkaFromEnv(os.LookupEnv)
 	if err != nil {
 		return err
 	}
@@ -183,7 +188,7 @@ func serve() error {
 	slog.Info("database connections", "budget", budget, "pool", poolConfig.MaxConns, "fixed", fixed)
 	defer pool.Close()
 
-	kafka, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(values["KAFKA_BROKERS"], ",")...))
+	kafka, err := kafkaConfig.Client()
 	if err != nil {
 		return fmt.Errorf("kafka client: %w", err)
 	}
@@ -436,12 +441,40 @@ func badgeKeys() error {
 	return nil
 }
 
+func kafkaAccess() error {
+	kafka, err := events.KafkaFromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	table, err := kafkaaccess.Parse([]byte(access.Table))
+	if err != nil {
+		return err
+	}
+	passwords := map[string]string{}
+	for user := range table {
+		passwords[user] = os.Getenv(strings.ToUpper(user) + "_KAFKA_PASSWORD")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	client, err := kafka.Client()
+	if err != nil {
+		return fmt.Errorf("kafka client: %w", err)
+	}
+	defer client.Close()
+	change, err := kafkaaccess.Apply(ctx, client, table, passwords)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("kafka access: %d users, %d grants added, %d removed\n", len(table), change.Created, change.Deleted)
+	return nil
+}
+
 func republish() error {
 	cfg, err := config.Load(service, ":8101", os.LookupEnv)
 	if err != nil {
 		return err
 	}
-	values, err := env("KAFKA_BROKERS")
+	kafkaConfig, err := events.KafkaFromEnv(os.LookupEnv)
 	if err != nil {
 		return err
 	}
@@ -452,5 +485,5 @@ func republish() error {
 		return fmt.Errorf("database pool: %w", err)
 	}
 	defer pool.Close()
-	return events.RepublishCommand(ctx, pool, strings.Split(values["KAFKA_BROKERS"], ","), os.Args[2:], store.Sources(), store.EnsureTopics)
+	return events.RepublishCommand(ctx, pool, kafkaConfig, os.Args[2:], store.Sources(), store.EnsureTopics)
 }

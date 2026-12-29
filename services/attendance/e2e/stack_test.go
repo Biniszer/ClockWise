@@ -136,6 +136,9 @@ func (s *stack) prepare() error {
 			return err
 		}
 	}
+	if _, err := s.withEnv("admin", org, "kafka-access"); err != nil {
+		return err
+	}
 	if err := s.zitadelSetup(org); err != nil {
 		return err
 	}

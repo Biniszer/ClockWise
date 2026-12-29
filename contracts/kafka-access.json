@@ -1,0 +1,90 @@
+{
+  "organization": {
+    "write": [
+      "organization.persons",
+      "organization.employments",
+      "organization.departments",
+      "organization.roles",
+      "organization.role-assignments",
+      "organization.holidays",
+      "organization.identities",
+      "organization.badges",
+      "organization.badge-keys",
+      "organization.devices"
+    ],
+    "read": []
+  },
+  "attendance": {
+    "write": ["attendance.events"],
+    "read": [
+      "organization.persons",
+      "organization.departments",
+      "organization.employments",
+      "organization.roles",
+      "organization.role-assignments",
+      "organization.identities",
+      "organization.badges",
+      "organization.badge-keys",
+      "organization.devices"
+    ]
+  },
+  "schedules": {
+    "write": ["schedules.plans"],
+    "read": [
+      "organization.persons",
+      "organization.departments",
+      "organization.employments",
+      "organization.roles",
+      "organization.role-assignments",
+      "organization.identities",
+      "organization.holidays",
+      "absences.absences",
+      "worktime.period-norms"
+    ]
+  },
+  "absences": {
+    "write": ["absences.absences"],
+    "read": [
+      "organization.persons",
+      "organization.departments",
+      "organization.employments",
+      "organization.roles",
+      "organization.role-assignments",
+      "organization.identities",
+      "organization.holidays",
+      "schedules.plans",
+      "worktime.time-bank"
+    ]
+  },
+  "reports": {
+    "write": ["reports.report-requests"],
+    "read": [
+      "organization.persons",
+      "organization.departments",
+      "organization.employments",
+      "organization.roles",
+      "organization.role-assignments",
+      "organization.identities",
+      "absences.absences",
+      "worktime.closings",
+      "worktime.report-results"
+    ]
+  },
+  "worktime": {
+    "write": ["worktime.closings", "worktime.time-bank", "worktime.report-results", "worktime.period-norms"],
+    "read": [
+      "organization.persons",
+      "organization.departments",
+      "organization.employments",
+      "organization.roles",
+      "organization.role-assignments",
+      "organization.identities",
+      "organization.holidays",
+      "attendance.events",
+      "schedules.plans",
+      "absences.absences",
+      "reports.report-requests"
+    ],
+    "groups": ["worktime"]
+  }
+}

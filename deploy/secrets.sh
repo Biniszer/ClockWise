@@ -38,6 +38,13 @@ WORKTIME_DB_PASSWORD=$(hex 24)
 REPORTS_DB_PASSWORD=$(hex 24)
 ZITADEL_DB_PASSWORD=$(hex 24)
 ZITADEL_MASTERKEY=$(hex 16)
+ADMIN_KAFKA_PASSWORD=$(hex 24)
+ORGANIZATION_KAFKA_PASSWORD=$(hex 24)
+ATTENDANCE_KAFKA_PASSWORD=$(hex 24)
+SCHEDULES_KAFKA_PASSWORD=$(hex 24)
+ABSENCES_KAFKA_PASSWORD=$(hex 24)
+WORKTIME_KAFKA_PASSWORD=$(hex 24)
+REPORTS_KAFKA_PASSWORD=$(hex 24)
 RUSTFS_ACCESS_KEY=$(hex 10)
 RUSTFS_SECRET_KEY=$(hex 20)
 ORGANIZATION_BADGE_KEYS=$(cat /proc/sys/kernel/random/uuid):$(head -c 32 /dev/urandom | base64 -w0)"
@@ -51,6 +58,14 @@ secrets:
   zitadelMasterkey: \"$(hex 16)\"
   rustfsAccessKey: \"$(hex 10)\"
   rustfsSecretKey: \"$(hex 20)\"
+  kafka:
+    admin: \"$(hex 24)\"
+    organization: \"$(hex 24)\"
+    attendance: \"$(hex 24)\"
+    schedules: \"$(hex 24)\"
+    absences: \"$(hex 24)\"
+    worktime: \"$(hex 24)\"
+    reports: \"$(hex 24)\"
   ghcrUser: pending
   ghcrToken: pending
   primeuiLicense: pending"

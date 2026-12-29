@@ -103,9 +103,46 @@ pub async fn enqueue(conn: &mut PgConnection, e: &Event) -> sqlx::Result<()> {
     Ok(())
 }
 
-pub fn producer(brokers: &str) -> Result<FutureProducer, rdkafka::error::KafkaError> {
-    ClientConfig::new()
-        .set("bootstrap.servers", brokers)
+const GROUP: &str = "worktime";
+
+#[derive(Clone)]
+pub struct Kafka {
+    pub brokers: String,
+    credentials: Option<(String, String)>,
+}
+
+impl Kafka {
+    pub fn new(brokers: &str, username: &str, password: &str) -> Self {
+        Self {
+            brokers: brokers.to_owned(),
+            credentials: Some((username.to_owned(), password.to_owned())),
+        }
+    }
+
+    pub fn without_password(brokers: &str) -> Self {
+        Self {
+            brokers: brokers.to_owned(),
+            credentials: None,
+        }
+    }
+
+    fn config(&self) -> ClientConfig {
+        let mut config = ClientConfig::new();
+        config.set("bootstrap.servers", &self.brokers);
+        if let Some((username, password)) = &self.credentials {
+            config
+                .set("security.protocol", "SASL_PLAINTEXT")
+                .set("sasl.mechanism", "SCRAM-SHA-256")
+                .set("sasl.username", username)
+                .set("sasl.password", password);
+        }
+        config
+    }
+}
+
+pub fn producer(kafka: &Kafka) -> Result<FutureProducer, rdkafka::error::KafkaError> {
+    kafka
+        .config()
         .set("enable.idempotence", "true")
         .set("acks", "all")
         .create()
@@ -266,7 +303,7 @@ enum Mode {
 
 pub struct Consumer<H> {
     pub pool: PgPool,
-    pub brokers: String,
+    pub kafka: Kafka,
     pub topic: String,
     pub handler: H,
     pub retry_delays: Vec<Duration>,
@@ -274,10 +311,10 @@ pub struct Consumer<H> {
 }
 
 impl<H: Handler> Consumer<H> {
-    pub fn new(pool: PgPool, brokers: &str, topic: &str, handler: H) -> Self {
+    pub fn new(pool: PgPool, kafka: &Kafka, topic: &str, handler: H) -> Self {
         Self {
             pool,
-            brokers: brokers.to_owned(),
+            kafka: kafka.clone(),
             topic: topic.to_owned(),
             handler,
             retry_delays: vec![
@@ -366,8 +403,8 @@ impl<H: Handler> Consumer<H> {
             }
             self.ready.store(true, Ordering::Relaxed);
         }
-        let (brokers, topic) = (self.brokers.clone(), self.topic.clone());
-        let ends = tokio::task::spawn_blocking(move || end_offsets(&brokers, &topic)).await??;
+        let (kafka, topic) = (self.kafka.clone(), self.topic.clone());
+        let ends = tokio::task::spawn_blocking(move || end_offsets(&kafka, &topic)).await??;
         if ends.is_empty() {
             self.ready.store(true, Ordering::Relaxed);
             return Err(format!("topic does not exist yet: {}", self.topic).into());
@@ -385,14 +422,15 @@ impl<H: Handler> Consumer<H> {
         }
         let mut caught_up = self.update_ready(&next, &ends);
 
-        let consumer: StreamConsumer = ClientConfig::new()
-            .set("bootstrap.servers", &self.brokers)
-            .set("group.id", format!("{}-unused", self.topic))
+        let consumer: StreamConsumer = self
+            .kafka
+            .config()
+            .set("group.id", GROUP)
             .set("enable.auto.commit", "false")
             .set("enable.auto.offset.store", "false")
             .create()?;
         consumer.assign(&assignment)?;
-        let dead_letters = producer(&self.brokers)?;
+        let dead_letters = producer(&self.kafka)?;
         loop {
             if let Some(targets) = &rebuild
                 && targets
@@ -581,7 +619,7 @@ async fn mark_seen<'e>(
 
 pub async fn reset_offsets(
     pool: &PgPool,
-    brokers: &str,
+    kafka: &Kafka,
     topic: &str,
     window: bool,
 ) -> Result<(), Error> {
@@ -594,7 +632,7 @@ pub async fn reset_offsets(
         return Err(format!("consumer of the topic is running: {topic}").into());
     }
     let result = async {
-        let (b, t) = (brokers.to_owned(), topic.to_owned());
+        let (b, t) = (kafka.clone(), topic.to_owned());
         let ends = tokio::task::spawn_blocking(move || end_offsets(&b, &t)).await??;
         if ends.is_empty() {
             return Err::<(), Error>(format!("unknown topic: {topic}").into());
@@ -650,13 +688,13 @@ pub struct Source {
 
 pub async fn republish(
     pool: &PgPool,
-    brokers: &str,
+    kafka: &Kafka,
     sources: &[Source],
     since: Option<jiff::Timestamp>,
 ) -> Result<(), Error> {
     let relay = Relay {
         pool: pool.clone(),
-        producer: producer(brokers)?,
+        producer: producer(kafka)?,
     };
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let relay = tokio::spawn(async move {
@@ -807,11 +845,8 @@ async fn save_offset<'e>(
     Ok(())
 }
 
-pub fn end_offsets(brokers: &str, topic: &str) -> Result<BTreeMap<i32, i64>, Error> {
-    let client: BaseConsumer = ClientConfig::new()
-        .set("bootstrap.servers", brokers)
-        .set("group.id", format!("{topic}-metadata"))
-        .create()?;
+pub fn end_offsets(kafka: &Kafka, topic: &str) -> Result<BTreeMap<i32, i64>, Error> {
+    let client: BaseConsumer = kafka.config().set("group.id", GROUP).create()?;
     let metadata = client.fetch_metadata(Some(topic), METADATA_TIMEOUT)?;
     let mut out = BTreeMap::new();
     for t in metadata.topics() {
@@ -859,11 +894,9 @@ fn received(m: &BorrowedMessage<'_>) -> Received {
     }
 }
 
-pub async fn ensure_topics(brokers: &str, topics: &[&str]) -> Result<(), Error> {
+pub async fn ensure_topics(kafka: &Kafka, topics: &[&str]) -> Result<(), Error> {
     let admin: rdkafka::admin::AdminClient<rdkafka::client::DefaultClientContext> =
-        ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .create()?;
+        kafka.config().create()?;
     let new: Vec<_> = topics
         .iter()
         .map(|t| {

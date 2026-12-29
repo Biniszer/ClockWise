@@ -1,0 +1,53 @@
+{{- $root := . }}
+{{- $users := list "organization" "attendance" "schedules" "absences" "worktime" "reports" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: clockwise-kafka
+stringData:
+  {{- if .Values.instance.redpanda }}
+  admin: {{ include "clockwise.kafkaPassword" (dict "root" . "user" "admin") | quote }}
+  {{- end }}
+  {{- range $users }}
+  {{ . }}: {{ include "clockwise.kafkaPassword" (dict "root" $root "user" .) | quote }}
+  {{- end }}
+{{- if .Values.instance.redpanda }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: redpanda-users
+stringData:
+  superusers.txt: ""
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-access
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-weight: "5"
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      imagePullSecrets: [{ name: {{ .Values.images.pullSecret }} }]
+      containers:
+        - name: access
+          image: {{ include "clockwise.image" (dict "root" . "name" "organization") }}
+          args: [kafka-access]
+          securityContext: {{- include "clockwise.containerSecurity" . | nindent 12 }}
+          env:
+            - { name: KAFKA_BROKERS, value: {{ include "clockwise.brokers" . }} }
+            - { name: KAFKA_USERNAME, value: admin }
+            - name: KAFKA_PASSWORD
+              valueFrom: { secretKeyRef: { name: clockwise-kafka, key: admin } }
+            {{- range $users }}
+            - name: {{ upper . }}_KAFKA_PASSWORD
+              valueFrom: { secretKeyRef: { name: clockwise-kafka, key: {{ . }} } }
+            {{- end }}
+          resources: { limits: { memory: 128Mi } }
+{{- end }}

@@ -7,7 +7,8 @@ if [[ ! -f $secrets ]]; then
   echo "no secrets at $secrets; generate them: nx run deploy:secrets -- local" >&2
   exit 1
 fi
-var="$(echo "${service}" | tr a-z A-Z)_DB_PASSWORD"
+upper=$(echo "${service}" | tr a-z A-Z)
+var=${upper}_DB_PASSWORD
 
 export CLOCKWISE_INSTANCE="${CLOCKWISE_INSTANCE:-dev}"
 export OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT-http://localhost:4318}"
@@ -23,5 +24,5 @@ export OIDC_ISSUER="${OIDC_ISSUER:-http://localhost:8081}"
 export OIDC_JWKS_URL="${OIDC_JWKS_URL:-http://localhost:8081/oauth/v2/keys}"
 export OIDC_AUDIENCE="${OIDC_AUDIENCE:-$(cat "$state/project-id" 2>/dev/null || true)}"
 # shellcheck disable=SC2016
-exec sops exec-env "$secrets" "$(printf 'DATABASE_URL="${DATABASE_URL:-postgres://%s:${%s}@localhost:5432/${CLOCKWISE_INSTANCE}_%s}" AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-$RUSTFS_ACCESS_KEY}" AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-$RUSTFS_SECRET_KEY}" exec %s' \
-  "$service" "$var" "$service" "$(printf '%q ' "$@")")"
+exec sops exec-env "$secrets" "$(printf 'KAFKA_USERNAME=%s KAFKA_PASSWORD="$%s" DATABASE_URL="${DATABASE_URL:-postgres://%s:${%s}@localhost:5432/${CLOCKWISE_INSTANCE}_%s}" AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-$RUSTFS_ACCESS_KEY}" AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-$RUSTFS_SECRET_KEY}" exec %s' \
+  "$service" "${upper}_KAFKA_PASSWORD" "$service" "$var" "$service" "$(printf '%q ' "$@")")"

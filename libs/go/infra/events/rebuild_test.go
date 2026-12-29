@@ -204,7 +204,7 @@ func rebuildFixture(t *testing.T, keys int) (*pgxpool.Pool, string) {
 func rebuildConsumer(t *testing.T, pool *pgxpool.Pool, name string, handle Handler) (*Consumer, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &Consumer{Pool: pool, Brokers: brokers, Topic: name, Handle: handle, CopyKeys: `SELECT key FROM copy`}
+	c := &Consumer{Pool: pool, Kafka: Kafka{Brokers: brokers}, Topic: name, Handle: handle, CopyKeys: `SELECT key FROM copy`}
 	done := make(chan struct{})
 	go func() { _ = c.Run(ctx); close(done) }()
 	stop := func() { cancel(); <-done }
@@ -224,7 +224,7 @@ func TestResetRebuildsTheCopyAndRemovesOrphans(t *testing.T) {
 	t.Parallel()
 	pool, name := rebuildFixture(t, 300)
 
-	if err := ResetOffsets(context.Background(), pool, brokers, name, false); err != nil {
+	if err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, false); err != nil {
 		t.Fatal(err)
 	}
 	release := make(chan struct{})
@@ -254,7 +254,7 @@ func TestResetIsRefusedWhileTheConsumerRuns(t *testing.T) {
 	c, _ := rebuildConsumer(t, pool, name, copying)
 	eventually(t, "readiness", func() bool { return c.Check(context.Background()) == nil })
 
-	err := ResetOffsets(context.Background(), pool, brokers, name, false)
+	err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, false)
 
 	if !errors.Is(err, ErrConsumerRunning) {
 		t.Fatalf("reset while running: %v", err)
@@ -267,7 +267,7 @@ func TestResetIsRefusedWhileTheConsumerRuns(t *testing.T) {
 func TestResetOfAMissingTopicFails(t *testing.T) {
 	t.Parallel()
 	pool := database(t)
-	if err := ResetOffsets(context.Background(), pool, brokers, "missing-"+uuid.NewString(), false); err == nil {
+	if err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, "missing-"+uuid.NewString(), false); err == nil {
 		t.Fatal("reset of a missing topic succeeded")
 	}
 }
@@ -275,7 +275,7 @@ func TestResetOfAMissingTopicFails(t *testing.T) {
 func TestRebuildSurvivesRestartAndLostKeys(t *testing.T) {
 	t.Parallel()
 	pool, name := rebuildFixture(t, 2000)
-	if err := ResetOffsets(context.Background(), pool, brokers, name, false); err != nil {
+	if err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, false); err != nil {
 		t.Fatal(err)
 	}
 	var first atomic.Bool
@@ -308,10 +308,10 @@ func TestResetRightAfterTheConsumerStopsFindsTheLockFree(t *testing.T) {
 	for i := range 20 {
 		_, stop := rebuildConsumer(t, pool, name, copying)
 		eventually(t, "the consumer holding the topic", func() bool {
-			return errors.Is(ResetOffsets(context.Background(), pool, brokers, name, true), ErrConsumerRunning)
+			return errors.Is(ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, true), ErrConsumerRunning)
 		})
 		stop()
-		if err := ResetOffsets(context.Background(), pool, brokers, name, true); err != nil {
+		if err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, true); err != nil {
 			t.Fatalf("round %d: %v", i, err)
 		}
 	}

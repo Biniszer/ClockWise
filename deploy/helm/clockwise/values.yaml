@@ -34,6 +34,19 @@ backup:
   retainFull: 4
 redpanda:
   fullnameOverride: redpanda
+  auth:
+    sasl:
+      enabled: true
+      secretRef: redpanda-users
+      users: []
+      bootstrapUser:
+        name: admin
+        mechanism: SCRAM-SHA-256
+        secretKeyRef: { name: clockwise-kafka, key: admin }
+  config:
+    cluster:
+      admin_api_require_auth: true
+      auto_create_topics_enabled: false
   statefulset:
     replicas: 1
     podTemplate:

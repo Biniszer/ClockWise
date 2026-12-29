@@ -33,7 +33,7 @@ use uuid::Uuid;
 struct Env {
     pg: ContainerAsync<Postgres>,
     redpanda: ContainerAsync<GenericImage>,
-    brokers: String,
+    brokers: events::Kafka,
 }
 
 async fn env() -> Env {
@@ -60,7 +60,7 @@ async fn env() -> Env {
     Env {
         pg,
         redpanda,
-        brokers: format!("127.0.0.1:{port}"),
+        brokers: events::Kafka::without_password(&format!("127.0.0.1:{port}")),
     }
 }
 
@@ -102,7 +102,7 @@ async fn publish(pool: &PgPool, topic: &str, key: &str, payload: Option<Vec<u8>>
     tx.commit().await.unwrap();
 }
 
-async fn relay_all(pool: &PgPool, brokers: &str) {
+async fn relay_all(pool: &PgPool, brokers: &events::Kafka) {
     let relay = Relay {
         pool: pool.clone(),
         producer: events::producer(brokers).unwrap(),
@@ -347,7 +347,7 @@ async fn copies(pool: &PgPool) -> Vec<String> {
     .unwrap()
 }
 
-async fn caught_up(pool: &PgPool, brokers: &str) -> Vec<String> {
+async fn caught_up(pool: &PgPool, brokers: &events::Kafka) -> Vec<String> {
     let (stop_tx, stop) = tokio::sync::watch::channel(false);
     let (checks, tasks) = consumers::start(pool, brokers, &stop);
     let router = api(pool, checks);
@@ -820,7 +820,7 @@ async fn notifications(pool: &PgPool) -> std::sync::Arc<std::sync::Mutex<Vec<Str
     seen
 }
 
-async fn run_until(pool: &PgPool, brokers: &str, done: impl AsyncFnMut() -> bool) {
+async fn run_until(pool: &PgPool, brokers: &events::Kafka, done: impl AsyncFnMut() -> bool) {
     let (stop_tx, stop) = tokio::sync::watch::channel(false);
     let (checks, tasks) = consumers::start(pool, brokers, &stop);
     let router = api(pool, checks);
@@ -1285,7 +1285,7 @@ async fn closing_job(pool: &PgPool, id: Uuid) -> adapters::closings::Job {
 async fn d033_closing_waits_until_the_copies_reach_the_offsets_seen_at_request() {
     let env = env().await;
     let pool = env.database("closing").await;
-    adapters::closings::set_brokers(&env.brokers);
+    adapters::closings::set_kafka(&env.brokers);
     publish_organization(&pool).await;
     relay_all(&pool, &env.brokers).await;
 

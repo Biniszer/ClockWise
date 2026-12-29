@@ -68,7 +68,7 @@ func TestBatchesAreLiveOnlyAfterCatchingUpWithTheEndFromTheTakeover(t *testing.T
 func TestRebuildIsNeverLive(t *testing.T) {
 	t.Parallel()
 	pool, name := rebuildFixture(t, 100)
-	if err := ResetOffsets(context.Background(), pool, brokers, name, false); err != nil {
+	if err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, false); err != nil {
 		t.Fatal(err)
 	}
 	l := &liveness{seen: map[string]bool{}}

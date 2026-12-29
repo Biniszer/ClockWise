@@ -5,12 +5,13 @@
   "implicitDependencies": ["go-infra", "contracts"],
   "targets": {
     "generate": {
-      "command": "mkdir -p gen/api gen/permissions && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/organization/v1.yaml && ../../tools/run buf generate ../../contracts/proto --template buf.gen.yaml --path ../../contracts/proto/clockwise/organization --path ../../contracts/proto/clockwise/common && ../../tools/run sqlc generate && ./permissions.sh ../../contracts/permissions.yaml > gen/permissions/permissions.go",
+      "command": "mkdir -p gen/api gen/permissions gen/access && cp ../../contracts/kafka-access.json gen/access/ && printf 'package access\n\nimport _ \"embed\"\n\n//go:embed kafka-access.json\nvar Table string\n' > gen/access/access.go && ../../tools/run oapi-codegen -generate types,std-http-server -package api -o gen/api/api.gen.go ../../contracts/openapi/organization/v1.yaml && ../../tools/run buf generate ../../contracts/proto --template buf.gen.yaml --path ../../contracts/proto/clockwise/organization --path ../../contracts/proto/clockwise/common && ../../tools/run sqlc generate && ./permissions.sh ../../contracts/permissions.yaml > gen/permissions/permissions.go",
       "options": { "cwd": "{projectRoot}" },
       "inputs": [
         "{workspaceRoot}/contracts/openapi/organization/v1.yaml",
         "{workspaceRoot}/contracts/proto/**/*",
         "{workspaceRoot}/contracts/permissions.yaml",
+        "{workspaceRoot}/contracts/kafka-access.json",
         "{projectRoot}/buf.gen.yaml",
         "{projectRoot}/sqlc.yaml",
         "{projectRoot}/permissions.sh",
@@ -33,6 +34,12 @@
     },
     "migrate": {
       "command": "../../deploy/with-env.sh organization go run ./cmd/organization migrate",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["generate"],
+      "cache": false
+    },
+    "kafka-access": {
+      "command": "../../deploy/with-env.sh admin go run ./cmd/organization kafka-access",
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["generate"],
       "cache": false

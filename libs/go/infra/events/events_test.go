@@ -151,7 +151,7 @@ func recording(ctx context.Context, tx pgx.Tx, batch []Received) error {
 func consume(t *testing.T, pool *pgxpool.Pool, topic string, handle Handler) (*Consumer, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &Consumer{Pool: pool, Brokers: brokers, Topic: topic, Handle: handle,
+	c := &Consumer{Pool: pool, Kafka: Kafka{Brokers: brokers}, Topic: topic, Handle: handle,
 		RetryDelays: []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}}
 	done := make(chan struct{})
 	go func() { _ = c.Run(ctx); close(done) }()

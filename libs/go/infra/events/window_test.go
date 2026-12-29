@@ -121,7 +121,7 @@ func TestWindowResetReadsOverTheCopyAndAFullRebuildRemovesOrphansLater(t *testin
 		t.Fatal(err)
 	}
 
-	if err := ResetOffsets(context.Background(), pool, brokers, name, true); err != nil {
+	if err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, true); err != nil {
 		t.Fatal(err)
 	}
 	_, stop := rebuildConsumer(t, pool, name, copying)
@@ -145,7 +145,7 @@ func TestWindowResetReadsOverTheCopyAndAFullRebuildRemovesOrphansLater(t *testin
 	}
 
 	stop()
-	if err := ResetOffsets(context.Background(), pool, brokers, name, false); err != nil {
+	if err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, false); err != nil {
 		t.Fatal(err)
 	}
 	rebuildConsumer(t, pool, name, copying)
@@ -162,7 +162,7 @@ func TestWindowResetIsRefusedWhileTheConsumerRuns(t *testing.T) {
 	c, _ := rebuildConsumer(t, pool, name, copying)
 	eventually(t, "readiness", func() bool { return c.Check(context.Background()) == nil })
 
-	err := ResetOffsets(context.Background(), pool, brokers, name, true)
+	err := ResetOffsets(context.Background(), pool, Kafka{Brokers: brokers}, name, true)
 
 	if !errors.Is(err, ErrConsumerRunning) {
 		t.Fatalf("window reset while running: %v", err)

@@ -241,7 +241,7 @@ func TestPU03RebuildOfTheAbsenceCopyDoesNotNotify(t *testing.T) {
 	consume := func() context.CancelFunc {
 		run, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
-		c := &events.Consumer{Pool: e.pool, Brokers: []string{broker}, Topic: store.TopicAbsences,
+		c := &events.Consumer{Pool: e.pool, Kafka: events.Kafka{Brokers: []string{broker}}, Topic: store.TopicAbsences,
 			Handle: store.Handlers()[store.TopicAbsences], CopyKeys: store.CopyKeys[store.TopicAbsences]}
 		go func() { _ = c.Run(run); close(done) }()
 		return func() { cancel(); <-done }
@@ -263,7 +263,7 @@ func TestPU03RebuildOfTheAbsenceCopyDoesNotNotify(t *testing.T) {
 		t.Fatalf("catch-up notified %v", got)
 	}
 	stop()
-	if err := events.ResetOffsets(ctx, e.pool, []string{broker}, store.TopicAbsences, false); err != nil {
+	if err := events.ResetOffsets(ctx, e.pool, events.Kafka{Brokers: []string{broker}}, store.TopicAbsences, false); err != nil {
 		t.Fatal(err)
 	}
 	stop = consume()

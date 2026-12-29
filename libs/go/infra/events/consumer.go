@@ -24,7 +24,7 @@ var ErrNotReady = errors.New("consumer has not caught up since start")
 
 type Consumer struct {
 	Pool        *pgxpool.Pool
-	Brokers     []string
+	Kafka       Kafka
 	Topic       string
 	Handle      Handler
 	RetryDelays []time.Duration
@@ -97,7 +97,7 @@ func (c *Consumer) lead(ctx context.Context) error {
 		}
 		c.ready.Store(true)
 	}
-	client, err := kgo.NewClient(kgo.SeedBrokers(c.Brokers...))
+	client, err := c.Kafka.Client()
 	if err != nil {
 		return fmt.Errorf("kafka client: %w", err)
 	}
@@ -127,8 +127,7 @@ func (c *Consumer) lead(ctx context.Context) error {
 	c.mu.Unlock()
 	c.updateReady()
 
-	consumer, err := kgo.NewClient(
-		kgo.SeedBrokers(c.Brokers...),
+	consumer, err := c.Kafka.Client(
 		kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{c.Topic: start}),
 	)
 	if err != nil {

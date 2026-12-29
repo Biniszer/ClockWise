@@ -14,7 +14,7 @@ import (
 
 const LagMargin = time.Hour
 
-func RepublishCommand(ctx context.Context, pool *pgxpool.Pool, brokers, args []string, sources []Source,
+func RepublishCommand(ctx context.Context, pool *pgxpool.Pool, kafka Kafka, args []string, sources []Source,
 	ensure func(context.Context, *kgo.Client) error) error {
 	var topics []string
 	flags := flag.NewFlagSet("republish", flag.ContinueOnError)
@@ -49,7 +49,7 @@ func RepublishCommand(ctx context.Context, pool *pgxpool.Pool, brokers, args []s
 			return fmt.Errorf("--since: %w", err)
 		}
 	}
-	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
+	client, err := kafka.Client()
 	if err != nil {
 		return fmt.Errorf("kafka client: %w", err)
 	}
@@ -60,7 +60,7 @@ func RepublishCommand(ctx context.Context, pool *pgxpool.Pool, brokers, args []s
 	return Republish(ctx, pool, client, chosen, since)
 }
 
-func ResetCommand(ctx context.Context, pool *pgxpool.Pool, brokers, args, consumed []string) error {
+func ResetCommand(ctx context.Context, pool *pgxpool.Pool, kafka Kafka, args, consumed []string) error {
 	flags := flag.NewFlagSet("reset-offsets", flag.ContinueOnError)
 	window := flags.Bool("window", false, "read the new topic over the existing copy, without removing orphans")
 	if err := flags.Parse(args); err != nil {
@@ -76,7 +76,7 @@ func ResetCommand(ctx context.Context, pool *pgxpool.Pool, brokers, args, consum
 		}
 	}
 	for _, t := range topics {
-		if err := ResetOffsets(ctx, pool, brokers, t, *window); err != nil {
+		if err := ResetOffsets(ctx, pool, kafka, t, *window); err != nil {
 			return err
 		}
 		if *window {

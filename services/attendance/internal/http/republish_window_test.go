@@ -44,7 +44,7 @@ func TestW01W02RepublishSincePublishesOnlyEventsChangedInTheWindow(t *testing.T)
 	}
 
 	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
-	if err := events.RepublishCommand(ctx, e.pool, seed, []string{"--since", since}, store.Sources(), store.EnsureTopics); err != nil {
+	if err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: seed}, []string{"--since", since}, store.Sources(), store.EnsureTopics); err != nil {
 		t.Fatal(err)
 	}
 

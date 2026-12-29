@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twmb/franz-go/pkg/kadm"
-	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 var ErrConsumerRunning = errors.New("consumer of the topic is running")
@@ -19,7 +18,7 @@ type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-func ResetOffsets(ctx context.Context, pool *pgxpool.Pool, brokers []string, topic string, window bool) error {
+func ResetOffsets(ctx context.Context, pool *pgxpool.Pool, kafka Kafka, topic string, window bool) error {
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("acquire: %w", err)
@@ -35,7 +34,7 @@ func ResetOffsets(ctx context.Context, pool *pgxpool.Pool, brokers []string, top
 	defer func() {
 		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, topic)
 	}()
-	ends, err := endOffsets(ctx, brokers, topic)
+	ends, err := endOffsets(ctx, kafka, topic)
 	if err != nil {
 		return err
 	}
@@ -62,8 +61,8 @@ func ResetOffsets(ctx context.Context, pool *pgxpool.Pool, brokers []string, top
 	})
 }
 
-func endOffsets(ctx context.Context, brokers []string, topic string) (map[int32]int64, error) {
-	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
+func endOffsets(ctx context.Context, kafka Kafka, topic string) (map[int32]int64, error) {
+	client, err := kafka.Client()
 	if err != nil {
 		return nil, fmt.Errorf("kafka client: %w", err)
 	}

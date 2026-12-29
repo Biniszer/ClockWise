@@ -60,7 +60,7 @@ func TestAT09ReadinessWaitsForCopiesAndIntakeSurvivesBrokerLoss(t *testing.T) {
 	}}
 	e := newEnv(t, checks)
 	for topic, handle := range store.Handlers() {
-		consumers = append(consumers, &events.Consumer{Pool: e.pool, Brokers: []string{broker}, Topic: topic, Handle: handle})
+		consumers = append(consumers, &events.Consumer{Pool: e.pool, Kafka: events.Kafka{Brokers: []string{broker}}, Topic: topic, Handle: handle})
 	}
 	e.call("GET", "/readyz", "", nil).expect(t, http.StatusServiceUnavailable)
 	run, cancel := context.WithCancel(ctx)
