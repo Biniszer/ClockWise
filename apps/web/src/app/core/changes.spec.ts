@@ -34,6 +34,27 @@ describe('ChangesService', () => {
     expect(service.streams()).toBe(1);
   });
 
+  it('reports a change after a reconnect, because events in the gap are lost', async () => {
+    vi.useFakeTimers();
+    const ready = () => Promise.resolve(new Response('event: ready\ndata: {}\n\n'));
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn(() => new Promise(() => undefined))
+        .mockImplementationOnce(ready)
+        .mockImplementationOnce(ready),
+    );
+    const seen: string[] = [];
+    TestBed.inject(ChangesService)
+      .watch('reports', [])
+      .subscribe((e) => seen.push(e.event));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(seen).toEqual(['ready']);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen).toEqual(['ready', 'ready', 'changed']);
+    vi.useRealTimers();
+  });
+
   it('builds the stream address of each service', () => {
     expect(streamUrl('worktime', ['p', 'q'])).toBe('/worktime/v1/changes?person=p&person=q');
     expect(streamUrl('schedules', ['a', 'b'])).toBe('/schedules/v1/changes?person=a&person=b');

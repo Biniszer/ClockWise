@@ -185,3 +185,42 @@ func TestRotatedKeysAreFetchedAtMostOncePerMinute(t *testing.T) {
 		t.Fatalf("unknown keys caused %d fetches", p.fetches.Load())
 	}
 }
+
+func TestAbandonedRequestDoesNotLoseTheKeys(t *testing.T) {
+	t.Parallel()
+	p := newProvider(t)
+	p.key("k1", true)
+	keys := &KeySet{URL: p.server.URL}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := keys.VerifySignature(gone, p.token("k1", valid("known"))); err != nil {
+		t.Fatalf("caller gone before the keys arrived = %v", err)
+	}
+	if _, err := keys.VerifySignature(context.Background(), p.token("k1", valid("known"))); err != nil || p.fetches.Load() != 1 {
+		t.Fatalf("next caller = %v after %d fetches", err, p.fetches.Load())
+	}
+}
+
+func TestFailedFetchIsRetriedAfterASecond(t *testing.T) {
+	t.Parallel()
+	p := newProvider(t)
+	p.key("k1", true)
+	now := time.Now()
+	keys := &KeySet{URL: "http://127.0.0.1:1", now: func() time.Time { return now }}
+	token := p.token("k1", valid("known"))
+	verify := func() error {
+		_, err := keys.VerifySignature(context.Background(), token)
+		return err
+	}
+	if verify() == nil {
+		t.Fatal("verified without keys")
+	}
+	keys.URL = p.server.URL
+	if verify() == nil || p.fetches.Load() != 0 {
+		t.Fatalf("retried at once, %d fetches", p.fetches.Load())
+	}
+	now = now.Add(retryInterval)
+	if err := verify(); err != nil {
+		t.Fatalf("retry after %s = %v", retryInterval, err)
+	}
+}

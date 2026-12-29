@@ -43,7 +43,7 @@ export const InboxStore = signalStore(
           const me = session.person();
           const granted = me?.permissions ?? [];
           const today = new Date().toISOString().slice(0, 10);
-          const until = new Date(Date.now() + 62 * 86_400_000).toISOString().slice(0, 10);
+          const until = new Date(Date.now() + 61 * 86_400_000).toISOString().slice(0, 10);
           const [corrections, pendingAbsences, swaps, incoming] = await Promise.all([
             count(hasAny(granted, ['correction_request.approve']), () =>
               worktime

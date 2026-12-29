@@ -43,11 +43,12 @@ export async function zitadelForm(page: Page, user = web): Promise<void> {
   if (new URL(page.url()).host !== zitadel) {
     return;
   }
-  await page.locator('#loginName').fill(user.login);
-  await page.locator('#submit-button').click();
-  await page.locator('#password').fill(required(user.password, 'password'));
-  await page.locator('#submit-button').click();
-  const code = page.locator('#code');
+  const submit = page.locator('#submit-button, [data-testid="submit-button"]');
+  await page.locator('[name="loginName"]').fill(user.login);
+  await submit.click();
+  await page.locator('[name="password"]').fill(required(user.password, 'password'));
+  await submit.click();
+  const code = page.locator('[name="code"]');
   const back = page.waitForURL(inApp);
   if (
     await Promise.race([
@@ -62,12 +63,15 @@ export async function zitadelForm(page: Page, user = web): Promise<void> {
     ])
   ) {
     await code.fill(totp(required(user.totpSecret, 'TOTP secret')));
-    await page.locator('#submit-button').click();
+    await submit.click();
   }
-  await expect(page).toHaveURL(/localhost:4200/);
+  await expect(page).toHaveURL(inApp);
 }
 
-const inApp = (url: URL): boolean => url.port === '4200' && !/^\/(login|callback)/.test(url.pathname);
+const baseURL = process.env['BASE_URL'] ?? 'http://localhost:4200';
+
+const inApp = (url: URL): boolean =>
+  url.origin === new URL(baseURL).origin && !/^\/(login|callback)/.test(url.pathname);
 
 function required(value: string, what: string): string {
   if (!value) {
@@ -92,7 +96,8 @@ export function totp(secret: string, now = Date.now()): string {
 
 export async function pageAs(browser: Browser, user: WebUser, path: string): Promise<Page> {
   const context = await browser.newContext({
-    baseURL: process.env['BASE_URL'] ?? 'http://localhost:4200',
+    baseURL,
+    ignoreHTTPSErrors: baseURL.startsWith('https://'),
     locale: 'pl-PL',
     timezoneId: 'Europe/Warsaw',
     storageState: join(workspaceRoot, `dist/.playwright/apps/web-e2e/session-${user.login}.json`),

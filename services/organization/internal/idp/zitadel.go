@@ -49,11 +49,11 @@ type Zitadel struct {
 	signer jose.Signer
 	client *http.Client
 
-	mu        sync.Mutex
-	token     string
-	expires   time.Time
-	org       string
-	inviteTTL time.Duration
+	mu      sync.Mutex
+	token   string
+	expires time.Time
+	org     string
+	tenant  string
 }
 
 func Load(baseURL, keyFile string) (*Zitadel, error) {
@@ -178,6 +178,12 @@ func (z *Zitadel) do(ctx context.Context, method, path, contentType string, body
 	req.Header.Set("Content-Type", contentType)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+		z.mu.Lock()
+		tenant := z.tenant
+		z.mu.Unlock()
+		if tenant != "" {
+			req.Header.Set("x-zitadel-orgid", tenant)
+		}
 	}
 	resp, err := z.client.Do(req)
 	if err != nil {
@@ -358,7 +364,30 @@ func (z *Zitadel) AddMachineKey(ctx context.Context, userID string, publicKeyPEM
 	return out.KeyID, nil
 }
 
-func (z *Zitadel) RemoveMachineKey(ctx context.Context, userID, keyID string) error {
+func (z *Zitadel) RemoveOtherMachineKeys(ctx context.Context, userID, keepKeyID string) error {
+	var out struct {
+		Result []struct {
+			ID     string `json:"id"`
+			UserID string `json:"userId"`
+		} `json:"result"`
+	}
+	if err := z.call(ctx, http.MethodPost, "/v2/users/keys/search", map[string]any{
+		"filters": []any{map[string]any{"userIdFilter": map[string]string{"id": userID}}},
+	}, &out); err != nil {
+		return fmt.Errorf("list machine keys: %w", err)
+	}
+	for _, k := range out.Result {
+		if k.UserID != userID || k.ID == keepKeyID {
+			continue
+		}
+		if err := z.removeMachineKey(ctx, userID, k.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (z *Zitadel) removeMachineKey(ctx context.Context, userID, keyID string) error {
 	err := z.call(ctx, http.MethodDelete, "/v2/users/"+url.PathEscape(userID)+"/keys/"+url.PathEscape(keyID), nil, nil)
 	var refused *PermanentError
 	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
@@ -384,13 +413,7 @@ func (z *Zitadel) DeactivateUser(ctx context.Context, userID string) error {
 
 const inviteGenerator = "/admin/v1/secretgenerators/SECRET_GENERATOR_TYPE_INVITE_CODE"
 
-func (z *Zitadel) ensureInviteTTL(ctx context.Context, ttl time.Duration) error {
-	z.mu.Lock()
-	known := z.inviteTTL
-	z.mu.Unlock()
-	if known == ttl {
-		return nil
-	}
+func (z *Zitadel) EnsureInviteTTL(ctx context.Context, ttl time.Duration) error {
 	var current struct {
 		SecretGenerator map[string]any `json:"secretGenerator"`
 	}
@@ -406,9 +429,6 @@ func (z *Zitadel) ensureInviteTTL(ctx context.Context, ttl time.Duration) error 
 			return fmt.Errorf("invite code expiry: %w", err)
 		}
 	}
-	z.mu.Lock()
-	z.inviteTTL = ttl
-	z.mu.Unlock()
 	return nil
 }
 
@@ -422,9 +442,6 @@ func notChanged(err error) bool {
 }
 
 func (z *Zitadel) ActivationCode(ctx context.Context, userID string, ttl time.Duration) (ActivationCode, error) {
-	if err := z.ensureInviteTTL(ctx, ttl); err != nil {
-		return ActivationCode{}, err
-	}
 	org, err := z.organization(ctx)
 	if err != nil {
 		return ActivationCode{}, err

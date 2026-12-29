@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::server::problem;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const LEEWAY: u64 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +40,7 @@ pub struct Expires(pub jiff::Timestamp);
 #[derive(Default)]
 struct Keys {
     by_kid: HashMap<String, (DecodingKey, Algorithm)>,
-    fetched: Option<Instant>,
+    refresh_after: Option<Instant>,
 }
 
 pub struct Authenticator {
@@ -47,7 +48,7 @@ pub struct Authenticator {
     audience: String,
     jwks_url: String,
     http: reqwest::Client,
-    keys: Mutex<Keys>,
+    keys: Arc<Mutex<Keys>>,
     resolve: Resolver,
 }
 
@@ -55,6 +56,33 @@ pub struct Authenticator {
 struct Claims {
     sub: String,
     exp: i64,
+}
+
+async fn fetch(
+    http: &reqwest::Client,
+    url: &str,
+) -> Result<HashMap<String, (DecodingKey, Algorithm)>, String> {
+    let set: JwkSet = http
+        .get(url)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| format!("fetch jwks: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("decode jwks: {e}"))?;
+    Ok(set
+        .keys
+        .iter()
+        .filter_map(|jwk| {
+            let kid = jwk.common.key_id.clone()?;
+            let algorithm = match jwk.common.key_algorithm {
+                Some(jsonwebtoken::jwk::KeyAlgorithm::ES256) => Algorithm::ES256,
+                _ => Algorithm::RS256,
+            };
+            Some((kid, (DecodingKey::from_jwk(jwk).ok()?, algorithm)))
+        })
+        .collect())
 }
 
 impl Authenticator {
@@ -67,49 +95,36 @@ impl Authenticator {
                 .timeout(Duration::from_secs(5))
                 .build()
                 .unwrap_or_default(),
-            keys: Mutex::new(Keys::default()),
+            keys: Arc::new(Mutex::new(Keys::default())),
             resolve,
         }
     }
 
     async fn key(&self, kid: &str) -> Result<(DecodingKey, Algorithm), String> {
-        let mut keys = self.keys.lock().await;
+        let mut keys = Arc::clone(&self.keys).lock_owned().await;
         if let Some(found) = keys.by_kid.get(kid) {
             return Ok(found.clone());
         }
-        if keys
-            .fetched
-            .is_some_and(|at| at.elapsed() < REFRESH_INTERVAL)
-        {
+        if keys.refresh_after.is_some_and(|at| Instant::now() < at) {
             return Err(format!("unknown key {kid:?}"));
         }
-        keys.fetched = Some(Instant::now());
-        let set: JwkSet = self
-            .http
-            .get(&self.jwks_url)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|e| format!("fetch jwks: {e}"))?
-            .json()
-            .await
-            .map_err(|e| format!("decode jwks: {e}"))?;
-        keys.by_kid = set
-            .keys
-            .iter()
-            .filter_map(|jwk| {
-                let kid = jwk.common.key_id.clone()?;
-                let algorithm = match jwk.common.key_algorithm {
-                    Some(jsonwebtoken::jwk::KeyAlgorithm::ES256) => Algorithm::ES256,
-                    _ => Algorithm::RS256,
-                };
-                Some((kid, (DecodingKey::from_jwk(jwk).ok()?, algorithm)))
-            })
-            .collect();
-        keys.by_kid
-            .get(kid)
-            .cloned()
-            .ok_or_else(|| format!("unknown key {kid:?}"))
+        let (http, url, kid) = (self.http.clone(), self.jwks_url.clone(), kid.to_owned());
+        tokio::spawn(async move {
+            let fetched = fetch(&http, &url).await;
+            let pause = if fetched.is_ok() {
+                REFRESH_INTERVAL
+            } else {
+                RETRY_INTERVAL
+            };
+            keys.refresh_after = Some(Instant::now() + pause);
+            keys.by_kid = fetched?;
+            keys.by_kid
+                .get(&kid)
+                .cloned()
+                .ok_or_else(|| format!("unknown key {kid:?}"))
+        })
+        .await
+        .map_err(|e| format!("fetch jwks: {e}"))?
     }
 
     pub async fn subject(&self, token: &str) -> Result<(String, jiff::Timestamp), String> {

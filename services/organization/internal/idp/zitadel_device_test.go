@@ -264,11 +264,22 @@ func TestZ02PairingAgainInvalidatesTheOldKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := z.adapter.RemoveMachineKey(ctx, device, oldID); err != nil {
+	other := uuid.Must(uuid.NewV7()).String()
+	if err := z.adapter.CreateMachineUser(ctx, other, "Kiosk B2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := z.adapter.RemoveMachineKey(ctx, device, oldID); err != nil {
+	otherKey, otherPublic := kioskKey(t)
+	otherID, err := z.adapter.AddMachineKey(ctx, other, otherPublic)
+	if err != nil {
 		t.Fatal(err)
+	}
+	for range 2 {
+		if err := z.adapter.RemoveOtherMachineKeys(ctx, device, newID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := z.kioskToken(ctx, other, otherID, otherKey); err != nil {
+		t.Fatalf("key of another device removed: %v", err)
 	}
 	if _, err := z.kioskToken(ctx, device, oldID, oldKey); err == nil {
 		t.Fatal("old key still gets tokens")

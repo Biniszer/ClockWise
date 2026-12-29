@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, reason = "integration test")]
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::rsa::{KeyPair, KeySize, PublicKeyComponents};
@@ -34,6 +34,8 @@ struct Key {
 struct Idp {
     keys: Mutex<Vec<Key>>,
     fetches: AtomicUsize,
+    down: AtomicBool,
+    slow: AtomicBool,
 }
 
 impl Idp {
@@ -93,6 +95,8 @@ async fn setup() -> (Arc<Idp>, Router) {
     let idp = Arc::new(Idp {
         keys: Mutex::new(Vec::new()),
         fetches: AtomicUsize::new(0),
+        down: AtomicBool::new(false),
+        slow: AtomicBool::new(false),
     });
     let served = idp.clone();
     let jwks = Router::new().route(
@@ -101,7 +105,13 @@ async fn setup() -> (Arc<Idp>, Router) {
             let idp = served.clone();
             async move {
                 idp.fetches.fetch_add(1, Ordering::SeqCst);
-                axum::Json(idp.jwks().await)
+                if idp.slow.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                if idp.down.load(Ordering::SeqCst) {
+                    return Err(StatusCode::BAD_GATEWAY);
+                }
+                Ok(axum::Json(idp.jwks().await))
             }
         }),
     );
@@ -208,4 +218,30 @@ async fn unknown_keys_are_fetched_at_most_once_per_minute() {
         );
     }
     assert_eq!(idp.fetches.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn abandoned_request_does_not_lose_the_keys() {
+    let (idp, app) = setup().await;
+    idp.add("k1", true).await;
+    idp.slow.store(true, Ordering::SeqCst);
+    let token = idp.token("k1", claims("known")).await;
+    let abandoned = tokio::time::timeout(Duration::from_millis(50), call(&app, Some(&token))).await;
+    assert!(abandoned.is_err());
+    assert_eq!(call(&app, Some(&token)).await.0, StatusCode::OK);
+    assert_eq!(idp.fetches.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn failed_fetch_is_retried_after_a_second() {
+    let (idp, app) = setup().await;
+    idp.add("k1", true).await;
+    idp.down.store(true, Ordering::SeqCst);
+    let token = idp.token("k1", claims("known")).await;
+    assert_eq!(call(&app, Some(&token)).await.0, StatusCode::UNAUTHORIZED);
+    idp.down.store(false, Ordering::SeqCst);
+    assert_eq!(call(&app, Some(&token)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(idp.fetches.load(Ordering::SeqCst), 1);
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert_eq!(call(&app, Some(&token)).await.0, StatusCode::OK);
 }

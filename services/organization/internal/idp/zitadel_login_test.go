@@ -67,6 +67,9 @@ func TestL02AccountWithoutEmailIsActivatedWithTheCode(t *testing.T) {
 		t.Fatalf("user = %+v", u)
 	}
 	before := time.Now()
+	if err := z.adapter.EnsureInviteTTL(ctx, 7*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	code, err := z.adapter.ActivationCode(ctx, id, 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)

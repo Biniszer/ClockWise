@@ -41,3 +41,11 @@ https://{{ .Values.domain }}:{{ .Values.gateway.apiPort }}
 {{- define "clockwise.authUrl" -}}
 https://{{ .Values.domain }}:{{ .Values.gateway.authPort }}
 {{- end }}
+
+{{- define "clockwise.containerSecurity" -}}
+runAsNonRoot: true
+readOnlyRootFilesystem: true
+allowPrivilegeEscalation: false
+capabilities: { drop: [ALL] }
+seccompProfile: { type: RuntimeDefault }
+{{- end }}

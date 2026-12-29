@@ -18,6 +18,7 @@ if sops -d "$secrets" | grep -q ": pending$"; then
   echo "$secrets still has pending values; fill them in: sops $secrets" >&2
   exit 1
 fi
+./certs.sh "$instance" --check || echo "continuing with the installation" >&2
 helm() { ../tools/run helm "$@"; }
 oras() { ../tools/run oras "$@"; }
 chart_values() { sops -d "$secrets" | awk '/^(pki|linkerd):/ { skip = 1; next } /^[^[:space:]]/ { skip = 0 } !skip'; }

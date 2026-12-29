@@ -128,11 +128,18 @@ func (f *fakeProvider) AddMachineKey(_ context.Context, userID string, _ []byte)
 	return id, nil
 }
 
-func (f *fakeProvider) RemoveMachineKey(_ context.Context, _, keyID string) error {
+func (f *fakeProvider) RemoveOtherMachineKeys(_ context.Context, userID, keepKeyID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.removed = append(f.removed, keyID)
-	return f.deviceErr
+	if f.deviceErr != nil {
+		return f.deviceErr
+	}
+	for _, id := range f.keys[userID] {
+		if id != keepKeyID && !slices.Contains(f.removed, id) {
+			f.removed = append(f.removed, id)
+		}
+	}
+	return nil
 }
 
 func (f *fakeProvider) DeactivateUser(_ context.Context, userID string) error {

@@ -10,14 +10,22 @@ export { baseURL };
 
 export default defineConfig({
   ...nxE2EPreset(__filename, { testDir: './src' }),
-  use: { baseURL, locale: 'pl-PL', timezoneId: 'Europe/Warsaw', trace: 'on-first-retry' },
-  webServer: {
-    command: 'pnpm nx run web:serve',
-    url: baseURL,
-    reuseExistingServer: true,
-    cwd: workspaceRoot,
-    timeout: 180_000,
+  use: {
+    baseURL,
+    ignoreHTTPSErrors: baseURL.startsWith('https://'),
+    locale: 'pl-PL',
+    timezoneId: 'Europe/Warsaw',
+    trace: 'on-first-retry',
   },
+  webServer: process.env['BASE_URL']
+    ? undefined
+    : {
+        command: 'pnpm nx run web:serve',
+        url: baseURL,
+        reuseExistingServer: true,
+        cwd: workspaceRoot,
+        timeout: 180_000,
+      },
   projects: [
     { name: 'login', testMatch: /login\.setup\.ts/ },
     {

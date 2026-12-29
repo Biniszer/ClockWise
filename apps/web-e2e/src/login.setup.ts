@@ -15,7 +15,12 @@ setup('sign in through the Zitadel form', async ({ page }) => {
 
 for (const user of [web2, web3]) {
   setup(`sign in as ${user.login}`, async ({ browser }) => {
-    const context = await browser.newContext({ baseURL, locale: 'pl-PL', timezoneId: 'Europe/Warsaw' });
+    const context = await browser.newContext({
+      baseURL,
+      ignoreHTTPSErrors: baseURL.startsWith('https://'),
+      locale: 'pl-PL',
+      timezoneId: 'Europe/Warsaw',
+    });
     const page = await context.newPage();
     await signIn(page, '/', user);
     await expect(page.getByRole('heading', { name: 'Mój dzień' })).toBeVisible();

@@ -5,6 +5,12 @@
 {{- $image := default $name $svc.image }}
 {{- $db := regexReplaceAll "-.*" $name "" }}
 ---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -17,6 +23,8 @@ spec:
     metadata:
       labels: { app: {{ $name }} }
     spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
       imagePullSecrets: [{ name: {{ $root.Values.images.pullSecret }} }]
       {{- with $svc.placement }}
       nodeSelector: {{- toYaml . | nindent 8 }}
@@ -29,6 +37,7 @@ spec:
         - name: migrate
           image: {{ include "clockwise.image" (dict "root" $root "name" $image) }}
           args: [migrate]
+          securityContext: {{- include "clockwise.containerSecurity" $root | nindent 12 }}
           env:
             - { name: CLOCKWISE_INSTANCE, value: {{ $root.Values.instance.name }} }
             {{- include "clockwise.dbEnv" (dict "root" $root "service" $db) | nindent 12 }}
@@ -40,6 +49,7 @@ spec:
         - name: {{ $name }}
           image: {{ include "clockwise.image" (dict "root" $root "name" $image) }}
           args: {{ toJson $svc.command }}
+          securityContext: {{- include "clockwise.containerSecurity" $root | nindent 12 }}
           ports: [{ containerPort: {{ $svc.port }} }]
           env:
             - { name: CLOCKWISE_INSTANCE, value: {{ $root.Values.instance.name }} }
@@ -57,7 +67,7 @@ spec:
               valueFrom: { configMapKeyRef: { name: clockwise-oidc, key: project-id } }
             {{- if eq $db "organization" }}
             - { name: ZITADEL_URL, value: {{ $auth }} }
-            - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-adapter.json }
+            - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-service.json }
             - { name: ORGANIZATION_PUBLIC_URL, value: {{ $public }} }
             {{- with $root.Values.tls.caSha256 }}
             - { name: ORGANIZATION_INSTANCE_CA_SHA256, value: {{ . | quote }} }
@@ -89,16 +99,18 @@ spec:
             requests: { memory: {{ $svc.memoryRequest | default $svc.memory }} }
             limits: { memory: {{ $svc.memory }} }
           volumeMounts:
+            - { name: tmp, mountPath: /tmp }
             - { name: ca, mountPath: /etc/clockwise-ca, readOnly: true }
             {{- if eq $db "organization" }}
             - { name: machinekey, mountPath: /machinekey, readOnly: true }
             {{- end }}
       volumes:
+        - { name: tmp, emptyDir: {} }
         - name: ca
           configMap: { name: clockwise-ca }
         {{- if eq $db "organization" }}
         - name: machinekey
-          secret: { secretName: organization-adapter }
+          secret: { secretName: organization-service-key }
         {{- end }}
 ---
 apiVersion: v1

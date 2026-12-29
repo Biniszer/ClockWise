@@ -34,7 +34,7 @@ import (
 
 const service = "organization"
 
-const usage = "usage: organization serve|migrate|bootstrap --login … --first-name … --last-name … [--email …]|zitadel-setup [--token] [--out <file>] [--client-out <file>] [--web-origin <url>]…|badge-keys generate|activate <id>|revoke <id>|seed-e2e|republish [--topic <t>]… [--since <time>|auto]"
+const usage = "usage: organization serve|migrate|bootstrap --login … --first-name … --last-name … [--email …]|zitadel-setup [--token] [--organization <name> [--service-key-out <file>]] [--out <file>] [--client-out <file>] [--web-origin <url>]…|badge-keys generate|activate <id>|revoke <id>|seed-e2e [--owner-key <file>]|republish [--topic <t>]… [--since <time>|auto]"
 
 func main() {
 	commands := map[string]func() error{"serve": serve, "migrate": migrate, "bootstrap": bootstrap, "zitadel-setup": zitadelSetup, "badge-keys": badgeKeys, "seed-e2e": seedE2E, "republish": republish}
@@ -235,11 +235,24 @@ func serve() error {
 	return nil
 }
 
+const serviceAccount = "organization-service"
+
+func printToken(ctx context.Context, provider *idp.Zitadel, project string) error {
+	t, err := provider.TokenFor(ctx, project)
+	if err != nil {
+		return err
+	}
+	fmt.Println(t)
+	return nil
+}
+
 func zitadelSetup() error {
 	flags := flag.NewFlagSet("zitadel-setup", flag.ContinueOnError)
 	token := flags.Bool("token", false, "print an access token of the adapter account for the project instead")
 	out := flags.String("out", "", "write the project id to this file instead of stdout")
 	clientOut := flags.String("client-out", "", "write the client id of the web application to this file")
+	tenant := flags.String("organization", "", "keep ClockWise in this organization, apart from the instance owner (default: the organization of the key)")
+	serviceKeyOut := flags.String("service-key-out", "", "write a new key of the restricted service account to this file (requires --organization)")
 	var origins []string
 	flags.Func("web-origin", "origin of the web application (repeatable, default http://localhost:4200)", func(v string) error {
 		origins = append(origins, v)
@@ -247,6 +260,9 @@ func zitadelSetup() error {
 	})
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
+	}
+	if *serviceKeyOut != "" && *tenant == "" {
+		return errors.New("--service-key-out requires --organization")
 	}
 	values, err := env("ZITADEL_URL", "ZITADEL_KEY_FILE")
 	if err != nil {
@@ -258,12 +274,33 @@ func zitadelSetup() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+	if audience := os.Getenv("OIDC_AUDIENCE"); *token && audience != "" {
+		return printToken(ctx, provider, audience)
+	}
+	if *tenant != "" {
+		if err := provider.EnsureOrganization(ctx, *tenant); err != nil {
+			return err
+		}
+	}
 	project, err := provider.EnsureProject(ctx, "ClockWise")
 	if err != nil {
 		return err
 	}
-	if err := provider.UseJWTAccessTokens(ctx, "organization-adapter"); err != nil {
+	if *tenant == "" {
+		if err := provider.UseJWTAccessTokens(ctx, "organization-adapter"); err != nil {
+			return err
+		}
+	}
+	if *token {
+		return printToken(ctx, provider, project)
+	}
+	if err := provider.EnsureInviteTTL(ctx, store.ActivationCodeTTL); err != nil {
 		return err
+	}
+	if *tenant != "" {
+		if err := provider.EnsureServiceAccount(ctx, serviceAccount); err != nil {
+			return err
+		}
 	}
 	if err := provider.EnsureLoginPolicy(ctx); err != nil {
 		return err
@@ -286,15 +323,16 @@ func zitadelSetup() error {
 			return err
 		}
 	}
-	slog.Info("zitadel ready", "project", project, "webClient", client)
-	if *token {
-		t, err := provider.TokenFor(ctx, project)
+	if *serviceKeyOut != "" {
+		key, err := provider.NewServiceKey(ctx, serviceAccount)
 		if err != nil {
 			return err
 		}
-		fmt.Println(t)
-		return nil
+		if err := os.WriteFile(*serviceKeyOut, key, 0o600); err != nil {
+			return err
+		}
 	}
+	slog.Info("zitadel ready", "project", project, "webClient", client)
 	if *out != "" {
 		return os.WriteFile(*out, []byte(project), 0o600)
 	}
