@@ -113,7 +113,7 @@ pnpm nx run schedules:migrate
 pnpm nx run absences:migrate
 pnpm nx run worktime:migrate
 (cd services/organization && ../../deploy/with-env.sh organization go run ./cmd/organization bootstrap \
-  --login admin --first-name Admin --last-name Local --email admin@example.com)   # first administrator, once; --email optional
+  --login admin --first-name Admin --last-name Local --email admin@example.com)   # first administrator, once; prints a code valid 1 h
 ```
 
 Zitadel creates the organization adapter's machine account and key on its first start

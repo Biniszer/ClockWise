@@ -22,6 +22,7 @@ state="$HOME/.local/state/clockwise/$CLOCKWISE_INSTANCE/zitadel"
 export ZITADEL_URL="${ZITADEL_URL:-http://localhost:8081}"
 export ZITADEL_KEY_FILE="${ZITADEL_KEY_FILE:-$state/organization.json}"
 export ORGANIZATION_PUBLIC_URL="${ORGANIZATION_PUBLIC_URL:-http://localhost:8088}"
+[[ -n ${SMTP_HOST:-} ]] || export SMTP_DISABLED=true
 export OIDC_ISSUER="${OIDC_ISSUER:-http://localhost:8081}"
 export OIDC_JWKS_URL="${OIDC_JWKS_URL:-http://localhost:8081/oauth/v2/keys}"
 export OIDC_CLIENT_ID="${OIDC_CLIENT_ID:-$(cat "$state/client-id" 2>/dev/null || true)}"

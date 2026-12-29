@@ -20,6 +20,7 @@ describe('details of an access request', () => {
       '− a',
     ]);
     expect(lines({ state: 'active', login: 'ola' }, { state: 'pending', login: 'ola' })).toEqual(['ola']);
+    expect(lines({ login: 'ola', email: null }, { login: 'ola', email: 'ola@cw' })).toEqual(['ola', '— → ola@cw']);
     expect(lines(undefined, { count: 12 })).toEqual(['people: 12']);
   });
 });

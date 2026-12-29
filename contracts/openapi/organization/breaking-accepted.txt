@@ -33,3 +33,4 @@ POST /v1/persons/{id}/account/unblock removed the required property `firstName` 
 POST /v1/persons/{id}/account/unblock removed the required property `id` from the response with the `202` status
 POST /v1/persons/{id}/account/unblock removed the required property `lastName` from the response with the `202` status
 POST /v1/persons/{id}/account/unblock removed the required property `version` from the response with the `202` status
+GET /v1/assignment-audit added the new `mail` enum value to the `items/items/kind` response property for the response status `200`

@@ -3,7 +3,7 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import { Observable, catchError, firstValueFrom, map, of } from 'rxjs';
 
 import { DefaultService as AbsencesApi } from '../../api/absences';
-import { AccessRequest, DefaultService as OrganizationApi } from '../../api/organization';
+import { AccessRequest, MailStatus, DefaultService as OrganizationApi } from '../../api/organization';
 import { DefaultService as SchedulesApi } from '../../api/schedules';
 import { DefaultService as WorktimeApi } from '../../api/worktime';
 import { hasAny } from './permissions';
@@ -22,6 +22,7 @@ interface InboxState {
   swaps: number;
   incoming: number;
   access: number;
+  mail: MailStatus | null;
 }
 
 const SEEN = 'clockwise.accessSeen';
@@ -32,7 +33,7 @@ export function unseenAccess(items: readonly AccessRequest[], seen: string, me: 
 
 export const InboxStore = signalStore(
   { providedIn: 'root' },
-  withState<InboxState>({ corrections: 0, absences: 0, swaps: 0, incoming: 0, access: 0 }),
+  withState<InboxState>({ corrections: 0, absences: 0, swaps: 0, incoming: 0, access: 0, mail: null }),
   withComputed((store) => ({
     total: computed(() => store.corrections() + store.absences() + store.swaps()),
   })),
@@ -58,7 +59,7 @@ export const InboxStore = signalStore(
           const granted = me?.permissions ?? [];
           const today = new Date().toISOString().slice(0, 10);
           const until = new Date(Date.now() + 61 * 86_400_000).toISOString().slice(0, 10);
-          const [corrections, pendingAbsences, swaps, incoming, access] = await Promise.all([
+          const [corrections, pendingAbsences, swaps, incoming, access, mail] = await Promise.all([
             count(hasAny(granted, ['correction_request.approve']), () =>
               worktime
                 .listRequests({ limit: PAGE })
@@ -88,8 +89,11 @@ export const InboxStore = signalStore(
                   ),
                 ),
             ),
+            hasAny(granted, ['role_assignment.manage', 'role.manage'])
+              ? firstValueFrom(organization.getMailStatus().pipe(catchError(() => of(null))))
+              : null,
           ]);
-          patchState(store, { corrections, absences: pendingAbsences, swaps, incoming, access });
+          patchState(store, { corrections, absences: pendingAbsences, swaps, incoming, access, mail });
         },
       };
     },

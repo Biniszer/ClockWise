@@ -230,3 +230,35 @@ func TestS04RestrictedAccountReadsWhenTheFactorsWereVerified(t *testing.T) {
 	_, err = service.Session(ctx, "none")
 	refused(t, "unknown session", err)
 }
+
+func TestS05NewActivationCodeRevokesTheFormerOne(t *testing.T) {
+	_, service := restricted(t)
+	ctx := context.Background()
+	id, err := service.CreateUser(ctx, NewUser{Login: login(), FirstName: "E2E", LastName: "Kod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	former, err := service.ActivationCode(ctx, id, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := service.ActivationCode(ctx, id, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify := func(code string) error {
+		return service.call(ctx, http.MethodPost, "/v2/users/"+id+"/invite_code/verify", map[string]string{"verificationCode": code}, nil)
+	}
+	invalid := func(what, code string) {
+		t.Helper()
+		var e *PermanentError
+		if err := verify(code); !errors.As(err, &e) || e.Status != http.StatusBadRequest {
+			t.Fatalf("%s = %v, want 400", what, err)
+		}
+	}
+	invalid("former code", former.Code)
+	if err := verify(current.Code); err != nil {
+		t.Fatalf("current code = %v", err)
+	}
+	invalid("code used twice", current.Code)
+}

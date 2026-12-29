@@ -65,7 +65,15 @@ import { sectionLabels, visibleMenu } from './menu';
               }
             }
           </nav>
-          <main class="content"><router-outlet /></main>
+          <main class="content">
+            @if (inbox.mail()?.enabled === false) {
+              <p-message severity="warn" data-test="mail-disabled" i18n="@@shell.mailDisabled"
+                >E-mail notifications about sensitive operations are turned off. Check the Sensitive operations screen
+                regularly.</p-message
+              >
+            }
+            <router-outlet />
+          </main>
         </div>
       }
     }
@@ -123,7 +131,7 @@ export class Shell {
   protected readonly errors = inject(UnexpectedErrors);
   private readonly day = inject(MyDayStore);
   private readonly oidc = inject(OidcSecurityService);
-  private readonly inbox = inject(InboxStore);
+  protected readonly inbox = inject(InboxStore);
   protected readonly labels = sectionLabels;
   protected readonly sections = computed(() => visibleMenu(this.session.person()?.permissions ?? []));
   protected readonly inboxBadge = computed(() => badge(this.inbox.total()));

@@ -2,6 +2,12 @@ instance:
   name: vm
   testData: true
 domain: clockwise.test
+mail:
+  enabled: true
+  host: mailpit.mailpit.svc.cluster.local
+  port: 1025
+  from: ClockWise <clockwise@clockwise.test>
+  username: clockwise
 postgres:
   volume: 15Gi
   memory: 2Gi

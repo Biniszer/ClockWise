@@ -45,6 +45,25 @@ import { details, operationText, statusText } from '../../shared/access-text';
     @if (error(); as e) {
       <p-message severity="error" data-test="error">{{ e }}</p-message>
     }
+    @if (inbox.mail(); as mail) {
+      @if (mail.administratorsWithoutEmail > 0) {
+        <p-message severity="warn" data-test="mail-missing" i18n="@@access.mailMissing"
+          >Administrators without an address for notifications: {{ mail.administratorsWithoutEmail }}. Set it on their
+          cards.</p-message
+        >
+      }
+      @if (mail.waiting > 0) {
+        <p-message severity="warn" data-test="mail-waiting" i18n="@@access.mailWaiting"
+          >Notifications waiting for the mail server: {{ mail.waiting }}. Last error: {{ mail.lastError }}</p-message
+        >
+      }
+      @for (f of mail.failed; track $index) {
+        <p-message severity="error" data-test="mail-failed" i18n="@@access.mailFailed"
+          >{{ f.failedAt | date: 'dd.MM.yyyy HH:mm' }}: a notification to {{ f.address }} was not delivered:
+          {{ f.error }}</p-message
+        >
+      }
+    }
     <table data-test="access-requests">
       <thead>
         <tr>
@@ -117,7 +136,7 @@ import { details, operationText, statusText } from '../../shared/access-text';
 export class Access {
   protected readonly api = inject(OrganizationApi);
   protected readonly session = inject(SessionStore);
-  private readonly inbox = inject(InboxStore);
+  protected readonly inbox = inject(InboxStore);
   protected readonly waiting = AccessRequestStatus.AwaitingApproval;
   protected readonly operationText = operationText;
   protected readonly statusText = statusText;

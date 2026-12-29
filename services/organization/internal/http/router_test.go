@@ -97,7 +97,7 @@ func template(ctx context.Context) error {
 	}
 	_, err = pool.Exec(ctx, `DELETE FROM outbox; DELETE FROM access.outbox;
 		INSERT INTO persons (id, first_name, last_name, version) VALUES ('019a3a00-0000-7000-8000-0000000000aa', 'Test', 'Admin', 1);
-		INSERT INTO accounts (person_id) VALUES ('019a3a00-0000-7000-8000-0000000000aa');
+		INSERT INTO accounts (person_id, email) VALUES ('019a3a00-0000-7000-8000-0000000000aa', 'admin@example.com');
 		INSERT INTO identities (subject, person_id) VALUES ('tester', '019a3a00-0000-7000-8000-0000000000aa');
 		INSERT INTO employments (id, person_id, start_date, axes, version) VALUES ('019a3a00-0000-7000-8000-0000000000ab', '019a3a00-0000-7000-8000-0000000000aa', '2000-01-01',
 			'{"department":[{"from":"2000-01-01","value":"019a3a00-0000-7000-8000-0000000000ac"}],"fte":[{"from":"2000-01-01","value":{"fraction":{"numerator":1,"denominator":1}}}],"fullTimeNorm":[{"from":"2000-01-01","value":{"dailyMinutes":480,"weeklyMinutes":2400}}],"additionalHoursThreshold":[{"from":"2000-01-01","value":null}]}', 1);
@@ -156,7 +156,7 @@ func newEnv(t *testing.T) env {
 	clock := &atomic.Int64{}
 	clock.Store(today.UnixNano())
 	now := func() time.Time { return time.Unix(0, clock.Load()).UTC() }
-	s, access := store.New(pools[migrations.APIRole], permissions.All, now), store.New(pools[migrations.AccessRole], permissions.All, now)
+	s, access := store.New(pools[migrations.APIRole], permissions.All, now), store.New(pools[migrations.AccessRole], permissions.All, now).WithMail(true, "test")
 	devices := &fakeProvider{}
 	router := NewRouter(pools[migrations.APIRole], s, idp.authenticator(s))
 	accessRouter := NewAccessRouter(pools[migrations.AccessRole], access, idp.authenticator(access), Pairing{Provider: devices, Issuer: testIssuer, Project: testAudience, PublicURL: testPublicURL, InstanceCA: testInstanceCA, Now: now, Logins: idp.logins()})

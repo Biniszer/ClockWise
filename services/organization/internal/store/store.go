@@ -26,6 +26,8 @@ type Store struct {
 	now            func() time.Time
 	retentionYears int
 	badgeKeys      BadgeKeys
+	mail           bool
+	instance       string
 }
 
 const DefaultRetentionYears = 10
@@ -180,6 +182,7 @@ func person(row db.PersonAccount) organization.Person {
 		Login:        organization.OptOf(row.Login),
 		Account:      organization.AccountState(row.AccountState),
 		AccountError: organization.OptOf(row.AccountError),
+		AccountEmail: organization.OptOf(row.AccountEmail),
 		Version:      row.Version,
 	}
 }

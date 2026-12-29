@@ -153,6 +153,10 @@ test('screens 6, 9: on-demand over 4 days is blocked, a leave request is approve
   if (leave.slice(0, 4) > String(new Date().getFullYear())) {
     await page.locator('[data-test=next-year]').click();
   }
-  await button(page.locator('[data-test=absence-submitted]').first(), 'withdraw').click();
-  await expect(page.locator('[data-test=absence-withdrawn]').first()).toBeVisible();
+  const pending = page.locator('[data-test=withdraw] button');
+  await expect(pending.first()).toBeVisible();
+  for (let left = await pending.count(); left > 0; left--) {
+    await pending.first().click();
+    await expect(pending).toHaveCount(left - 1);
+  }
 });

@@ -6202,6 +6202,94 @@
           <context context-type="linenumber">97</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="shell.mailDisabled" datatype="html">
+        <source>E-mail notifications about sensitive operations are turned off. Check the Sensitive operations screen regularly.</source>
+        <target state="translated">Powiadomienia e-mail o operacjach wrażliwych są wyłączone. Regularnie sprawdzaj ekran „Operacje wrażliwe”.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/layout/shell.ts</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="problem.administratorEmail" datatype="html">
+        <source>An administrator needs an address for notifications. Set it on the card of the person first.</source>
+        <target state="translated">Administrator musi mieć adres do powiadomień. Najpierw ustaw go na karcie osoby.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/core/problems.ts</context>
+          <context context-type="linenumber">42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="access.mailMissing" datatype="html">
+        <source>Administrators without an address for notifications: <x id="INTERPOLATION" equiv-text="{{ mail.administratorsWithoutEmail }}"/>. Set it on their cards.</source>
+        <target state="translated">Administratorzy bez adresu do powiadomień: <x id="INTERPOLATION" equiv-text="{{ mail.administratorsWithoutEmail }}"/>. Ustaw go na ich kartach.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/access/access.ts</context>
+          <context context-type="linenumber">51,52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="access.mailWaiting" datatype="html">
+        <source>Notifications waiting for the mail server: <x id="INTERPOLATION" equiv-text="{{ mail.waiting }}"/>. Last error: <x id="INTERPOLATION_1" equiv-text="{{ mail.lastError }}"/></source>
+        <target state="translated">Powiadomienia czekające na serwer poczty: <x id="INTERPOLATION" equiv-text="{{ mail.waiting }}"/>. Ostatni błąd: <x id="INTERPOLATION_1" equiv-text="{{ mail.lastError }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/access/access.ts</context>
+          <context context-type="linenumber">57,58</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="access.mailFailed" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ f.failedAt | date: &apos;dd.MM.yyyy HH:mm&apos; }}"/>: a notification to <x id="INTERPOLATION_1" equiv-text="{{ f.address }}"/> was not delivered: <x id="INTERPOLATION_2" equiv-text="{{ f.error }}"/></source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ f.failedAt | date: &apos;dd.MM.yyyy HH:mm&apos; }}"/>: powiadomienie na adres <x id="INTERPOLATION_1" equiv-text="{{ f.address }}"/> nie zostało dostarczone: <x id="INTERPOLATION_2" equiv-text="{{ f.error }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/access/access.ts</context>
+          <context context-type="linenumber">62,64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="person.accountEmail" datatype="html">
+        <source>Address for notifications about the account</source>
+        <target state="translated">Adres do powiadomień o koncie</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/people/person.ts</context>
+          <context context-type="linenumber">210,211</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="person.changeAccountEmail" datatype="html">
+        <source>Change address</source>
+        <target state="translated">Zmień adres</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/people/person.ts</context>
+          <context context-type="linenumber">213</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="roles.audit.mailFailed" datatype="html">
+        <source>a notification was not delivered</source>
+        <target state="translated">powiadomienie nie zostało dostarczone</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/roles/roles.ts</context>
+          <context context-type="linenumber">445</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="roles.audit.mailOn" datatype="html">
+        <source>e-mail notifications turned on</source>
+        <target state="translated">włączono powiadomienia e-mail</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/roles/roles.ts</context>
+          <context context-type="linenumber">447</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="roles.audit.mailOff" datatype="html">
+        <source>e-mail notifications turned off</source>
+        <target state="translated">wyłączono powiadomienia e-mail</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/roles/roles.ts</context>
+          <context context-type="linenumber">448</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="access.op.accountEmail" datatype="html">
+        <source>Change the address for notifications</source>
+        <target state="translated">Zmiana adresu do powiadomień</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/shared/access-text.ts</context>
+          <context context-type="linenumber">8</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

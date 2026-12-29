@@ -121,7 +121,7 @@ func revokeAccess(ctx context.Context, q *db.Queries, publish func(events.Event,
 		return fmt.Errorf("load identities: %w", err)
 	}
 	for _, step := range []func(context.Context, uuid.UUID) error{
-		q.DeleteAuditAboutPerson, q.DeleteAccessRequestsAboutPerson, q.DeleteAssignmentsOfPerson, q.DeleteIdentitiesOfPerson, q.DeleteIdpJobsOfPerson, q.DeleteAccountOfPerson,
+		q.DeleteAuditAboutPerson, q.DeleteAccessRequestsAboutPerson, q.DeleteAssignmentsOfPerson, q.DeleteIdentitiesOfPerson, q.DeleteIdpJobsOfPerson, q.DeleteAccessMailsOfPerson, q.DeleteAccountOfPerson,
 	} {
 		if err := step(ctx, id); err != nil {
 			return err

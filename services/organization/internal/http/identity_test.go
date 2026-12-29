@@ -262,7 +262,7 @@ func (e env) requestAccount(login string) api.Person {
 	p := into[api.Person](e.t, e.call("POST", "/v1/persons", map[string]any{
 		"firstName": "Ola", "lastName": "Konto", "email": login + "@example.com",
 	}).expect(e.t, http.StatusCreated))
-	return into[api.Person](e.t, e.call("POST", "/v1/persons/"+p.Id.String()+"/account", account(login), etag(1)).
+	return into[api.Person](e.t, e.call("POST", "/v1/persons/"+p.Id.String()+"/account", map[string]any{"login": login, "email": login + "@example.com"}, etag(1)).
 		expect(e.t, http.StatusOK))
 }
 
@@ -345,7 +345,7 @@ func TestL09MeReturnsTheActorAndItsPermissions(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `DELETE FROM role_assignments`); err != nil {
 		t.Fatal(err)
 	}
-	admin, err := e.access.Bootstrap(ctx, store.BootstrapInput{Login: "admin", FirstName: "Admin", LastName: "IT"})
+	admin, err := e.access.Bootstrap(ctx, store.BootstrapInput{Login: "admin", FirstName: "Admin", LastName: "IT", Email: "it@example.com"})
 	if err != nil {
 		t.Fatal(err)
 	}

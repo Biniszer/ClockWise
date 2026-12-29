@@ -25,6 +25,7 @@ var (
 	ErrRequestClosed        = errors.New("access request closed")
 	ErrOwnRequest           = errors.New("own access request")
 	ErrOwnAccount           = errors.New("own account")
+	ErrNotAdministrator     = errors.New("the person is not an administrator")
 )
 
 type InvalidError struct{ Reason string }
@@ -67,7 +68,8 @@ const (
 )
 
 var (
-	ErrLoginTaken      = rule("login_taken", "the login is already used by another person")
-	ErrLoginImmutable  = rule("login_immutable", "the login does not change once the account exists")
-	ErrAccountNotReady = rule("account_not_ready", "the account is not created in the identity provider yet")
+	ErrLoginTaken         = rule("login_taken", "the login is already used by another person")
+	ErrLoginImmutable     = rule("login_immutable", "the login does not change once the account exists")
+	ErrAdministratorEmail = rule("administrator_email_missing", "an administrator needs an email address for notifications")
+	ErrAccountNotReady    = rule("account_not_ready", "the account is not created in the identity provider yet")
 )

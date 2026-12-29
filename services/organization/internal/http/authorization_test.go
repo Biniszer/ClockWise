@@ -144,7 +144,7 @@ func TestA04PersonsAreDeletedAfterTheRetentionPeriod(t *testing.T) {
 	}
 	admin.call("DELETE", "/v1/persons/"+gone.Id.String(), nil, etag(1)).expect(t, http.StatusNoContent)
 	ctx := context.Background()
-	if _, err := admin.access.RequestAccount(ctx, gone.Id, 1, "dawna"); !errors.Is(err, organization.ErrNotFound) {
+	if _, err := admin.access.RequestAccount(ctx, gone.Id, 1, "dawna", organization.Opt[string]{}); !errors.Is(err, organization.ErrNotFound) {
 		t.Fatalf("account of a person being deleted = %v", err)
 	}
 	for _, step := range []func(context.Context) error{admin.store.FinishDeletions, admin.access.RevokeDeletedPersons} {
@@ -280,6 +280,7 @@ func TestA20NoEscalationInRolesAndAssignments(t *testing.T) {
 	own := admin.employment(del.Id, production.Id, "2026-01-01", nil, full())
 	delegateRole := into[api.Role](t, admin.call("POST", "/v1/roles",
 		map[string]any{"name": "Delegat", "permissions": []string{"role.manage", "role_assignment.manage"}}).expect(t, http.StatusCreated))
+	admin.address(del.Id)
 	admin.grant(own.Id, delegateRole.Id.String(), map[string]any{"kind": "organization"})
 	managerGrant := admin.grant(own.Id, managerRole, departments(production.Id))
 
@@ -377,6 +378,7 @@ func TestA22AssignmentAuditRecordsChangesAndForgetsDeletedPersons(t *testing.T) 
 	bolekEmp := admin.employment(bolek.Id, production.Id, "2026-01-01", &end, full())
 	delegat := into[api.Role](t, admin.call("POST", "/v1/roles", map[string]any{"name": "Delegat", "permissions": []string{"role_assignment.manage", "person.read"}}).
 		expect(t, http.StatusCreated))
+	admin.address(bolek.Id)
 	admin.grant(bolekEmp.Id, delegat.Id.String(), map[string]any{"kind": "organization"})
 	czytelnik := into[api.Role](t, admin.call("POST", "/v1/roles", map[string]any{"name": "Czytelnik", "permissions": []string{"person.read"}}).
 		expect(t, http.StatusCreated))

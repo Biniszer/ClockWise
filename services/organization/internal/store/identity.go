@@ -78,7 +78,7 @@ func setAccount(ctx context.Context, q *db.Queries, p *organization.Person, stat
 	return nil
 }
 
-func requestAccount(ctx context.Context, q *db.Queries, p *organization.Person, login string) error {
+func requestAccount(ctx context.Context, q *db.Queries, p *organization.Person, login string, email organization.Opt[string]) error {
 	if err := organization.CheckLogin(login); err != nil {
 		return err
 	}
@@ -88,8 +88,15 @@ func requestAccount(ctx context.Context, q *db.Queries, p *organization.Person, 
 		}
 		return nil
 	}
-	renamed, before := p.Login.Value != login, accountState(*p)
+	changed, before := p.Login.Value != login, accountState(*p)
 	p.Login = organization.Some(login)
+	if email.Valid {
+		moved, err := setAccountEmail(ctx, q, p, email)
+		if err != nil {
+			return err
+		}
+		changed = changed || moved
+	}
 	queued, err := q.HasIdpJob(ctx, p.ID)
 	if err != nil {
 		return fmt.Errorf("check identity job: %w", err)
@@ -99,14 +106,14 @@ func requestAccount(ctx context.Context, q *db.Queries, p *organization.Person, 
 			return fmt.Errorf("queue identity job: %w", err)
 		}
 	}
-	if p.Account == organization.AccountPending && !renamed {
+	if p.Account == organization.AccountPending && !changed {
 		return nil
 	}
 	return changeAccount(ctx, q, p, before, organization.AccountPending)
 }
 
 func accountState(p organization.Person) map[string]any {
-	return map[string]any{"state": p.Account, "login": p.Login.Ptr()}
+	return map[string]any{"state": p.Account, "login": p.Login.Ptr(), "email": p.AccountEmail.Ptr()}
 }
 
 func changeAccount(ctx context.Context, q *db.Queries, p *organization.Person, before map[string]any, state organization.AccountState) error {
@@ -116,7 +123,7 @@ func changeAccount(ctx context.Context, q *db.Queries, p *organization.Person, b
 	return audit(ctx, q, "account", p.ID, &p.ID, before, accountState(*p))
 }
 
-func (s *Store) RequestAccount(ctx context.Context, id uuid.UUID, version int64, login string) (organization.Person, error) {
+func (s *Store) RequestAccount(ctx context.Context, id uuid.UUID, version int64, login string, email organization.Opt[string]) (organization.Person, error) {
 	var p organization.Person
 	err := s.inTx(ctx, func(q *db.Queries, _ func(events.Event, error) error) error {
 		var err error
@@ -126,7 +133,7 @@ func (s *Store) RequestAccount(ctx context.Context, id uuid.UUID, version int64,
 		if err := checkVersion(p.Version, version); err != nil {
 			return err
 		}
-		return requestAccount(ctx, q, &p, login)
+		return requestAccount(ctx, q, &p, login, email)
 	})
 	return p, err
 }
@@ -134,6 +141,7 @@ func (s *Store) RequestAccount(ctx context.Context, id uuid.UUID, version int64,
 type AccountRequest struct {
 	PersonID uuid.UUID
 	Login    string
+	Email    organization.Opt[string]
 }
 
 func (s *Store) RequestAccounts(ctx context.Context, requests []AccountRequest) (int, error) {
@@ -148,7 +156,7 @@ func (s *Store) RequestAccounts(ctx context.Context, requests []AccountRequest) 
 				return err
 			}
 			before := p.Account
-			if err := requestAccount(ctx, q, &p, r.Login); err != nil {
+			if err := requestAccount(ctx, q, &p, r.Login, r.Email); err != nil {
 				return fmt.Errorf("account of %s: %w", r.PersonID, err)
 			}
 			if before != p.Account {
@@ -203,7 +211,7 @@ func (s *Store) ProcessIdentityJob(ctx context.Context, provider IdentityProvide
 		if deleting {
 			return q.PostponeIdpJob(ctx, db.PostponeIdpJobParams{ID: job.ID, NextAttemptAt: s.now().Add(time.Second)})
 		}
-		subject, err := provider.CreateUser(ctx, idp.NewUser{Login: p.Login.Value, FirstName: p.FirstName, LastName: p.LastName, Email: p.Email.Ptr()})
+		subject, err := provider.CreateUser(ctx, idp.NewUser{Login: p.Login.Value, FirstName: p.FirstName, LastName: p.LastName, Email: p.AccountEmail.Ptr()})
 		var refused interface{ Permanent() bool }
 		switch {
 		case errors.As(err, &refused) && refused.Permanent():
@@ -275,6 +283,9 @@ func (s *Store) Bootstrap(ctx context.Context, in BootstrapInput) (organization.
 	if err != nil {
 		return organization.Person{}, err
 	}
+	if !data.Email.Valid {
+		return organization.Person{}, organization.ErrAdministratorEmail
+	}
 	today := organization.DateOf(s.now())
 	p := organization.Person{ID: newID(), PersonData: data, Account: organization.AccountNone, Version: 1}
 	err = s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
@@ -336,7 +347,10 @@ func (s *Store) Bootstrap(ctx context.Context, in BootstrapInput) (organization.
 		if err := q.EnsureAccount(ctx, p.ID); err != nil {
 			return fmt.Errorf("ensure account: %w", err)
 		}
-		return requestAccount(ctx, q, &p, in.Login)
+		if err := requestAccount(ctx, q, &p, in.Login, p.Email); err != nil {
+			return err
+		}
+		return s.notify(ctx, q, notice{operation: operationBootstrap, status: RequestDone, subjects: []uuid.UUID{p.ID}})
 	})
 	return p, err
 }
@@ -387,6 +401,10 @@ func (e *ActivationError) Error() string { return "activation code: " + e.Err.Er
 func (e *ActivationError) Unwrap() error { return e.Err }
 
 func (s *Store) ActivationCode(ctx context.Context, id uuid.UUID, provider IdentityProvider) (idp.ActivationCode, error) {
+	return s.issueCode(ctx, id, provider, ActivationCodeTTL, nil)
+}
+
+func (s *Store) issueCode(ctx context.Context, id uuid.UUID, provider IdentityProvider, ttl time.Duration, revokeAt *time.Time) (idp.ActivationCode, error) {
 	var code idp.ActivationCode
 	err := s.inTx(ctx, func(q *db.Queries, _ func(events.Event, error) error) error {
 		p, err := lockAccount(ctx, q, id)
@@ -406,10 +424,13 @@ func (s *Store) ActivationCode(ctx context.Context, id uuid.UUID, provider Ident
 		if err := audit(ctx, q, "activation_code", id, &id, nil, map[string]any{"login": p.Login.Ptr()}); err != nil {
 			return err
 		}
+		if err := q.SetCodeExpiry(ctx, db.SetCodeExpiryParams{PersonID: id, CodeExpiresAt: revokeAt}); err != nil {
+			return fmt.Errorf("set code expiry: %w", err)
+		}
 		if op := sensitive(ctx); op != nil && op.Confirmation == nil {
 			return nil
 		}
-		if code, err = provider.ActivationCode(ctx, subjects[0], ActivationCodeTTL); err != nil {
+		if code, err = provider.ActivationCode(ctx, subjects[0], ttl); err != nil {
 			return &ActivationError{Err: err}
 		}
 		return nil
@@ -427,29 +448,42 @@ func (s *Store) ResetLogin(ctx context.Context, id uuid.UUID) (organization.Pers
 		if p.Account != organization.AccountInvited && p.Account != organization.AccountActive {
 			return organization.ErrAccountNotReady
 		}
-		subjects, err := q.SubjectsOfPerson(ctx, id)
-		if err != nil {
-			return fmt.Errorf("load identities: %w", err)
-		}
-		before := accountState(p)
-		if err := q.DeleteIdentitiesOfPerson(ctx, id); err != nil {
-			return fmt.Errorf("drop identities: %w", err)
-		}
-		if err := publishIdentities(ctx, q, publish, id); err != nil {
-			return err
-		}
-		if err := queueAccountDeletion(ctx, q, id, subjects); err != nil {
-			return err
-		}
-		if err := q.InsertIdpJob(ctx, db.InsertIdpJobParams{ID: newID(), PersonID: id}); err != nil {
-			return fmt.Errorf("queue identity job: %w", err)
-		}
-		if err := setAccount(ctx, q, &p, organization.AccountPending, organization.Opt[string]{}); err != nil {
-			return err
-		}
-		return audit(ctx, q, "login_reset", id, &id, before, accountState(p))
+		return resetLogin(ctx, q, publish, &p)
 	})
 	return p, err
+}
+
+func resetLogin(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, p *organization.Person) error {
+	subjects, err := q.SubjectsOfPerson(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("load identities: %w", err)
+	}
+	before := accountState(*p)
+	if err := q.DeleteIdentitiesOfPerson(ctx, p.ID); err != nil {
+		return fmt.Errorf("drop identities: %w", err)
+	}
+	if err := setAccount(ctx, q, p, organization.AccountPending, organization.Opt[string]{}); err != nil {
+		return err
+	}
+	if err := publishIdentities(ctx, q, publish, p.ID); err != nil {
+		return err
+	}
+	if err := queueAccountDeletion(ctx, q, p.ID, subjects); err != nil {
+		return err
+	}
+	if err := q.SetCodeExpiry(ctx, db.SetCodeExpiryParams{PersonID: p.ID}); err != nil {
+		return fmt.Errorf("clear code expiry: %w", err)
+	}
+	queued, err := q.HasIdpJob(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("check identity job: %w", err)
+	}
+	if !queued {
+		if err := q.InsertIdpJob(ctx, db.InsertIdpJobParams{ID: newID(), PersonID: p.ID}); err != nil {
+			return fmt.Errorf("queue identity job: %w", err)
+		}
+	}
+	return audit(ctx, q, "login_reset", p.ID, &p.ID, before, accountState(*p))
 }
 
 type Me struct {

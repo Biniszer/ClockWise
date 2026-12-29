@@ -124,6 +124,9 @@ func seedE2E() error {
 	if out.Web, err = webAccount(ctx, s, provider, owner, out.DepartmentID, start, webLogin, "Web", managerRole, hrRole, store.AdministratorRole); err != nil {
 		return err
 	}
+	if _, err := s.SetAccountEmail(ctx, out.Web.PersonID, organization.Some(webLogin+"@clockwise.test")); err != nil {
+		return fmt.Errorf("web administrator email: %w", err)
+	}
 	if out.Web2, err = webAccount(ctx, s, provider, owner, out.DepartmentID, start, web2Login, "Web2", employeeRole); err != nil {
 		return err
 	}

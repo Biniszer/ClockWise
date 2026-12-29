@@ -203,7 +203,7 @@ func toPerson(p organization.Person) api.Person {
 	return api.Person{
 		Id: p.ID, FirstName: p.FirstName, LastName: p.LastName,
 		Email: p.Email.Ptr(), EmployeeNumber: p.EmployeeNumber.Ptr(), Version: p.Version,
-		AccountState: api.PersonAccountState(p.Account), AccountError: p.AccountError.Ptr(), Login: p.Login.Ptr(),
+		AccountState: api.PersonAccountState(p.Account), AccountError: p.AccountError.Ptr(), AccountEmail: p.AccountEmail.Ptr(), Login: p.Login.Ptr(),
 	}
 }
 
@@ -966,7 +966,7 @@ func (a API) RequestPersonAccount(w http.ResponseWriter, r *http.Request, id api
 		fail(w, r, err)
 		return
 	}
-	p, err := a.store.RequestAccount(sensitive(r, api.AccessOperationAccountRequest).Context(), id, version, in.Login)
+	p, err := a.store.RequestAccount(sensitive(r, api.AccessOperationAccountRequest).Context(), id, version, in.Login, organization.OptOf(in.Email))
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -991,7 +991,7 @@ func (a API) RequestAccounts(w http.ResponseWriter, r *http.Request) {
 	}
 	requests := make([]store.AccountRequest, 0, len(in.Accounts))
 	for _, x := range in.Accounts {
-		requests = append(requests, store.AccountRequest{PersonID: x.PersonId, Login: x.Login})
+		requests = append(requests, store.AccountRequest{PersonID: x.PersonId, Login: x.Login, Email: organization.OptOf(x.Email)})
 	}
 	requested, err := a.store.RequestAccounts(sensitive(r, api.AccessOperationAccountsRequest).Context(), requests) //nolint:contextcheck
 	if err != nil {
@@ -1020,6 +1020,28 @@ func (a API) setAccountBlocked(w http.ResponseWriter, r *http.Request, id uuid.U
 		return
 	}
 	p, err := a.store.SetAccountBlocked(confirmed.Context(), id, blocked)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusOK, p.Version, toPerson(p))
+}
+
+func (a API) SetPersonAccountEmail(w http.ResponseWriter, r *http.Request, id api.Id) {
+	if err := a.person(r, id, false, "person.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
+	if err := a.coversAdministrator(r, id); err != nil {
+		fail(w, r, err)
+		return
+	}
+	var in api.AccountEmail
+	if err := decode(r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	p, err := a.store.SetAccountEmail(sensitive(r, api.AccessOperationAccountEmail).Context(), id, organization.OptOf(in.Email)) //nolint:contextcheck
 	if err != nil {
 		fail(w, r, err)
 		return
