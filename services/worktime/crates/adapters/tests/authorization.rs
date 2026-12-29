@@ -57,6 +57,11 @@ async fn employment(pool: &PgPool, person: u128, emp: u128, axis: Vec<(Date, Opt
 
 async fn grant(pool: &PgPool, assignment: u128, emp: u128, role: u128, scope: Scope) {
     let mut conn = pool.acquire().await.unwrap();
+    let person = sqlx::query_scalar("SELECT person_id FROM employments_copy WHERE id = $1")
+        .bind(id(emp))
+        .fetch_optional(pool)
+        .await
+        .unwrap();
     copies::upsert_role_assignments(
         &mut conn,
         &[Versioned {
@@ -64,6 +69,7 @@ async fn grant(pool: &PgPool, assignment: u128, emp: u128, role: u128, scope: Sc
             value: RoleAssignment {
                 id: id(assignment),
                 employment: id(emp),
+                person,
                 role: id(role),
                 scope,
             },
@@ -263,4 +269,26 @@ async fn policy_changes_need_organization_wide_permission() {
     let (status, created) =
         call(&as_person(&pool, ADMIN), "POST", "/v1/policies", Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
+}
+
+#[tokio::test]
+async fn employment_moved_to_another_person_carries_no_grants() {
+    let (_pg, pool) = setup().await;
+    let body = json!({ "name": "Nowa", "firstVersion": { "validFrom": "2026-01-01", "content": serde_json::to_value(sample_policy(true)).unwrap() } });
+    sqlx::query("UPDATE employments_copy SET person_id = $1 WHERE id = $2")
+        .bind(id(STRANGER))
+        .bind(id(15))
+        .execute(&pool)
+        .await
+        .unwrap();
+    for person in [STRANGER, ADMIN] {
+        let (status, _) = call(
+            &as_person(&pool, person),
+            "POST",
+            "/v1/policies",
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
 }

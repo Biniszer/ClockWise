@@ -154,6 +154,28 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /v1/accounts:
+    post:
+      operationId: requestAccounts
+      description: >-
+        Requests accounts for many persons in one transaction, such as the accounts returned by an import. Persons who
+        already have an account with the same login are skipped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountsRequest' }
+      responses:
+        '202':
+          description: Accounts requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountsRequested' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/imports/persons:
     post:
       operationId: importPersons
@@ -173,7 +195,7 @@ paths:
               required: [file]
               properties:
                 file: { type: string, format: binary }
-                createAccounts: { type: boolean, description: Request accounts for rows with a login. }
+                createAccounts: { type: boolean, description: Check the logins and return the accounts to request with POST /v1/accounts. }
                 acknowledgedCounts: { type: string, description: JSON ImportCounts of the confirmed preview; required unless dryRun. }
       responses:
         '401': { $ref: '#/components/responses/Problem' }
@@ -1011,12 +1033,28 @@ components:
         counts: { $ref: '#/components/schemas/ImportCounts' }
     ImportResult:
       type: object
-      required: [created, updated, unchanged, accountsRequested]
+      required: [created, updated, unchanged, accounts]
       properties:
         created: { type: integer }
         updated: { type: integer }
         unchanged: { type: integer }
-        accountsRequested: { type: integer }
+        accounts: { type: array, items: { $ref: '#/components/schemas/PersonLogin' } }
+    PersonLogin:
+      type: object
+      required: [personId, login]
+      properties:
+        personId: { type: string, format: uuid }
+        login: { type: string }
+    AccountsRequest:
+      type: object
+      required: [accounts]
+      properties:
+        accounts: { type: array, minItems: 1, maxItems: 10000, items: { $ref: '#/components/schemas/PersonLogin' } }
+    AccountsRequested:
+      type: object
+      required: [requested]
+      properties:
+        requested: { type: integer }
     BadgeIssue:
       type: object
       required: [carrier]

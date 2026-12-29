@@ -69,7 +69,7 @@ func (s *Store) inTx(ctx context.Context, fn func(q *db.Queries, publish func(ev
 		if err != nil {
 			return err
 		}
-		return events.Enqueue(ctx, tx, e)
+		return enqueue(ctx, tx, e)
 	}
 	if err := fn(db.New(tx), publish); err != nil {
 		return err
@@ -154,7 +154,18 @@ func timePtr(d organization.Opt[organization.Date]) *time.Time {
 	return &t
 }
 
-func person(row db.Person) organization.Person {
+func lockPerson(ctx context.Context, q *db.Queries, id uuid.UUID) (organization.Person, error) {
+	if _, err := q.LockPerson(ctx, id); err != nil {
+		return organization.Person{}, notFound("person", id, err)
+	}
+	row, err := q.GetPerson(ctx, id)
+	if err != nil {
+		return organization.Person{}, notFound("person", id, err)
+	}
+	return person(row), nil
+}
+
+func person(row db.PersonAccount) organization.Person {
 	return organization.Person{
 		ID: row.ID,
 		PersonData: organization.PersonData{
@@ -207,15 +218,14 @@ func (s *Store) UpdatePerson(ctx context.Context, id uuid.UUID, version int64, d
 	}
 	var p organization.Person
 	err = s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
-		row, err := q.LockPerson(ctx, id)
-		if err != nil {
-			return notFound("person", id, err)
-		}
-		if err := checkVersion(row.Version, version); err != nil {
+		var err error
+		if p, err = lockPerson(ctx, q, id); err != nil {
 			return err
 		}
-		p = person(row)
-		p.PersonData, p.Version = data, row.Version+1
+		if err := checkVersion(p.Version, version); err != nil {
+			return err
+		}
+		p.PersonData, p.Version = data, p.Version+1
 		err = q.UpdatePerson(ctx, db.UpdatePersonParams{
 			ID: id, FirstName: p.FirstName, LastName: p.LastName,
 			Email: p.Email.Ptr(), EmployeeNumber: p.EmployeeNumber.Ptr(), Version: p.Version,
@@ -308,8 +318,8 @@ func (s *Store) CreateEmployment(ctx context.Context, in EmploymentInput) (organ
 	}
 	var warnings []organization.Warning
 	err = s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
-		if _, err := q.LockPerson(ctx, in.PersonID); err != nil {
-			return notFound("person", in.PersonID, err)
+		if _, err := lockPerson(ctx, q, in.PersonID); err != nil {
+			return err
 		}
 		if err := departmentsStarted(ctx, q, e); err != nil {
 			return err
@@ -670,7 +680,7 @@ func (s *Store) ListRoles(ctx context.Context, page Page) ([]organization.Role, 
 }
 
 func roleAssignment(row db.RoleAssignment) (organization.RoleAssignment, error) {
-	a := organization.RoleAssignment{ID: row.ID, EmploymentID: row.EmploymentID, RoleID: row.RoleID, Version: row.Version}
+	a := organization.RoleAssignment{ID: row.ID, EmploymentID: row.EmploymentID, PersonID: row.PersonID, RoleID: row.RoleID, Version: row.Version}
 	if err := json.Unmarshal(row.Scope, &a.Scope); err != nil {
 		return organization.RoleAssignment{}, fmt.Errorf("decode role assignment %s: %w", row.ID, err)
 	}
@@ -695,6 +705,10 @@ func (s *Store) CreateRoleAssignment(ctx context.Context, employmentID, roleID u
 		if err != nil {
 			return notFound("employment", employmentID, err)
 		}
+		if _, err := q.GetPerson(ctx, row.PersonID); err != nil {
+			return notFound("person", row.PersonID, err)
+		}
+		a.PersonID = row.PersonID
 		if _, err := q.LockRole(ctx, roleID); err != nil {
 			return notFound("role", roleID, err)
 		}
@@ -715,14 +729,14 @@ func (s *Store) CreateRoleAssignment(ctx context.Context, employmentID, roleID u
 			return fmt.Errorf("encode scope: %w", err)
 		}
 		if err := q.InsertRoleAssignment(ctx, db.InsertRoleAssignmentParams{
-			ID: a.ID, EmploymentID: a.EmploymentID, RoleID: a.RoleID, Scope: raw, Version: a.Version,
+			ID: a.ID, EmploymentID: a.EmploymentID, PersonID: a.PersonID, RoleID: a.RoleID, Scope: raw, Version: a.Version,
 		}); err != nil {
 			return fmt.Errorf("insert role assignment: %w", err)
 		}
-		if err := audit(ctx, q, "assignment", a.ID, &row.PersonID, nil, assignmentState(a)); err != nil {
+		if err := audit(ctx, q, "assignment", a.ID, &a.PersonID, nil, assignmentState(a)); err != nil {
 			return err
 		}
-		return publish(roleAssignmentEvent(a))
+		return publish(RoleAssignmentEvent(a))
 	})
 	return a, err
 }
@@ -761,10 +775,10 @@ func (s *Store) SetRoleAssignmentScope(ctx context.Context, id uuid.UUID, versio
 		if err := q.UpdateRoleAssignment(ctx, db.UpdateRoleAssignmentParams{ID: id, Scope: raw, Version: a.Version}); err != nil {
 			return fmt.Errorf("update role assignment: %w", err)
 		}
-		if err := assignmentAudit(ctx, q, a.EmploymentID, a.ID, previous, assignmentState(a)); err != nil {
+		if err := audit(ctx, q, "assignment", a.ID, &a.PersonID, previous, assignmentState(a)); err != nil {
 			return err
 		}
-		return publish(roleAssignmentEvent(a))
+		return publish(RoleAssignmentEvent(a))
 	})
 	return a, err
 }
@@ -782,7 +796,7 @@ func (s *Store) DeleteRoleAssignment(ctx context.Context, id uuid.UUID, version 
 		if err != nil {
 			return err
 		}
-		if err := assignmentAudit(ctx, q, gone.EmploymentID, id, assignmentState(gone), nil); err != nil {
+		if err := audit(ctx, q, "assignment", id, &gone.PersonID, assignmentState(gone), nil); err != nil {
 			return err
 		}
 		if err := q.DeleteRoleAssignment(ctx, id); err != nil {

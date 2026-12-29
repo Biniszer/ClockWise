@@ -12,3 +12,4 @@ POST /v1/persons/{id}/account added the new `active` enum value to the `accountS
 POST /v1/persons/{id}/account added the new `active` enum value to the `accountState` response property for the response status `202`
 POST /v1/persons/{id}/account added the new `blocked` enum value to the `accountState` response property for the response status `200`
 POST /v1/persons/{id}/account added the new `blocked` enum value to the `accountState` response property for the response status `202`
+POST /v1/imports/persons removed the required property `oneOf[#/components/schemas/ImportResult]/accountsRequested` from the response with the `200` status

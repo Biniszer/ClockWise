@@ -11,6 +11,7 @@ import (
 
 	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/services/organization/gen/db"
+	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 )
 
 func Sources() []events.Source {
@@ -20,7 +21,12 @@ func Sources() []events.Source {
 				return q.PersonsAfter(ctx, db.PersonsAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})
 			},
 			func(r db.Person) (time.Time, uuid.UUID) { return r.ChangedAt, r.ID },
-			func(r db.Person) (events.Event, error) { return personEvent(person(r)) }),
+			func(r db.Person) (events.Event, error) {
+				return personEvent(organization.Person{ID: r.ID, Version: r.Version, PersonData: organization.PersonData{
+					FirstName: r.FirstName, LastName: r.LastName,
+					Email: organization.OptOf(r.Email), EmployeeNumber: organization.OptOf(r.EmployeeNumber),
+				}})
+			}),
 		byID(TopicEmployments, []string{"employments"},
 			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.Employment, error) {
 				return q.EmploymentsAfter(ctx, db.EmploymentsAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})
@@ -45,6 +51,24 @@ func Sources() []events.Source {
 				}
 				return departmentEvent(d)
 			}),
+		{Topic: TopicHolidays, Tables: []string{"holidays"}, Page: holidaysPage},
+		byID(TopicBadges, []string{"badges"},
+			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.Badge, error) {
+				return q.BadgesAfter(ctx, db.BadgesAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})
+			},
+			func(r db.Badge) (time.Time, uuid.UUID) { return r.ChangedAt, r.ID },
+			func(r db.Badge) (events.Event, error) { return badgeEvent(badge(r)) }),
+		byID(TopicBadgeKeys, []string{"badge_keys"},
+			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.BadgeKey, error) {
+				return q.BadgeKeysAfter(ctx, db.BadgeKeysAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})
+			},
+			func(r db.BadgeKey) (time.Time, uuid.UUID) { return r.ChangedAt, r.ID },
+			func(r db.BadgeKey) (events.Event, error) { return badgeKeyEvent(badgeKey(r)) }),
+	}
+}
+
+func AccessSources() []events.Source {
+	return []events.Source{
 		byID(TopicRoles, []string{"roles"},
 			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.Role, error) {
 				return q.RolesAfter(ctx, db.RolesAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})
@@ -61,29 +85,16 @@ func Sources() []events.Source {
 				if err != nil {
 					return events.Event{}, err
 				}
-				return roleAssignmentEvent(a)
+				return RoleAssignmentEvent(a)
 			}),
-		{Topic: TopicHolidays, Tables: []string{"holidays"}, Page: holidaysPage},
-		byID(TopicIdentities, []string{"identities"},
+		byID(TopicIdentities, []string{"accounts"},
 			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.IdentitiesAfterRow, error) {
 				return q.IdentitiesAfter(ctx, db.IdentitiesAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})
 			},
-			func(r db.IdentitiesAfterRow) (time.Time, uuid.UUID) { return r.ChangedAt, r.ID },
+			func(r db.IdentitiesAfterRow) (time.Time, uuid.UUID) { return r.ChangedAt, r.PersonID },
 			func(r db.IdentitiesAfterRow) (events.Event, error) {
-				return identitiesEvent(r.ID, r.Subjects, r.IdentitiesVersion, r.Blocked)
+				return identitiesEvent(r.PersonID, r.Subjects, r.IdentitiesVersion, r.Blocked)
 			}),
-		byID(TopicBadges, []string{"badges"},
-			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.Badge, error) {
-				return q.BadgesAfter(ctx, db.BadgesAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})
-			},
-			func(r db.Badge) (time.Time, uuid.UUID) { return r.ChangedAt, r.ID },
-			func(r db.Badge) (events.Event, error) { return badgeEvent(badge(r)) }),
-		byID(TopicBadgeKeys, []string{"badge_keys"},
-			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.BadgeKey, error) {
-				return q.BadgeKeysAfter(ctx, db.BadgeKeysAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})
-			},
-			func(r db.BadgeKey) (time.Time, uuid.UUID) { return r.ChangedAt, r.ID },
-			func(r db.BadgeKey) (events.Event, error) { return badgeKeyEvent(badgeKey(r)) }),
 		byID(TopicDevices, []string{"devices"},
 			func(ctx context.Context, q *db.Queries, at time.Time, after uuid.UUID, n int32) ([]db.Device, error) {
 				return q.DevicesAfter(ctx, db.DevicesAfterParams{AfterChangedAt: at, AfterID: after, MaxRows: n})

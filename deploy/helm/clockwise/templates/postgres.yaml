@@ -33,6 +33,8 @@ spec:
       memory: {{ .Values.postgres.memory }}
   users:
     organization: []
+    organization_api: []
+    organization_access: []
     attendance: []
     schedules: []
     absences: []

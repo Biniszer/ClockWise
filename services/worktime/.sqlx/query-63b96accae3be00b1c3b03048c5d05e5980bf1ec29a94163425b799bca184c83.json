@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.employment_id, a.scope AS \"scope: Json<Scope>\", r.permissions\n           FROM role_assignments_copy a\n           JOIN roles_copy r ON r.id = a.role_id\n           JOIN employments_copy e ON e.id = a.employment_id\n           WHERE e.person_id = $1",
+  "query": "SELECT a.employment_id, a.scope AS \"scope: Json<Scope>\", r.permissions\n           FROM role_assignments_copy a\n           JOIN roles_copy r ON r.id = a.role_id\n           JOIN employments_copy e ON e.id = a.employment_id\n           WHERE e.person_id = $1 AND a.person_id = e.person_id",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       false
     ]
   },
-  "hash": "ba7727122c7e592ce602aa3e6c1fa2f49a2691717939e21ed97e19fad686d748"
+  "hash": "63b96accae3be00b1c3b03048c5d05e5980bf1ec29a94163425b799bca184c83"
 }

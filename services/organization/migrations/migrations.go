@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/services/organization/gen/permissions"
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
@@ -31,6 +33,7 @@ func Up(ctx context.Context, pool *pgxpool.Pool) error {
 			goose.NewGoMigration(5, &goose.GoFunc{RunTx: addPermissions(readAdditions)}, nil),
 			goose.NewGoMigration(7, &goose.GoFunc{RunTx: addPermissions(badgeAdditions)}, nil),
 			goose.NewGoMigration(10, &goose.GoFunc{RunTx: offPlanApproval}, nil),
+			goose.NewGoMigration(16, &goose.GoFunc{RunTx: publishAssignments}, nil),
 		))
 	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
@@ -38,7 +41,48 @@ func Up(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	return fullAdministrator(ctx, db)
+	if err := fullAdministrator(ctx, db); err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, grants); err != nil {
+		return fmt.Errorf("grants of %s and %s: %w", APIRole, AccessRole, err)
+	}
+	return nil
+}
+
+func publishAssignments(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, employment_id, person_id, role_id, scope, version FROM role_assignments ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("load role assignments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var all []organization.RoleAssignment
+	for rows.Next() {
+		var (
+			a     organization.RoleAssignment
+			scope []byte
+		)
+		if err := rows.Scan(&a.ID, &a.EmploymentID, &a.PersonID, &a.RoleID, &scope, &a.Version); err != nil {
+			return fmt.Errorf("scan role assignment: %w", err)
+		}
+		if err := json.Unmarshal(scope, &a.Scope); err != nil {
+			return fmt.Errorf("decode role assignment %s: %w", a.ID, err)
+		}
+		all = append(all, a)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("load role assignments: %w", err)
+	}
+	for _, a := range all {
+		e, err := store.RoleAssignmentEvent(a)
+		if err != nil {
+			return err
+		}
+		if err := enqueue(ctx, tx, e); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func fullAdministrator(ctx context.Context, db *sql.DB) error {
@@ -81,7 +125,7 @@ func starterRoles(ctx context.Context, tx *sql.Tx) error {
 			r.ID, r.Name, r.Permissions, r.Version); err != nil {
 			return fmt.Errorf("insert starter role %s: %w", s.Name, err)
 		}
-		if err := enqueue(ctx, tx, r); err != nil {
+		if err := publishRole(ctx, tx, r); err != nil {
 			return err
 		}
 	}
@@ -156,18 +200,30 @@ func changeStarter(ctx context.Context, tx *sql.Tx, id uuid.UUID, change func([]
 		r.ID, r.Permissions, r.Version); err != nil {
 		return fmt.Errorf("update starter role %s: %w", name, err)
 	}
-	return enqueue(ctx, tx, r)
+	return publishRole(ctx, tx, r)
 }
 
-func enqueue(ctx context.Context, tx *sql.Tx, r organization.Role) error {
+func publishRole(ctx context.Context, tx *sql.Tx, r organization.Role) error {
 	e, err := store.RoleEvent(r)
 	if err != nil {
 		return err
 	}
+	return enqueue(ctx, tx, e)
+}
+
+func enqueue(ctx context.Context, tx *sql.Tx, e events.Event) error {
+	var split bool
+	if err := tx.QueryRowContext(ctx, `SELECT to_regclass('access.outbox') IS NOT NULL`).Scan(&split); err != nil {
+		return fmt.Errorf("find outbox: %w", err)
+	}
+	table := "public.outbox"
+	if split {
+		table = "access.outbox"
+	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload) VALUES ($1, $2, $3, $4, $5, $6)`,
+		`INSERT INTO `+table+` (topic, key, ce_id, ce_type, ce_source, payload) VALUES ($1, $2, $3, $4, $5, $6)`,
 		e.Topic, e.Key, e.ID, e.Type, e.Source, e.Payload); err != nil {
-		return fmt.Errorf("publish role %s: %w", r.Name, err)
+		return fmt.Errorf("publish %s: %w", e.Topic, err)
 	}
 	return nil
 }

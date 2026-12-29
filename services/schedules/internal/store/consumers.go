@@ -236,6 +236,14 @@ func roleAssignment(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, 
 	if err != nil {
 		return err
 	}
+	var person *uuid.UUID
+	if m.PersonId != nil {
+		holder, err := uuid.Parse(*m.PersonId)
+		if err != nil {
+			return err
+		}
+		person = &holder
+	}
 	roleID, err := uuid.Parse(m.RoleId)
 	if err != nil {
 		return err
@@ -249,7 +257,7 @@ func roleAssignment(ctx context.Context, _ pgx.Tx, q *db.Queries, id uuid.UUID, 
 		return err
 	}
 	return q.UpsertRoleAssignment(ctx, db.UpsertRoleAssignmentParams{
-		ID: id, EmploymentID: employment, RoleID: roleID, Scope: raw, Version: m.Version,
+		ID: id, EmploymentID: employment, PersonID: person, RoleID: roleID, Scope: raw, Version: m.Version,
 	})
 }
 

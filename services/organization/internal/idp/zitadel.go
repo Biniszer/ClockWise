@@ -42,7 +42,8 @@ type key struct {
 }
 
 type Zitadel struct {
-	Instance string
+	Instance    string
+	InternalURL string
 
 	url    string
 	userID string
@@ -171,9 +172,21 @@ func (z *Zitadel) CreateUser(ctx context.Context, u NewUser) (string, error) {
 }
 
 func (z *Zitadel) do(ctx context.Context, method, path, contentType string, body io.Reader, token string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, z.url+path, body)
+	base := z.url
+	if z.InternalURL != "" {
+		base = strings.TrimRight(z.InternalURL, "/")
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, body)
 	if err != nil {
 		return err
+	}
+	if z.InternalURL != "" {
+		public, err := url.Parse(z.url)
+		if err != nil {
+			return fmt.Errorf("identity provider url: %w", err)
+		}
+		req.Host = public.Hostname()
+		req.Header.Set("X-Zitadel-Public-Host", public.Host)
 	}
 	req.Header.Set("Content-Type", contentType)
 	if token != "" {

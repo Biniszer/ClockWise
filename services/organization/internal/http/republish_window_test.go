@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Biniszer/clockwise/libs/go/infra/events"
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
@@ -45,11 +44,8 @@ WHERE table_schema = current_schema() AND column_name = 'changed_at'`)
 func TestW01EverySourceTableStampsItsChanges(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	for _, s := range store.Sources() {
+	for _, s := range allSources() {
 		for _, table := range s.Tables {
-			if table == "identities" {
-				table = "persons"
-			}
 			var triggers int
 			if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_trigger tg JOIN pg_proc p ON p.oid = tg.tgfoid
 WHERE tg.tgrelid = $1::regclass AND p.proname = 'set_changed_at' AND NOT tg.tgisinternal`, table).Scan(&triggers); err != nil {
@@ -73,26 +69,26 @@ func TestW02RepublishSincePublishesOnlyRecentChanges(t *testing.T) {
 	anna := e.person("Anna", nil)
 	bob := e.person("Bob", nil)
 	e.employment(bob.Id, production.Id, "2026-01-01", nil, full())
-	if err := e.store.AddIdentity(ctx, bob.Id, "bob-subject"); err != nil {
+	if err := e.access.AddIdentity(ctx, bob.Id, "bob-subject"); err != nil {
 		t.Fatal(err)
 	}
 	backdateChanges(t, e.pool)
-	if err := e.store.AddIdentity(ctx, anna.Id, "anna-subject"); err != nil {
+	if err := e.access.AddIdentity(ctx, anna.Id, "anna-subject"); err != nil {
 		t.Fatal(err)
 	}
 	role := into[api.Role](t, e.call("POST", "/v1/roles", map[string]any{"name": "Nowa", "permissions": []string{"report.run"}}).
 		expect(t, http.StatusCreated))
-	if _, err := e.pool.Exec(ctx, `DELETE FROM outbox`); err != nil {
+	if _, err := e.pool.Exec(ctx, `DELETE FROM public.outbox; DELETE FROM access.outbox`); err != nil {
 		t.Fatal(err)
 	}
 
 	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
-	if err := events.RepublishCommand(ctx, e.pool, events.Kafka{Brokers: seed}, []string{"--since", since}, store.Sources(), store.EnsureTopics); err != nil {
+	if err := e.republish(ctx, seed, "--since", since); err != nil {
 		t.Fatal(err)
 	}
 
 	got := between(t, seed, nil, ends(t, adm))
-	want := map[string]string{store.TopicPersons: anna.Id.String(), store.TopicIdentities: anna.Id.String(), store.TopicRoles: role.Id.String()}
+	want := map[string]string{store.TopicIdentities: anna.Id.String(), store.TopicRoles: role.Id.String()}
 	for topic, keys := range got {
 		key, ok := want[topic]
 		if !ok && len(keys) > 0 {

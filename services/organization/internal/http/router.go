@@ -3,6 +3,8 @@ package http
 import (
 	"context"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -14,7 +16,30 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 )
 
-func NewRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authenticator, pairing Pairing) http.Handler {
+var accessPath = regexp.MustCompile(`^/v1/((roles|role-assignments|assignment-audit|devices|pairings|accounts)(/|$)|persons/[^/]+/(account|activation-code)(/|$))`)
+
+func AccessPath(path string) bool { return accessPath.MatchString(path) }
+
+type part struct {
+	*http.ServeMux
+	access bool
+}
+
+func (p part) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	if _, path, _ := strings.Cut(pattern, " "); AccessPath(path) == p.access {
+		p.ServeMux.HandleFunc(pattern, handler)
+	}
+}
+
+func NewRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authenticator) http.Handler {
+	return router("organization", pool, API{store: s}, authenticator, false)
+}
+
+func NewAccessRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authenticator, pairing Pairing) http.Handler {
+	return router("organization-access", pool, API{store: s, pairing: pairing, limiter: &limiter{}}, authenticator, true)
+}
+
+func router(name string, pool *pgxpool.Pool, a API, authenticator *auth.Authenticator, access bool) http.Handler {
 	mux := http.NewServeMux()
 	health.Register(mux, map[string]health.Check{
 		"database": func(ctx context.Context) error {
@@ -22,12 +47,12 @@ func NewRouter(pool *pgxpool.Pool, s *store.Store, authenticator *auth.Authentic
 			return err
 		},
 	})
-	api.HandlerWithOptions(API{store: s, pairing: pairing, limiter: &limiter{}}, api.StdHTTPServerOptions{
-		BaseRouter:       mux,
+	api.HandlerWithOptions(a, api.StdHTTPServerOptions{
+		BaseRouter:       part{mux, access},
 		Middlewares:      []api.MiddlewareFunc{authenticated(authenticator)},
 		ErrorHandlerFunc: badRequest,
 	})
-	return otelhttp.NewHandler(server.Recover(mux), "organization",
+	return otelhttp.NewHandler(server.Recover(mux), name,
 		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
 			if r.Pattern != "" {
 				return r.Pattern

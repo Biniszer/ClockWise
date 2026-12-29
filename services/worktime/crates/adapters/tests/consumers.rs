@@ -476,6 +476,7 @@ async fn organization_events_build_the_copies() {
     let a = org::RoleAssignment {
         id: assignment.to_string(),
         employment_id: ORG.employment.to_string(),
+        person_id: Some(ORG.person.to_string()),
         role_id: kept.to_string(),
         scope: Some(org::Scope {
             kind: Some(org::scope::Kind::Organization(org::OrganizationScope {})),

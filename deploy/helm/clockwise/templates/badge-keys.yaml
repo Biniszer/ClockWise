@@ -36,7 +36,7 @@ spec:
           securityContext: {{- include "clockwise.containerSecurity" . | nindent 12 }}
           env:
             - { name: CLOCKWISE_INSTANCE, value: {{ .Values.instance.name }} }
-            {{- include "clockwise.dbEnv" (dict "root" . "service" "organization") | nindent 12 }}
+            {{- include "clockwise.dbEnv" (dict "root" . "service" "organization" "user" "organization_api") | nindent 12 }}
             - name: ORGANIZATION_BADGE_KEYS
               valueFrom: { secretKeyRef: { name: clockwise-badge-keys, key: keys } }
           resources: { limits: { memory: 128Mi } }

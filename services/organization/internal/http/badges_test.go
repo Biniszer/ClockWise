@@ -15,6 +15,7 @@ import (
 	orgv1 "github.com/Biniszer/clockwise/services/organization/gen/proto/clockwise/organization/v1"
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
+	"github.com/Biniszer/clockwise/services/organization/migrations"
 )
 
 func (e env) badgeKeys(n int) []uuid.UUID {
@@ -290,10 +291,10 @@ func TestO22DeviceLifecycle(t *testing.T) {
 		t.Fatalf("default retirement until %v", later.RetiringUntil)
 	}
 
-	if n, err := e.store.BlockRetiredDevices(context.Background()); err != nil || n != 0 {
+	if n, err := e.access.BlockRetiredDevices(context.Background()); err != nil || n != 0 {
 		t.Fatalf("blocked %d before the deadline, %v", n, err)
 	}
-	afterDeadline := store.New(e.pool, permissions.All, func() time.Time { return today.Add(2 * time.Minute) })
+	afterDeadline := store.New(e.pools[migrations.AccessRole], permissions.All, func() time.Time { return today.Add(2 * time.Minute) })
 	if n, err := afterDeadline.BlockRetiredDevices(context.Background()); err != nil || n != 1 {
 		t.Fatalf("blocked %d after the deadline, %v", n, err)
 	}
@@ -332,6 +333,7 @@ func TestO23DeletingAPersonTombstonesTheBadges(t *testing.T) {
 	}
 
 	e.call("DELETE", "/v1/persons/"+gone.Id.String(), nil, etag(1)).expect(t, http.StatusNoContent)
+	e.finishDeletions()
 	tombstones := map[string]bool{}
 	for _, p := range e.outbox(store.TopicBadges) {
 		if p.payload == nil {

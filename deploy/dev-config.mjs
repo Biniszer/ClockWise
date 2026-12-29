@@ -17,6 +17,14 @@ const proxy = JSON.parse(readFileSync("apps/web/proxy.conf.json", "utf8"));
 for (const key of Object.keys(proxy)) {
   if (!/^\/[a-z]+\/v1$/.test(key)) problems.push(`web proxy key ${key} must be /<service>/v1, or it captures web routes`);
 }
+const accessPaths = /\((roles\|[a-z|-]+)\)/.exec(readFileSync("services/organization/internal/http/router.go", "utf8"))?.[1].split("|") ?? [];
+if (!accessPaths.length) problems.push("no access paths found in router.go");
+for (const file of ["deploy/compose/envoy/envoy.yaml", "deploy/helm/clockwise/templates/gateway.yaml"]) {
+  const routes = readFileSync(file, "utf8");
+  for (const path of [...accessPaths.map((p) => `/organization/v1/${p} }`), '/organization/v1/persons/[^/]+/(account|activation-code)(/.*)?"']) {
+    if (!routes.includes(path)) problems.push(`${file} does not route ${path} to organization-access (router.go)`);
+  }
+}
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);

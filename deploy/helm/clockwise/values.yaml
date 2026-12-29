@@ -182,6 +182,13 @@ services:
     port: 8101
     memory: 256Mi
     dbConnections: 12
+  organization-access:
+    placement: {}
+    image: organization
+    command: [serve-access]
+    port: 8107
+    memory: 256Mi
+    dbConnections: 8
   attendance:
     placement: {}
     command: [serve]

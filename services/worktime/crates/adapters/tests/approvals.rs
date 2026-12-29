@@ -82,6 +82,7 @@ async fn grant(pool: &PgPool, assignment: u128, person: u128, role: u128, scope:
             value: RoleAssignment {
                 id: id(assignment),
                 employment: id(job(person)),
+                person: Some(id(person)),
                 role: id(role),
                 scope,
             },

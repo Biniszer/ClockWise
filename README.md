@@ -85,13 +85,14 @@ sops ~/.config/clockwise/secrets/local.sops.env  # edit secrets
 | Kafka API (Redpanda) | `localhost:19092` |
 
 Service ports on the host: organization 8101, attendance 8102, schedules 8103, absences 8104, worktime 8105,
-reports 8106.
+reports 8106, organization-access 8107.
 
 ## Services
 
 | Service | Language | Run locally | Port |
 |---|---|---|---|
 | organization | Go | `pnpm nx run organization:serve` | 8101 |
+| organization-access (accounts, roles, devices; same binary) | Go | `pnpm nx run organization:serve-access` | 8107 |
 | attendance | Go | `pnpm nx run attendance:serve` | 8102 |
 | schedules | Go | `pnpm nx run schedules:serve` | 8103 |
 | absences | Go | `pnpm nx run absences:serve` | 8104 |
@@ -116,7 +117,7 @@ pnpm nx run worktime:migrate
 ```
 
 Zitadel creates the organization adapter's machine account and key on its first start
-(`~/.local/state/clockwise/<instance>/zitadel/organization.json`); `serve` creates people's accounts from it.
+(`~/.local/state/clockwise/<instance>/zitadel/organization.json`); `serve-access` creates people's accounts from it.
 Every `/v1` request needs `Authorization: Bearer <JWT>` from Zitadel whose `sub` belongs to a person.
 
 Badge QR codes are signed with an Ed25519 key kept only in the secret. `organization badge-keys generate` prints a new
@@ -161,7 +162,7 @@ demand, own yearly limits, per-event limits, overlapping absences) answer 422. E
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | unset = no trace export |
 | `KAFKA_BROKERS` | yes (`serve`, `api`) | `with-env.sh`: `localhost:19092` |
 | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | yes (`serve`, `api`) | `with-env.sh`: local Zitadel, audience from `zitadel-setup` |
-| `ZITADEL_URL`, `ZITADEL_KEY_FILE` | yes (organization `serve`) | `with-env.sh`: local Zitadel and its machine key |
+| `ZITADEL_URL`, `ZITADEL_KEY_FILE` | yes (organization `serve-access`) | `with-env.sh`: local Zitadel and its machine key |
 | `ORGANIZATION_BADGE_KEYS` | no (needed to issue badges) | `<key id>:<base64 Ed25519 seed>`, comma-separated; generated into `local.sops.env`, activate with `badge-keys activate <id>` |
 | `ATTENDANCE_DRIFT`, `ATTENDANCE_MULTI_DEVICE` | no | `2m`, `10m` (kiosk clock drift, two kiosks for one person) |
 

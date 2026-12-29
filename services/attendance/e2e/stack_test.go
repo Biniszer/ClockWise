@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,7 +26,7 @@ const (
 )
 
 var (
-	organizationURL = "http://localhost:8101"
+	organizationURL = "http://localhost:8088/organization"
 	attendanceURL   = "http://localhost:8102"
 	worktimeURL     = "http://localhost:8105"
 	streamURL       = "http://localhost:8088/worktime"
@@ -33,6 +34,7 @@ var (
 
 type service struct {
 	name string
+	env  string
 	url  string
 	bin  string
 	args []string
@@ -76,7 +78,7 @@ func run(m *testing.M) (int, error) {
 	if err := otherStacksStopped(); err != nil {
 		return 0, err
 	}
-	if err := portsFree("8101", "8102", "8105"); err != nil {
+	if err := portsFree("8101", "8102", "8105", "8107"); err != nil {
 		return 0, err
 	}
 	dir, err := os.MkdirTemp("", "clockwise-e2e-")
@@ -150,10 +152,11 @@ func (s *stack) prepare() error {
 		return err
 	}
 	s.admin = strings.TrimSpace(token)
-	s.services["organization"] = &service{name: "organization", url: organizationURL, bin: org, args: []string{"serve"}}
+	s.services["organization"] = &service{name: "organization", url: "http://localhost:8101", env: "organization-api", bin: org, args: []string{"serve"}}
+	s.services["organization-access"] = &service{name: "organization-access", url: "http://localhost:8107", bin: org, args: []string{"serve-access"}}
 	s.services["attendance"] = &service{name: "attendance", url: attendanceURL, bin: att, args: []string{"serve"}}
 	s.services["worktime"] = &service{name: "worktime", url: worktimeURL, bin: work, args: []string{"api"}}
-	for _, name := range []string{"organization", "attendance", "worktime"} {
+	for _, name := range []string{"organization", "organization-access", "attendance", "worktime"} {
 		if err := s.start(name); err != nil {
 			return err
 		}
@@ -212,7 +215,7 @@ func (s *stack) start(name string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(filepath.Join(s.root, "deploy/with-env.sh"), append([]string{name, svc.bin}, svc.args...)...) //nolint:gosec
+	cmd := exec.Command(filepath.Join(s.root, "deploy/with-env.sh"), append([]string{cmp.Or(svc.env, name), svc.bin}, svc.args...)...) //nolint:gosec
 	cmd.Dir = s.root
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

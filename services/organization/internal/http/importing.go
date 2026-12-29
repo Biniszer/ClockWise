@@ -76,9 +76,12 @@ func (a API) ImportPersons(w http.ResponseWriter, r *http.Request, params api.Im
 	case out.Counts.Error > 0:
 		reply(w, http.StatusUnprocessableEntity, 0, preview(out))
 	default:
+		accounts := make([]api.PersonLogin, 0, len(out.Accounts))
+		for _, x := range out.Accounts {
+			accounts = append(accounts, api.PersonLogin{PersonId: x.PersonID, Login: x.Login})
+		}
 		reply(w, http.StatusOK, 0, api.ImportResult{
-			Created: out.Counts.Create, Updated: out.Counts.Update, Unchanged: out.Counts.Unchanged,
-			AccountsRequested: out.AccountsRequested,
+			Created: out.Counts.Create, Updated: out.Counts.Update, Unchanged: out.Counts.Unchanged, Accounts: accounts,
 		})
 	}
 }

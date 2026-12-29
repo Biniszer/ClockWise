@@ -3,20 +3,20 @@ INSERT INTO persons (id, first_name, last_name, email, employee_number, version)
 VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: GetPerson :one
-SELECT * FROM persons WHERE id = $1;
+SELECT * FROM person_accounts WHERE id = $1;
 
 -- name: LockPerson :one
-SELECT * FROM persons WHERE id = $1 FOR UPDATE;
+SELECT id FROM persons WHERE id = $1 FOR UPDATE;
 
 -- name: LockPersonByEmployeeNumber :one
-SELECT * FROM persons WHERE employee_number = $1 FOR UPDATE;
+SELECT id FROM persons WHERE employee_number = $1 FOR UPDATE;
 
 -- name: UpdatePerson :exec
 UPDATE persons SET first_name = $2, last_name = $3, email = $4, employee_number = $5, version = $6
 WHERE id = $1;
 
 -- name: ListPersons :many
-SELECT * FROM persons p
+SELECT * FROM person_accounts p
 WHERE (sqlc.arg(visible_all)::bool
        OR p.id = sqlc.arg(actor)::uuid
        OR (sqlc.arg(include_unemployed)::bool AND NOT EXISTS (SELECT 1 FROM employments e WHERE e.person_id = p.id))
@@ -115,7 +115,7 @@ ORDER BY changed_at, id
 LIMIT sqlc.arg(max_rows);
 
 -- name: InsertRoleAssignment :exec
-INSERT INTO role_assignments (id, employment_id, role_id, scope, version) VALUES ($1, $2, $3, $4, $5);
+INSERT INTO role_assignments (id, employment_id, person_id, role_id, scope, version) VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: GetRoleAssignment :one
 SELECT * FROM role_assignments WHERE id = $1;
@@ -150,11 +150,21 @@ SELECT * FROM holidays WHERE year = $1 FOR UPDATE;
 UPDATE holidays SET days = $2, version = $3 WHERE year = $1;
 
 -- name: SetAccountState :exec
-UPDATE persons SET account_state = $2, account_error = $3, version = $4, login = $5 WHERE id = $1;
+UPDATE accounts SET state = $2, error = $3, login = $4 WHERE person_id = $1;
+
+-- name: EnsureAccount :exec
+INSERT INTO accounts (person_id) SELECT id FROM persons WHERE id = $1 ON CONFLICT DO NOTHING;
+
+-- name: LockAccount :one
+SELECT person_id FROM accounts WHERE person_id = $1 FOR UPDATE;
+
+-- name: LoginTaken :one
+SELECT EXISTS (SELECT 1 FROM accounts WHERE login = sqlc.arg(login)::text AND person_id <> sqlc.arg(person_id)::uuid);
 
 -- name: PersonBySubject :one
-SELECT i.person_id, p.account_state = 'blocked' AS blocked
-FROM identities i JOIN persons p ON p.id = i.person_id WHERE i.subject = $1;
+SELECT i.person_id, a.state = 'blocked' AS blocked
+FROM identities i JOIN accounts a ON a.person_id = i.person_id
+WHERE i.subject = $1 AND NOT EXISTS (SELECT 1 FROM person_deletions d WHERE d.person_id = i.person_id);
 
 -- name: InsertIdentity :exec
 INSERT INTO identities (subject, person_id) VALUES ($1, $2);
@@ -163,7 +173,7 @@ INSERT INTO identities (subject, person_id) VALUES ($1, $2);
 SELECT subject FROM identities WHERE person_id = $1 ORDER BY subject;
 
 -- name: BumpIdentitiesVersion :one
-UPDATE persons SET identities_version = identities_version + 1 WHERE id = $1 RETURNING identities_version;
+UPDATE accounts SET identities_version = identities_version + 1 WHERE person_id = $1 RETURNING identities_version;
 
 -- name: InsertIdpJob :exec
 INSERT INTO idp_jobs (id, person_id) VALUES ($1, sqlc.arg(person_id)::uuid);
@@ -178,8 +188,8 @@ INSERT INTO idp_jobs (id, person_id, kind) VALUES ($1, sqlc.arg(person_id)::uuid
 SELECT EXISTS (SELECT 1 FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid AND kind = 'sync_block');
 
 -- name: InvitedSubjects :many
-SELECT i.person_id, i.subject FROM identities i JOIN persons p ON p.id = i.person_id
-WHERE p.account_state = 'invited' ORDER BY i.person_id, i.subject;
+SELECT i.person_id, i.subject FROM identities i JOIN accounts a ON a.person_id = i.person_id
+WHERE a.state = 'invited' ORDER BY i.person_id, i.subject;
 
 -- name: ClaimIdpJob :one
 SELECT * FROM idp_jobs WHERE next_attempt_at <= now()
@@ -203,11 +213,11 @@ SELECT EXISTS (
 SELECT a.employment_id, a.role_id, a.scope, r.permissions
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
-JOIN employments e ON e.id = a.employment_id
-WHERE e.person_id = $1;
+JOIN employments e ON e.id = a.employment_id AND e.person_id = a.person_id
+WHERE a.person_id = $1;
 
 -- name: DuePersons :many
-SELECT * FROM persons p
+SELECT * FROM person_accounts p
 WHERE NOT EXISTS (
         SELECT 1 FROM employments e
         WHERE e.person_id = p.id AND (e.end_date IS NULL OR e.end_date >= sqlc.arg(cutoff)::date))
@@ -217,13 +227,13 @@ ORDER BY p.id
 LIMIT sqlc.arg(max_rows);
 
 -- name: AssignmentIDsOfPerson :many
-SELECT a.id FROM role_assignments a JOIN employments e ON e.id = a.employment_id WHERE e.person_id = $1 ORDER BY a.id;
+SELECT id FROM role_assignments WHERE person_id = $1 ORDER BY id;
 
 -- name: EmploymentIDsOfPerson :many
 SELECT id FROM employments WHERE person_id = $1 ORDER BY id;
 
 -- name: DeleteAssignmentsOfPerson :exec
-DELETE FROM role_assignments a USING employments e WHERE e.id = a.employment_id AND e.person_id = $1;
+DELETE FROM role_assignments WHERE person_id = $1;
 
 -- name: DeleteEmploymentsOfPerson :exec
 DELETE FROM employments WHERE person_id = $1;
@@ -234,8 +244,28 @@ DELETE FROM identities WHERE person_id = $1;
 -- name: DeleteIdpJobsOfPerson :exec
 DELETE FROM idp_jobs WHERE person_id = sqlc.arg(person_id)::uuid;
 
+-- name: DeleteAccountOfPerson :exec
+DELETE FROM accounts WHERE person_id = $1;
+
 -- name: DeletePerson :exec
 DELETE FROM persons WHERE id = $1;
+
+-- name: InsertPersonDeletion :exec
+INSERT INTO person_deletions (person_id) VALUES ($1);
+
+-- name: DeletionsWithAccess :many
+SELECT person_id FROM person_deletions d
+WHERE EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = d.person_id)
+   OR EXISTS (SELECT 1 FROM role_assignments a WHERE a.person_id = d.person_id)
+   OR EXISTS (SELECT 1 FROM assignment_audit a WHERE a.subject_person_id = d.person_id)
+ORDER BY person_id;
+
+-- name: DeletionsWithoutAccess :many
+SELECT person_id FROM person_deletions d
+WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = d.person_id)
+  AND NOT EXISTS (SELECT 1 FROM role_assignments a WHERE a.person_id = d.person_id)
+  AND NOT EXISTS (SELECT 1 FROM assignment_audit a WHERE a.subject_person_id = d.person_id)
+ORDER BY person_id;
 
 -- name: InsertDeleteAccountJob :exec
 INSERT INTO idp_jobs (id, person_id, kind, subject) VALUES ($1, sqlc.arg(person_id)::uuid, 'delete_account', $2);
@@ -380,18 +410,18 @@ ORDER BY changed_at, year
 LIMIT sqlc.arg(max_rows);
 
 -- name: IdentitiesAfter :many
-SELECT p.id, p.changed_at, p.identities_version, p.account_state = 'blocked' AS blocked, array_agg(i.subject ORDER BY i.subject)::text[] AS subjects
-FROM persons p JOIN identities i ON i.person_id = p.id
-WHERE (p.changed_at, p.id) > (sqlc.arg(after_changed_at)::timestamptz, sqlc.arg(after_id)::uuid)
-GROUP BY p.id
-ORDER BY p.changed_at, p.id
+SELECT a.person_id, a.changed_at, a.identities_version, a.state = 'blocked' AS blocked, array_agg(i.subject ORDER BY i.subject)::text[] AS subjects
+FROM accounts a JOIN identities i ON i.person_id = a.person_id
+WHERE (a.changed_at, a.person_id) > (sqlc.arg(after_changed_at)::timestamptz, sqlc.arg(after_id)::uuid)
+GROUP BY a.person_id
+ORDER BY a.changed_at, a.person_id
 LIMIT sqlc.arg(max_rows);
 
 -- name: AllGrants :many
 SELECT a.id, a.employment_id, a.role_id, a.scope, r.permissions, e.person_id, e.start_date, e.end_date
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
-JOIN employments e ON e.id = a.employment_id
+JOIN employments e ON e.id = a.employment_id AND e.person_id = a.person_id
 ORDER BY a.id;
 
 -- name: InsertAudit :exec

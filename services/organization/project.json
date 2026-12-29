@@ -50,7 +50,13 @@
       "cache": false
     },
     "serve": {
-      "command": "../../deploy/with-env.sh organization go run ./cmd/organization serve",
+      "command": "../../deploy/with-env.sh organization-api go run ./cmd/organization serve",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["generate"],
+      "continuous": true
+    },
+    "serve-access": {
+      "command": "../../deploy/with-env.sh organization-access go run ./cmd/organization serve-access",
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["generate"],
       "continuous": true

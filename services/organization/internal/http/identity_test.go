@@ -20,7 +20,6 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
@@ -214,7 +213,7 @@ func (refused) Permanent() bool { return true }
 
 func (e env) process(provider store.IdentityProvider) {
 	e.t.Helper()
-	if _, err := e.store.ProcessIdentityJob(context.Background(), provider); err != nil {
+	if _, err := e.access.ProcessIdentityJob(context.Background(), provider); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -231,13 +230,13 @@ func TestL04LoginIsRequiredValidAndUnique(t *testing.T) {
 		e.call("POST", path, account(bad), etag(p.Version)).expectProblem(t, http.StatusBadRequest, "validation")
 	}
 	pending := into[api.Person](t, e.call("POST", path, account("jan.bez-maila"), etag(p.Version)).expect(t, http.StatusAccepted))
-	if pending.AccountState != api.PersonAccountStatePending || pending.Login == nil || *pending.Login != "jan.bez-maila" || pending.Version != 2 {
+	if pending.AccountState != api.PersonAccountStatePending || pending.Login == nil || *pending.Login != "jan.bez-maila" || pending.Version != p.Version {
 		t.Fatalf("person = %+v", pending)
 	}
-	if got := last(t, e.outbox(store.TopicPersons), &orgv1.Person{}); got.GetAccountState() != orgv1.AccountState_ACCOUNT_STATE_PENDING || got.GetLogin() != "jan.bez-maila" {
-		t.Fatalf("event = %v", got)
+	if n := len(e.outbox(store.TopicPersons)); n != 1 {
+		t.Fatalf("an account request published %d person events", n-1)
 	}
-	e.call("POST", path, account("jan.bez-maila"), etag(2)).expect(t, http.StatusOK)
+	e.call("POST", path, account("jan.bez-maila"), etag(p.Version)).expect(t, http.StatusOK)
 	other := e.person("Drugi", nil)
 	e.call("POST", "/v1/persons/"+other.Id.String()+"/account", account("jan.bez-maila"), etag(other.Version)).
 		expectProblem(t, http.StatusUnprocessableEntity, "login_taken")
@@ -335,7 +334,7 @@ func TestL09MeReturnsTheActorAndItsPermissions(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `DELETE FROM role_assignments`); err != nil {
 		t.Fatal(err)
 	}
-	admin, err := e.store.Bootstrap(ctx, store.BootstrapInput{Login: "admin", FirstName: "Admin", LastName: "IT"})
+	admin, err := e.access.Bootstrap(ctx, store.BootstrapInput{Login: "admin", FirstName: "Admin", LastName: "IT"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +417,7 @@ func TestI09BootstrapCreatesTheFirstAdministratorOnce(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	in := store.BootstrapInput{Login: "admin", FirstName: "Admin", LastName: "IT", Email: "admin@example.com"}
-	if _, err := e.store.Bootstrap(ctx, in); !errors.Is(err, organization.ErrAdministratorExists) {
+	if _, err := e.access.Bootstrap(ctx, in); !errors.Is(err, organization.ErrAdministratorExists) {
 		t.Fatalf("bootstrap next to an administrator = %v", err)
 	}
 	dropAdministrators := func() {
@@ -430,12 +429,12 @@ func TestI09BootstrapCreatesTheFirstAdministratorOnce(t *testing.T) {
 	if _, err := bare.pool.Exec(ctx, `DELETE FROM role_assignments`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bare.store.Bootstrap(ctx, in); !errors.Is(err, organization.ErrNoRootDepartment) {
+	if _, err := bare.access.Bootstrap(ctx, in); !errors.Is(err, organization.ErrNoRootDepartment) {
 		t.Fatalf("bootstrap without a root department = %v", err)
 	}
 	company, _, _ := e.tree()
 	dropAdministrators()
-	p, err := e.store.Bootstrap(ctx, in)
+	p, err := e.access.Bootstrap(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -454,20 +453,17 @@ func TestI09BootstrapCreatesTheFirstAdministratorOnce(t *testing.T) {
 	if len(ras.Items) != 1 || ras.Items[0].RoleId != uuid.MustParse("019a3a00-0000-7000-8000-000000000004") || ras.Items[0].Scope.Kind != api.ScopeKindOrganization {
 		t.Fatalf("assignments = %+v", ras.Items)
 	}
-	if _, err := e.store.Bootstrap(ctx, in); err == nil {
+	if _, err := e.access.Bootstrap(ctx, in); err == nil {
 		t.Fatal("second bootstrap succeeded")
 	}
-	var events []published
-	for _, topic := range []string{store.TopicPersons, store.TopicEmployments, store.TopicRoleAssignments} {
-		events = append(events, e.outbox(topic)...)
+	if got := last(t, e.outbox(store.TopicPersons), &orgv1.Person{}); got.GetId() != p.ID.String() {
+		t.Fatalf("person event = %v", got)
 	}
-	var person orgv1.Person
-	if err := proto.Unmarshal(e.outbox(store.TopicPersons)[len(e.outbox(store.TopicPersons))-1].payload, &person); err != nil ||
-		person.GetAccountState() != orgv1.AccountState_ACCOUNT_STATE_PENDING {
-		t.Fatalf("person event = %v, %v", &person, err)
+	if got := last(t, e.outbox(store.TopicEmployments), &orgv1.Employment{}); got.GetPersonId() != p.ID.String() {
+		t.Fatalf("employment event = %v", got)
 	}
-	if len(events) < 3 {
-		t.Fatalf("published %d events", len(events))
+	if got := last(t, e.outbox(store.TopicRoleAssignments), &orgv1.RoleAssignment{}); got.GetPersonId() != p.ID.String() {
+		t.Fatalf("role assignment event = %v", got)
 	}
 }
 
@@ -493,7 +489,7 @@ func TestL09BlockedAccountIsRejectedAtOnceAndActivationNeedsMFA(t *testing.T) {
 	}
 	activate := func() {
 		t.Helper()
-		if err := e.store.ActivateInvitedAccounts(ctx, provider); err != nil {
+		if err := e.access.ActivateInvitedAccounts(ctx, provider); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -512,9 +508,6 @@ func TestL09BlockedAccountIsRejectedAtOnceAndActivationNeedsMFA(t *testing.T) {
 	provider.methods[subject] = append(provider.methods[subject], "AUTHENTICATION_METHOD_TYPE_TOTP")
 	activate()
 	state(api.PersonAccountStateActive)
-	if got := last(t, e.outbox(store.TopicPersons), &orgv1.Person{}); got.GetAccountState() != orgv1.AccountState_ACCOUNT_STATE_ACTIVE {
-		t.Fatalf("person event = %v", got)
-	}
 	person.call("GET", "/v1/me", nil).expect(t, http.StatusOK)
 
 	before := identities().GetVersion()

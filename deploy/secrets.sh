@@ -31,6 +31,8 @@ hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 if [[ $env == local ]]; then
   content="POSTGRES_PASSWORD=$(hex 24)
 ORGANIZATION_DB_PASSWORD=$(hex 24)
+ORGANIZATION_API_DB_PASSWORD=$(hex 24)
+ORGANIZATION_ACCESS_DB_PASSWORD=$(hex 24)
 ATTENDANCE_DB_PASSWORD=$(hex 24)
 SCHEDULES_DB_PASSWORD=$(hex 24)
 ABSENCES_DB_PASSWORD=$(hex 24)
@@ -40,6 +42,7 @@ ZITADEL_DB_PASSWORD=$(hex 24)
 ZITADEL_MASTERKEY=$(hex 16)
 ADMIN_KAFKA_PASSWORD=$(hex 24)
 ORGANIZATION_KAFKA_PASSWORD=$(hex 24)
+ORGANIZATION_ACCESS_KAFKA_PASSWORD=$(hex 24)
 ATTENDANCE_KAFKA_PASSWORD=$(hex 24)
 SCHEDULES_KAFKA_PASSWORD=$(hex 24)
 ABSENCES_KAFKA_PASSWORD=$(hex 24)
@@ -61,6 +64,7 @@ secrets:
   kafka:
     admin: \"$(hex 24)\"
     organization: \"$(hex 24)\"
+    organization-access: \"$(hex 24)\"
     attendance: \"$(hex 24)\"
     schedules: \"$(hex 24)\"
     absences: \"$(hex 24)\"

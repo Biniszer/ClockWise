@@ -1097,18 +1097,25 @@
           <context context-type="linenumber">81,84</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="departmentSchedule.filter" datatype="html">
+        <source>Surname</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
+          <context context-type="linenumber">97</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="departmentSchedule.swaps" datatype="html">
         <source>Swaps to decide</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">94,95</context>
+          <context context-type="linenumber">101,102</context>
         </context-group>
       </trans-unit>
       <trans-unit id="department.person" datatype="html">
         <source>Person</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">115,116</context>
+          <context context-type="linenumber">122,123</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department/department.ts</context>
@@ -1139,189 +1146,189 @@
         <source>Hours / norm</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">119,121</context>
+          <context context-type="linenumber">126,128</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.selected" datatype="html">
         <source>Selected: <x id="INTERPOLATION" equiv-text="{{ selected().size }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">158,159</context>
+          <context context-type="linenumber">165,166</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.work" datatype="html">
         <source>work</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">160,161</context>
+          <context context-type="linenumber">167,168</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.dayOff" datatype="html">
         <source>day off</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">161,162</context>
+          <context context-type="linenumber">168,169</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.holiday" datatype="html">
         <source>Sunday / holiday</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">162,164</context>
+          <context context-type="linenumber">169,171</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.set" datatype="html">
         <source>Set</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">167</context>
+          <context context-type="linenumber">174</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.discard" datatype="html">
         <source>Discard drafts</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">173,175</context>
+          <context context-type="linenumber">180,182</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.clear" datatype="html">
         <source>Clear selection</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">180,182</context>
+          <context context-type="linenumber">187,189</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.offset" datatype="html">
         <source>offset (days)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">193,194</context>
+          <context context-type="linenumber">200,201</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.applyTemplate" datatype="html">
         <source>Apply template to selected people</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">197,199</context>
+          <context context-type="linenumber">204,206</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.templateName" datatype="html">
         <source>Template name</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">205</context>
+          <context context-type="linenumber">212</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.saveTemplate" datatype="html">
         <source>Save template</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">213</context>
+          <context context-type="linenumber">220</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.copy" datatype="html">
         <source>Copy</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">216,217</context>
+          <context context-type="linenumber">223,224</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.copyPeriod" datatype="html">
         <source>Copy period</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">221</context>
+          <context context-type="linenumber">228</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.publish" datatype="html">
         <source>Publish month</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">225,227</context>
+          <context context-type="linenumber">232,234</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.publishAnyway" datatype="html">
         <source>Publish despite the warnings</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">232,234</context>
+          <context context-type="linenumber">239,241</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.collision" datatype="html">
         <source>Publication blocked: shifts collide.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">242,245</context>
+          <context context-type="linenumber">249,252</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.published" datatype="html">
         <source>Published.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">246,248</context>
+          <context context-type="linenumber">253,255</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.busy" datatype="html">
         <source>taken (other employment)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">264</context>
+          <context context-type="linenumber">271</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.dayOffShort" datatype="html">
         <source>off</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">265</context>
+          <context context-type="linenumber">272</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.holidayShort" datatype="html">
         <source>holiday</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">266</context>
+          <context context-type="linenumber">273</context>
         </context-group>
       </trans-unit>
       <trans-unit id="monthState.empty" datatype="html">
         <source>empty</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">331</context>
+          <context context-type="linenumber">351</context>
         </context-group>
       </trans-unit>
       <trans-unit id="monthState.draft" datatype="html">
         <source>draft</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">332</context>
+          <context context-type="linenumber">352</context>
         </context-group>
       </trans-unit>
       <trans-unit id="monthState.published" datatype="html">
         <source>published</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">333</context>
+          <context context-type="linenumber">353</context>
         </context-group>
       </trans-unit>
       <trans-unit id="monthState.publishedWithDraft" datatype="html">
         <source>published, with changes in draft</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">334</context>
+          <context context-type="linenumber">354</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.badTemplate" datatype="html">
         <source>One day per line: shifts like 06:00-14:00/15 or &quot;off&quot;.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">363</context>
+          <context context-type="linenumber">383</context>
         </context-group>
       </trans-unit>
       <trans-unit id="departmentSchedule.badShifts" datatype="html">
         <source>Write shifts as 06:00-14:00/15, more separated by commas.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/department-schedule/department-schedule.ts</context>
-          <context context-type="linenumber">398</context>
+          <context context-type="linenumber">418</context>
         </context-group>
       </trans-unit>
       <trans-unit id="today.atWork" datatype="html">
@@ -2524,7 +2531,7 @@
         <source>← People</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">127,128</context>
+          <context context-type="linenumber">141,142</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/person.ts</context>
@@ -2535,71 +2542,78 @@
         <source>Import people and employments</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">128,129</context>
+          <context context-type="linenumber">142,143</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.personsHelp" datatype="html">
         <source> CSV (UTF-8, comma or semicolon) or XLSX with columns employeeNumber, firstName, lastName, login, email, department (path below the root, e.g. Production/Line 1, or id), from, to, fte (1/1, 1/2 or 0.5). </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">130,133</context>
+          <context context-type="linenumber">144,147</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.createAccounts" datatype="html">
         <source>Create accounts for rows with a login</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">136,138</context>
+          <context context-type="linenumber">150,152</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.preview" datatype="html">
         <source>Preview</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">140</context>
+          <context context-type="linenumber">154</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">174</context>
+          <context context-type="linenumber">194</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.save" datatype="html">
         <source>Save</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">152</context>
+          <context context-type="linenumber">166</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">186</context>
+          <context context-type="linenumber">206</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.personsSaved" datatype="html">
         <source>Saved: <x id="INTERPOLATION" equiv-text="{{ r.created }}"/> new, <x id="INTERPOLATION_1" equiv-text="{{ r.updated }}"/> changed, <x id="INTERPOLATION_2" equiv-text="{{ r.unchanged }}"/> unchanged; accounts requested: <x id="INTERPOLATION_3" equiv-text="{{ r.accountsRequested ?? 0 }}"/>.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">160,162</context>
+          <context context-type="linenumber">174,176</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="import.accountsFailed" datatype="html">
+        <source>The people are saved, but their accounts were not requested: <x id="INTERPOLATION" equiv-text="{{ message }}"/> Import the same file again to retry.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
+          <context context-type="linenumber">179,180</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.poolTitle" datatype="html">
         <source>Leave pools</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">165,166</context>
+          <context context-type="linenumber">185,186</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.poolHelp" datatype="html">
         <source> Columns employeeNumber, employmentFrom (start date of the employment), year, days (after proportions for part time and part of the year); optional opening balance carriedOver and usedOutside (like 10d 4h) and onDemandUsedOutside (days). </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">167,170</context>
+          <context context-type="linenumber">187,190</context>
         </context-group>
       </trans-unit>
       <trans-unit id="import.poolsSaved" datatype="html">
         <source>Saved: <x id="INTERPOLATION" equiv-text="{{ r.created }}"/> new, <x id="INTERPOLATION_1" equiv-text="{{ r.updated }}"/> changed, <x id="INTERPOLATION_2" equiv-text="{{ r.unchanged }}"/> unchanged.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/people/import.ts</context>
-          <context context-type="linenumber">194,195</context>
+          <context context-type="linenumber">214,215</context>
         </context-group>
       </trans-unit>
       <trans-unit id="account.none" datatype="html">
@@ -4781,14 +4795,14 @@
         <source>day off</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/schedule/my-schedule.ts</context>
-          <context context-type="linenumber">396</context>
+          <context context-type="linenumber">408</context>
         </context-group>
       </trans-unit>
       <trans-unit id="schedule.sundayHoliday" datatype="html">
         <source>Sunday / holiday</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/src/app/features/schedule/my-schedule.ts</context>
-          <context context-type="linenumber">397</context>
+          <context context-type="linenumber">409</context>
         </context-group>
       </trans-unit>
       <trans-unit id="scheduleWarning.collision" datatype="html">

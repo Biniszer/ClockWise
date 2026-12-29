@@ -50,6 +50,9 @@ services:
   organization:
     memory: 192Mi
     memoryRequest: 96Mi
+  organization-access:
+    memory: 192Mi
+    memoryRequest: 96Mi
   attendance:
     memory: 192Mi
     memoryRequest: 96Mi

@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
 	"github.com/Biniszer/clockwise/services/organization/gen/permissions"
 	orgv1 "github.com/Biniszer/clockwise/services/organization/gen/proto/clockwise/organization/v1"
+	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
 	"github.com/Biniszer/clockwise/services/organization/migrations"
 )
@@ -28,7 +30,7 @@ var (
 func (e env) login(person uuid.UUID) env {
 	e.t.Helper()
 	subject := "sub-" + person.String()
-	if _, err := e.pool.Exec(context.Background(), `INSERT INTO identities (subject, person_id) VALUES ($1, $2)`, subject, person); err != nil {
+	if _, err := e.pool.Exec(context.Background(), `WITH a AS (INSERT INTO accounts (person_id) VALUES ($2) ON CONFLICT DO NOTHING) INSERT INTO identities (subject, person_id) VALUES ($1, $2)`, subject, person); err != nil {
 		e.t.Fatal(err)
 	}
 	e.token = idp.token(subject)
@@ -126,8 +128,8 @@ func TestA04PersonsAreDeletedAfterTheRetentionPeriod(t *testing.T) {
 	emp := admin.employment(gone.Id, old.Id, "2010-01-01", &goneEnd, full())
 	ra := admin.grant(emp.Id, employeeRole, map[string]any{"kind": "self"})
 	for _, sql := range []string{
+		`INSERT INTO accounts (person_id, identities_version) VALUES ($1, 1)`,
 		`INSERT INTO identities (subject, person_id) VALUES ('gone-sub', $1)`,
-		`UPDATE persons SET identities_version = 1 WHERE id = $1`,
 	} {
 		if _, err := admin.pool.Exec(context.Background(), sql, gone.Id); err != nil {
 			t.Fatal(err)
@@ -141,7 +143,26 @@ func TestA04PersonsAreDeletedAfterTheRetentionPeriod(t *testing.T) {
 		t.Fatalf("due for deletion = %+v", due.Items)
 	}
 	admin.call("DELETE", "/v1/persons/"+gone.Id.String(), nil, etag(1)).expect(t, http.StatusNoContent)
+	ctx := context.Background()
+	if _, _, err := admin.access.RequestAccount(ctx, gone.Id, 1, "dawna"); !errors.Is(err, organization.ErrNotFound) {
+		t.Fatalf("account of a person being deleted = %v", err)
+	}
+	for _, step := range []func(context.Context) error{admin.store.FinishDeletions, admin.access.RevokeDeletedPersons} {
+		if err := step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(admin.outbox(store.TopicPersons)) == 0 || admin.count(`SELECT count(*) FROM persons WHERE id = $1`, gone.Id) != 1 ||
+		admin.count(`SELECT count(*) FROM accounts WHERE person_id = $1`, gone.Id) != 0 {
+		t.Fatal("the person must outlive the access")
+	}
+	if err := admin.store.FinishDeletions(ctx); err != nil {
+		t.Fatal(err)
+	}
 	admin.call("GET", "/v1/persons/"+gone.Id.String(), nil).expectProblem(t, http.StatusNotFound, "not_found")
+	if n := admin.count(`SELECT count(*) FROM person_deletions`); n != 0 {
+		t.Fatalf("%d deletions left", n)
+	}
 	for topic, key := range map[string]string{
 		store.TopicPersons: gone.Id.String(), store.TopicEmployments: emp.Id.String(),
 		store.TopicRoleAssignments: ra.Id.String(), store.TopicIdentities: gone.Id.String(),
@@ -174,7 +195,7 @@ func migratedDatabase(t *testing.T) *pgxpool.Pool {
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		t.Fatal(err)
 	}
-	p, err := pool(ctx, name)
+	p, err := pool(ctx, name, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +217,7 @@ func TestA07MigrationAddsReadPermissionsToStarterRoles(t *testing.T) {
 	if !slices.Contains(perms, "person.read") || !slices.Contains(perms, "measures.read") {
 		t.Fatalf("manager = %v", perms)
 	}
-	rows, err := p.Query(ctx, `SELECT payload FROM outbox WHERE topic = $1 AND key = $2 ORDER BY id`, store.TopicRoles, []byte(managerRole))
+	rows, err := p.Query(ctx, `SELECT payload FROM access.outbox WHERE topic = $1 AND key = $2 ORDER BY id`, store.TopicRoles, []byte(managerRole))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +261,7 @@ func TestMigrationMovesCorrectionPermissionsBetweenStarterRoles(t *testing.T) {
 		t.Fatalf("employee = %v, version %d", employee, version)
 	}
 	var published int
-	if err := p.QueryRow(ctx, `SELECT count(*) FROM outbox WHERE topic = $1 AND key = $2`, store.TopicRoles, []byte(employeeRole)).Scan(&published); err != nil {
+	if err := p.QueryRow(ctx, `SELECT count(*) FROM access.outbox WHERE topic = $1 AND key = $2`, store.TopicRoles, []byte(employeeRole)).Scan(&published); err != nil {
 		t.Fatal(err)
 	}
 	if published != 2 {
@@ -363,6 +384,7 @@ func TestA22AssignmentAuditRecordsChangesAndForgetsDeletedPersons(t *testing.T) 
 
 	admin.advance(11 * 365 * 24 * time.Hour)
 	admin.call("DELETE", "/v1/persons/"+bolek.Id.String(), nil, etag(1)).expect(t, http.StatusNoContent)
+	admin.finishDeletions()
 
 	boleks := into[api.AuditPage](t, admin.call("GET", "/v1/assignment-audit?personId="+bolek.Id.String(), nil).expect(t, http.StatusOK))
 	if len(boleks.Items) != 0 {

@@ -22,10 +22,10 @@ redpanda:9093
 - name: DB_PASSWORD
   valueFrom:
     secretKeyRef:
-      name: {{ .service }}.{{ .root.Values.postgres.cluster }}.credentials.postgresql.acid.zalan.do
+      name: {{ .user | default .service | replace "_" "-" }}.{{ .root.Values.postgres.cluster }}.credentials.postgresql.acid.zalan.do
       key: password
 - name: DATABASE_URL
-  value: postgres://{{ .service }}:$(DB_PASSWORD)@{{ .root.Values.postgres.cluster }}:5432/{{ .root.Values.instance.name }}_{{ .service }}?sslmode=require
+  value: postgres://{{ .user | default .service }}:$(DB_PASSWORD)@{{ .root.Values.postgres.cluster }}:5432/{{ .root.Values.instance.name }}_{{ .service }}?sslmode=require
 {{- end -}}
 
 {{- define "clockwise.badgeKeyId" -}}

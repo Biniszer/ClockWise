@@ -18,6 +18,20 @@ static_resources:
                     - name: services
                       domains: ["*"]
                       routes:
+                        - match: { safe_regex: { regex: "/organization/v1/persons/[^/]+/(account|activation-code)(/.*)?" } }
+                          route: &access { cluster: organization-access, regex_rewrite: { pattern: { regex: "^/organization/v1/" }, substitution: "/v1/" } }
+                        - match: { path_separated_prefix: /organization/v1/roles }
+                          route: *access
+                        - match: { path_separated_prefix: /organization/v1/role-assignments }
+                          route: *access
+                        - match: { path_separated_prefix: /organization/v1/assignment-audit }
+                          route: *access
+                        - match: { path_separated_prefix: /organization/v1/devices }
+                          route: *access
+                        - match: { path_separated_prefix: /organization/v1/pairings }
+                          route: *access
+                        - match: { path_separated_prefix: /organization/v1/accounts }
+                          route: *access
                         - match: { prefix: /organization/v1/ }
                           route: { cluster: organization, prefix_rewrite: /v1/ }
                         - match: { prefix: /attendance/v1/ }
@@ -55,6 +69,13 @@ static_resources:
         endpoints:
           - lb_endpoints:
               - endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8101 } } }
+    - name: organization-access
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: organization-access
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8107 } } }
     - name: attendance
       type: STRICT_DNS
       load_assignment:

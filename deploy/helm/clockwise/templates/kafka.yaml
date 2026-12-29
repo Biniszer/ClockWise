@@ -1,5 +1,5 @@
 {{- $root := . }}
-{{- $users := list "organization" "attendance" "schedules" "absences" "worktime" "reports" }}
+{{- $users := list "organization" "organization-access" "attendance" "schedules" "absences" "worktime" "reports" }}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -46,7 +46,7 @@ spec:
             - name: KAFKA_PASSWORD
               valueFrom: { secretKeyRef: { name: clockwise-kafka, key: admin } }
             {{- range $users }}
-            - name: {{ upper . }}_KAFKA_PASSWORD
+            - name: {{ upper . | replace "-" "_" }}_KAFKA_PASSWORD
               valueFrom: { secretKeyRef: { name: clockwise-kafka, key: {{ . }} } }
             {{- end }}
           resources: { limits: { memory: 128Mi } }

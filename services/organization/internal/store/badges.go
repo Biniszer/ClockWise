@@ -192,8 +192,8 @@ func (s *Store) IssueBadge(ctx context.Context, person uuid.UUID, carrier organi
 }
 
 func (s *Store) issue(ctx context.Context, q *db.Queries, publish func(events.Event, error) error, person uuid.UUID, carrier organization.Carrier) (IssuedBadge, error) {
-	if _, err := q.LockPerson(ctx, person); err != nil {
-		return IssuedBadge{}, notFound("person", person, err)
+	if _, err := lockPerson(ctx, q, person); err != nil {
+		return IssuedBadge{}, err
 	}
 	key, err := q.LockActiveBadgeKey(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -309,8 +309,8 @@ func (s *Store) PhoneBadge(ctx context.Context, person uuid.UUID) (IssuedBadge, 
 		created bool
 	)
 	err := s.inTx(ctx, func(q *db.Queries, publish func(events.Event, error) error) error {
-		if _, err := q.LockPerson(ctx, person); err != nil {
-			return notFound("person", person, err)
+		if _, err := lockPerson(ctx, q, person); err != nil {
+			return err
 		}
 		row, err := q.GetActiveBadge(ctx, db.GetActiveBadgeParams{PersonID: person, Carrier: string(organization.CarrierPhone)})
 		if err == nil {

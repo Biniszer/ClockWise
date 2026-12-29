@@ -56,6 +56,10 @@ type Event struct {
 }
 
 func Enqueue(ctx context.Context, tx pgx.Tx, e Event) error {
+	return EnqueueTo(ctx, tx, pgx.Identifier{"outbox"}, e)
+}
+
+func EnqueueTo(ctx context.Context, tx pgx.Tx, outbox pgx.Identifier, e Event) error {
 	carrier := propagation.MapCarrier{}
 	propagation.TraceContext{}.Inject(ctx, carrier)
 	var parent *string
@@ -63,7 +67,7 @@ func Enqueue(ctx context.Context, tx pgx.Tx, e Event) error {
 		parent = &tp
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO outbox (topic, key, ce_id, ce_type, ce_source, payload, traceparent) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		`INSERT INTO `+outbox.Sanitize()+` (topic, key, ce_id, ce_type, ce_source, payload, traceparent) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		e.Topic, e.Key, e.ID, e.Type, e.Source, e.Payload, parent,
 	); err != nil {
 		return fmt.Errorf("outbox insert: %w", err)

@@ -4,12 +4,17 @@
       "organization.persons",
       "organization.employments",
       "organization.departments",
+      "organization.holidays",
+      "organization.badges",
+      "organization.badge-keys"
+    ],
+    "read": []
+  },
+  "organization-access": {
+    "write": [
       "organization.roles",
       "organization.role-assignments",
-      "organization.holidays",
       "organization.identities",
-      "organization.badges",
-      "organization.badge-keys",
       "organization.devices"
     ],
     "read": []

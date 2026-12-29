@@ -1,10 +1,12 @@
 package http
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/Biniszer/clockwise/services/attendance/gen/api"
 	commonv1 "github.com/Biniszer/clockwise/services/attendance/gen/proto/clockwise/common/v1"
@@ -41,7 +43,7 @@ func (e env) reportsRole(employment uuid.UUID, department uuid.UUID) {
 	e.t.Helper()
 	role, assignment := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	e.feed(store.TopicRoles, role, &orgv1.Role{Id: role.String(), Name: "r", Permissions: []string{store.PermissionReports}, Version: 1})
-	e.feed(store.TopicRoleAssignment, assignment, &orgv1.RoleAssignment{Id: assignment.String(), EmploymentId: employment.String(),
+	e.feed(store.TopicRoleAssignment, assignment, &orgv1.RoleAssignment{Id: assignment.String(), EmploymentId: employment.String(), PersonId: proto.String(e.holder(employment).String()),
 		RoleId: role.String(), Version: 1, Scope: &orgv1.Scope{Kind: &orgv1.Scope_Departments{Departments: &orgv1.DepartmentsScope{
 			Entries: []*orgv1.DepartmentScope{{DepartmentId: department.String(), IncludeSubtree: true}}}}}})
 }
@@ -78,4 +80,13 @@ func TestAnomaliesShowOnlyFlaggedEventsInTheCallersScope(t *testing.T) {
 	if len(none.Items) != 0 {
 		t.Fatalf("other days = %+v", none)
 	}
+}
+
+func (e env) holder(employment uuid.UUID) uuid.UUID {
+	e.t.Helper()
+	var person uuid.UUID
+	if err := e.pool.QueryRow(context.Background(), `SELECT person_id FROM employments_copy WHERE id = $1`, employment).Scan(&person); err != nil {
+		e.t.Fatal(err)
+	}
+	return person
 }
