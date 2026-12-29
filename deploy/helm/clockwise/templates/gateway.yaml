@@ -69,8 +69,8 @@ spec:
   rules:
     - matches: [{ path: { type: Exact, value: /oauth/v2/keys } }]
       filters:
-        - type: URLRewrite
-          urlRewrite: { hostname: {{ .Values.domain }} }
+        - type: RequestHeaderModifier
+          requestHeaderModifier: { set: [{ name: x-zitadel-instance-host, value: {{ .Values.domain }} }] }
       backendRefs: [{ name: {{ .Release.Name }}-zitadel, port: 8080 }]
     - filters:
         - type: RequestRedirect
