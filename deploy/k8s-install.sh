@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${KUBECONFIG:?KUBECONFIG is required}"
-: "${RELEASE:?RELEASE is required: sha-<commit> published to GHCR}"
-if ! [[ $RELEASE =~ ^sha-[0-9a-f]{7,40}$ ]]; then
-  echo "RELEASE must be sha-<commit> published to GHCR, got $RELEASE" >&2
+: "${RELEASE:?RELEASE is required: X.Y.Z or sha-<commit> published to GHCR}"
+if ! [[ $RELEASE =~ ^(sha-[0-9a-f]{7,40}|[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?)$ ]]; then
+  echo "RELEASE must be X.Y.Z or sha-<commit> published to GHCR, got $RELEASE" >&2
   exit 1
 fi
 values=${VALUES:-helm/clockwise/values-vm.yaml}
@@ -32,8 +32,14 @@ if [[ -z $registry ]]; then
   echo "images.registry is empty in the chart" >&2
   exit 1
 fi
-printf '%s' "$(sops -d --extract '["secrets"]["ghcrToken"]' "$secrets")" | oras login ghcr.io --username "$(sops -d --extract '["secrets"]["ghcrUser"]' "$secrets")" --password-stdin --registry-config "$work/oras.json"
-oras pull "$registry/clockwise-release:$RELEASE" -o "$work" --registry-config "$work/oras.json"
+printf '%s' "$(sops -d --extract '["secrets"]["ghcrToken"]' "$secrets")" | oras login ghcr.io --username "$(sops -d --extract '["secrets"]["ghcrUser"]' "$secrets")" --password-stdin --registry-config "$work/docker/config.json"
+release=$(DOCKER_CONFIG=$work/docker REGISTRY=$registry ./release-verify.sh "$RELEASE")
+oras pull "$release" -o "$work/release" --registry-config "$work/docker/config.json"
+chart=helm/clockwise
+if [[ $RELEASE != sha-* ]]; then
+  chart=$work/release/clockwise-$RELEASE.tgz
+  [[ -f $chart ]] || { echo "$release has no chart" >&2; exit 1; }
+fi
 
 helm upgrade --install linkerd-crds linkerd-crds --repo https://helm.linkerd.io/edge --version 2026.12.4 \
   --namespace linkerd --create-namespace --set installGatewayAPI=false --wait
@@ -60,8 +66,8 @@ helm template envoy-gateway-crds oci://docker.io/envoyproxy/gateway-crds-helm --
   --set crds.envoyGateway.enabled=true "${gateway_api[@]}" | kubectl apply --server-side -f - >/dev/null
 helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 \
   --namespace envoy-gateway-system --create-namespace --skip-crds --set crds.enabled=false --wait
-helm dependency update helm/clockwise
-cluster=$(helm template clockwise helm/clockwise -f "$values" -f <(chart_values) "$@" -f "$work/release.yaml" --show-only templates/postgres.yaml |
+if [[ $chart == helm/clockwise ]]; then helm dependency update "$chart"; fi
+cluster=$(helm template clockwise "$chart" -f "$values" -f <(chart_values) "$@" -f "$work/release/release.yaml" --show-only templates/postgres.yaml |
   awk '/^metadata:/ { m = 1; next } m && /^  name:/ { print $2; exit }')
 : "${cluster:?postgres.cluster not found in the rendered chart}"
 zitadel_db() {
@@ -79,8 +85,8 @@ zitadel:
       valueFrom: { secretKeyRef: { name: postgres.$cluster.credentials.postgresql.acid.zalan.do, key: password } }
 EOF
 }
-helm upgrade --install clockwise helm/clockwise --namespace clockwise --create-namespace \
-  -f "$values" -f <(chart_values) "$@" -f <(zitadel_db) -f "$work/release.yaml" --timeout 20m
+helm upgrade --install clockwise "$chart" --namespace clockwise --create-namespace \
+  -f "$values" -f <(chart_values) "$@" -f <(zitadel_db) -f "$work/release/release.yaml" --timeout 20m
 kubectl --namespace clockwise wait --for=condition=Available deployment --all --timeout 10m
 kubectl --namespace clockwise exec deploy/organization-access -c organization-access -- /organization mail-test || {
   echo "ClockWise is installed, but mails about sensitive operations do not leave: fix mail.* in the values and secrets.smtpPassword, then install again" >&2

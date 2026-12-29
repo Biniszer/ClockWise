@@ -46,3 +46,33 @@ jobs:
       - uses: ./.github/actions/setup-rust
       - working-directory: services/worktime
         run: cargo deny check
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName || echo latest)
+          image=$(deploy/release-verify.sh "${tag#v}")
+          tools/run oras pull "$image" -o release
+          chart=release/clockwise-${tag#v}.tgz
+          if [ ! -f "$chart" ]; then chart=deploy/helm/clockwise; fi
+          echo "chart=$chart" >> "$GITHUB_OUTPUT"
+      - run: deploy/scan.sh release/sbom/*.json
+      - if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        env:
+          CHART: ${{ steps.release.outputs.chart }}
+        run: deploy/scan.sh --external "$CHART"

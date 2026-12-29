@@ -8,3 +8,5 @@ allowBuilds:
   msgpackr-extract: false
   "@parcel/watcher": false
   "@openapitools/openapi-generator-cli": false
+overrides:
+  vite: 8.3.7
