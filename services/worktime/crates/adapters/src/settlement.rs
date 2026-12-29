@@ -90,6 +90,7 @@ pub async fn process_next(pool: &PgPool, today: civil::Date) -> Result<usize, Er
         .collect();
     let mut tx = pool.begin().await?;
     save(&mut tx, &persons, start, &banks, today).await?;
+    crate::norms::save(&mut tx, &loaded, today).await?;
     crate::closings::detect(&mut tx, &checks, &sources).await?;
     let expired = crate::approvals::expire_changed(&mut tx, &results).await?;
     sqlx::query!(
@@ -194,6 +195,7 @@ pub async fn forget(
     persons: &[Uuid],
     employments: &[Uuid],
 ) -> sqlx::Result<()> {
+    crate::norms::forget(&mut *conn, persons, employments).await?;
     let removed = sqlx::query_scalar!(
         "DELETE FROM time_bank WHERE person_id = ANY($1) OR employment_id = ANY($2) RETURNING employment_id",
         persons,
@@ -250,7 +252,7 @@ pub async fn openings(
         .collect())
 }
 
-fn date(d: civil::Date) -> Date {
+pub(crate) fn date(d: civil::Date) -> Date {
     Date {
         year: i32::from(d.year()),
         month: i32::from(d.month()),
@@ -332,6 +334,7 @@ pub async fn run(
     let mut day = jiff::tz::TimeZone::UTC
         .to_datetime(jiff::Timestamp::now())
         .date();
+    crate::copies::outdated_persons_changed(pool, day).await?;
     while !*stop.borrow() {
         let today = jiff::tz::TimeZone::UTC
             .to_datetime(jiff::Timestamp::now())

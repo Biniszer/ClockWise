@@ -8,6 +8,7 @@ pub mod corrections;
 pub mod fixtures;
 pub mod http;
 mod load;
+pub mod norms;
 pub mod overview;
 pub mod policies;
 pub mod report_requests;

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM period_norms WHERE person_id = ANY($1) OR employment_id = ANY($2)\n           RETURNING employment_id, period_start AS \"period_start: jiff_sqlx::Date\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "employment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "period_norms",
+            "name": "employment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "period_start: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "period_norms",
+            "name": "period_start"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "039d63a07c659a4dc7514eb6d7da6cf4edbd6c9faad5608b3a146ec7e8127dfa"
+}

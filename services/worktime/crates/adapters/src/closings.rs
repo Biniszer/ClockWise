@@ -535,7 +535,7 @@ fn closings_page<'c>(
                 s.parse::<Date>()
                     .map_err(|e| -> infra::events::Error { Box::new(e) })?,
             ),
-            None => (Uuid::nil(), Date::MIN),
+            None => (Uuid::nil(), jiff::civil::date(1, 1, 1)),
         };
         let since = since.unwrap_or(jiff::Timestamp::UNIX_EPOCH);
         let rows = sqlx::query!(
