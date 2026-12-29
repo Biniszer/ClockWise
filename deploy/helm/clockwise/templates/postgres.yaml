@@ -7,6 +7,7 @@ spec:
   numberOfInstances: {{ .Values.postgres.instances }}
   podAnnotations:
     config.linkerd.io/proxy-memory-limit: 64Mi
+    config.linkerd.io/skip-outbound-ports: "8008"
   {{- with .Values.postgres.placement }}
   nodeAffinity:
     requiredDuringSchedulingIgnoredDuringExecution:

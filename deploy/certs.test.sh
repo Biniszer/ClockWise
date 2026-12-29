@@ -15,6 +15,7 @@ issuer_ok() {
 }
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
+! ./certs.sh t 192.168.1.10 >/dev/null 2>&1 || fail "IP address refused as the domain"
 ./certs.sh t clockwise.test >/dev/null 2>&1
 ./certs.sh t --check >/dev/null || fail "fresh certificates pass the check"
 old=$(read_value '["linkerd"]["trustAnchor"]')
