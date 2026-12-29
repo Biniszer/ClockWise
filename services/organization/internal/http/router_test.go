@@ -159,7 +159,7 @@ func newEnv(t *testing.T) env {
 	s, access := store.New(pools[migrations.APIRole], permissions.All, now), store.New(pools[migrations.AccessRole], permissions.All, now)
 	devices := &fakeProvider{}
 	router := NewRouter(pools[migrations.APIRole], s, idp.authenticator(s))
-	accessRouter := NewAccessRouter(pools[migrations.AccessRole], access, idp.authenticator(access), Pairing{Provider: devices, Issuer: testIssuer, Project: testAudience, PublicURL: testPublicURL, InstanceCA: testInstanceCA, Now: now})
+	accessRouter := NewAccessRouter(pools[migrations.AccessRole], access, idp.authenticator(access), Pairing{Provider: devices, Issuer: testIssuer, Project: testAudience, PublicURL: testPublicURL, InstanceCA: testInstanceCA, Now: now, Logins: idp.logins()})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if AccessPath(r.URL.Path) {
 			accessRouter.ServeHTTP(w, r)
@@ -180,6 +180,16 @@ type response struct {
 }
 
 func (e env) call(method, path string, body any, ifMatch ...string) response {
+	e.t.Helper()
+	r := e.send(method, path, body, ifMatch...)
+	if r.status != http.StatusAccepted {
+		return r
+	}
+	c := into[api.AccessChallenge](e.t, r)
+	return e.confirm(c, e.freshLogin(c))
+}
+
+func (e env) send(method, path string, body any, ifMatch ...string) response {
 	e.t.Helper()
 	var buf bytes.Buffer
 	if body != nil {

@@ -8,18 +8,24 @@ import { Observable, catchError, firstValueFrom, forkJoin, map, of, switchMap, t
 
 import { PERMISSIONS } from '../../../api/permissions';
 import {
+  AccessOperation,
+  AccessRequestStatus,
   AuditEntry,
+  AuditEntryKindEnum,
   DepartmentAccess,
   DefaultService as OrganizationApi,
   Person,
+  PersonAccountStateEnum,
   Role,
   RoleAssignment,
   Scope,
   ScopeKindEnum,
 } from '../../../api/organization';
 import { ApiProblem } from '../../core/problems';
+import { operationText, statusText } from '../../shared/access-text';
 import { tree } from '../../shared/tree';
 import { DepartmentTree } from '../../shared/ui/department-tree';
+import { accountText } from '../people/people';
 import { permissionText } from './permission-texts';
 
 export type Tab = 'roles' | 'grants' | 'access' | 'audit';
@@ -354,7 +360,9 @@ export class Roles {
               .listAssignmentAudit({ personId: params.person ?? undefined, limit: 200 })
               .pipe(map((p) => p.items)),
             (items: AuditEntry[]) =>
-              items.flatMap((e) => [e.actorPersonId, e.subjectPersonId].filter((x): x is string => !!x)),
+              items.flatMap((e) =>
+                [e.actorPersonId, e.subjectPersonId, e.approverPersonId].filter((x): x is string => !!x),
+              ),
           ),
   });
 
@@ -423,9 +431,34 @@ export class Roles {
       : !e.after
         ? $localize`:@@roles.audit.deleted:deleted`
         : $localize`:@@roles.audit.changed:changed`;
+    if (e.kind === AuditEntryKindEnum.Request) {
+      const { operation, outcome } = e.after as { operation: AccessOperation; outcome: string };
+      const text =
+        outcome === 'refused'
+          ? $localize`:@@roles.audit.refused:confirmation refused`
+          : statusText(outcome as AccessRequestStatus);
+      return `${operationText(operation)} — ${text}`;
+    }
+    const approver = e.approverPersonId
+      ? $localize`:@@roles.audit.approved: (approved by ${this.nameOf(e.approverPersonId)}:name:)`
+      : '';
+    const single = {
+      activation_code: AccessOperation.ActivationCode,
+      login_reset: AccessOperation.LoginReset,
+      pairing_code: AccessOperation.PairingCode,
+    };
+    if (e.kind in single) {
+      return operationText(single[e.kind as keyof typeof single]) + approver;
+    }
+    if (e.kind === AuditEntryKindEnum.Account) {
+      return (
+        $localize`:@@roles.audit.account:account: ${accountText(e.after?.['state'] as PersonAccountStateEnum)}:state:` +
+        approver
+      );
+    }
     const what = e.kind === 'role' ? $localize`:@@roles.audit.role:role` : $localize`:@@roles.audit.assignment:grant`;
     const role = (e.after ?? e.before)?.['roleId'] as string | undefined;
-    return `${what} ${verb}${role ? ' — ' + this.roleName(role) : ''}`;
+    return `${what} ${verb}${role ? ' — ' + this.roleName(role) : ''}${approver}`;
   }
 
   async search(q: string): Promise<void> {

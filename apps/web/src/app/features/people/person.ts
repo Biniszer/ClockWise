@@ -6,14 +6,7 @@ import { MessageModule } from 'primeng/message';
 import { Observable, catchError, firstValueFrom, of } from 'rxjs';
 
 import { DefaultService as AbsencesApi } from '../../../api/absences';
-import {
-  ActivationCode,
-  Employment,
-  Fraction,
-  DefaultService as OrganizationApi,
-  Person,
-  Warning,
-} from '../../../api/organization';
+import { Employment, Fraction, DefaultService as OrganizationApi, Person, Warning } from '../../../api/organization';
 import { PolicyStatus, DefaultService as WorktimeApi } from '../../../api/worktime';
 import { Can } from '../../core/permissions';
 import { ApiProblem } from '../../core/problems';
@@ -176,6 +169,13 @@ type AxisKind = 'department' | 'fte' | 'end';
                 i18n-label="@@person.activationCode"
               />
               <p-button
+                label="Reset login"
+                severity="danger"
+                data-test="reset"
+                (onClick)="resetLogin(p)"
+                i18n-label="@@person.reset"
+              />
+              <p-button
                 label="Block"
                 severity="danger"
                 data-test="block"
@@ -184,6 +184,13 @@ type AxisKind = 'department' | 'fte' | 'end';
               />
             }
             @case ('active') {
+              <p-button
+                label="Reset login"
+                severity="danger"
+                data-test="reset"
+                (onClick)="resetLogin(p)"
+                i18n-label="@@person.reset"
+              />
               <p-button
                 label="Block"
                 severity="danger"
@@ -195,20 +202,6 @@ type AxisKind = 'department' | 'fte' | 'end';
             @case ('blocked') {
               <p-button label="Unblock" data-test="unblock" (onClick)="block(p, false)" i18n-label="@@person.unblock" />
             }
-          }
-          @if (code(); as c) {
-            <p data-test="activation">
-              <strong>{{ c.code }}</strong> — <a [href]="c.url">{{ c.url }}</a>
-              <span i18n="@@person.codeExpires">(valid until {{ c.expiresAt }})</span>
-            </p>
-            <img
-              [src]="'data:image/png;base64,' + c.qr"
-              alt="Activation QR code"
-              i18n-alt="@@person.activationQr"
-              width="256"
-              height="256"
-              data-test="activation-qr"
-            />
           }
         </div>
 
@@ -357,7 +350,6 @@ export class PersonCard {
   readonly axis = signal<AxisKind>('department');
   readonly error = signal<string | null>(null);
   readonly warnings = signal<Warning[]>([]);
-  readonly code = signal<ActivationCode | null>(null);
   readonly accountText = accountText;
   readonly warningText = warningText;
   readonly valueOn = valueOn;
@@ -448,7 +440,7 @@ export class PersonCard {
   }
 
   async activationCode(p: Person): Promise<void> {
-    this.code.set((await this.act(this.organization.issueActivationCode({ id: p.id }))) ?? null);
+    await this.act(this.organization.issueActivationCode({ id: p.id }));
   }
 
   async block(p: Person, blocked: boolean): Promise<void> {
@@ -457,6 +449,18 @@ export class PersonCard {
         ? this.organization.blockPersonAccount({ id: p.id })
         : this.organization.unblockPersonAccount({ id: p.id }),
     );
+    this.reload();
+  }
+
+  async resetLogin(p: Person): Promise<void> {
+    if (
+      !confirm(
+        $localize`:@@person.resetConfirm:Reset the login of ${p.firstName}:first: ${p.lastName}:last:? The password and second factor stop working at once; issue a new activation code afterwards.`,
+      )
+    ) {
+      return;
+    }
+    await this.act(this.organization.resetPersonLogin({ id: p.id }));
     this.reload();
   }
 

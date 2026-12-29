@@ -60,6 +60,9 @@ func (s *Store) inTxWith(ctx context.Context, fn func(tx pgx.Tx) error) error {
 }
 
 func (s *Store) inTx(ctx context.Context, fn func(q *db.Queries, publish func(events.Event, error) error) error) error {
+	if op := sensitive(ctx); op != nil {
+		return s.inConfirmedTx(ctx, op, fn)
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)

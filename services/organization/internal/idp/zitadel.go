@@ -547,7 +547,7 @@ func (z *Zitadel) EnsureWebClient(ctx context.Context, projectID, name string, o
 	dev := false
 	for _, o := range origins {
 		o = strings.TrimRight(o, "/")
-		redirects = append(redirects, o+"/callback")
+		redirects = append(redirects, o+"/callback", o+"/confirm")
 		logouts = append(logouts, o+"/")
 		dev = dev || strings.HasPrefix(o, "http://")
 	}
@@ -756,6 +756,43 @@ func (z *Zitadel) AuthMethods(ctx context.Context, userID string) ([]string, err
 		return nil, fmt.Errorf("authentication methods: %w", err)
 	}
 	return out.AuthMethodTypes, nil
+}
+
+type Factor struct {
+	VerifiedAt   time.Time `json:"verifiedAt"`
+	UserVerified bool      `json:"userVerified"`
+}
+
+type Session struct {
+	UserID   string
+	Password Factor
+	Passkey  Factor
+	Second   []Factor
+}
+
+func (s Session) StrongSince(t time.Time) bool {
+	fresh := func(f Factor) bool { return !f.VerifiedAt.IsZero() && !f.VerifiedAt.Before(t) }
+	return fresh(s.Passkey) && s.Passkey.UserVerified || fresh(s.Password) && slices.ContainsFunc(s.Second, fresh)
+}
+
+func (z *Zitadel) Session(ctx context.Context, id string) (Session, error) {
+	var out struct {
+		Session struct {
+			Factors struct {
+				User struct {
+					ID string `json:"id"`
+				} `json:"user"`
+				Password Factor `json:"password"`
+				WebAuthN Factor `json:"webAuthN"`
+				TOTP     Factor `json:"totp"`
+			} `json:"factors"`
+		} `json:"session"`
+	}
+	if err := z.call(ctx, http.MethodGet, "/v2/sessions/"+url.PathEscape(id), nil, &out); err != nil {
+		return Session{}, fmt.Errorf("session: %w", err)
+	}
+	f := out.Session.Factors
+	return Session{UserID: f.User.ID, Password: f.Password, Passkey: f.WebAuthN, Second: []Factor{f.TOTP, f.WebAuthN}}, nil
 }
 
 func Activated(methods []string) bool {

@@ -21,6 +21,10 @@ var (
 	ErrEditPastForbidden    = errors.New("edit past forbidden")
 	ErrImportTooLarge       = errors.New("import too large")
 	ErrImportChanged        = errors.New("import changed")
+	ErrConfirmation         = errors.New("confirmation refused")
+	ErrRequestClosed        = errors.New("access request closed")
+	ErrOwnRequest           = errors.New("own access request")
+	ErrOwnAccount           = errors.New("own account")
 )
 
 type InvalidError struct{ Reason string }

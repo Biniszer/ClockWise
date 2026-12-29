@@ -78,6 +78,8 @@ spec:
             - name: OIDC_AUDIENCE
               valueFrom: { configMapKeyRef: { name: clockwise-oidc, key: project-id } }
             {{- if $access }}
+            - name: OIDC_CLIENT_ID
+              valueFrom: { configMapKeyRef: { name: clockwise-oidc, key: client-id } }
             - { name: ZITADEL_URL, value: {{ $auth }} }
             - { name: ZITADEL_INTERNAL_URL, value: "http://{{ $root.Release.Name }}-zitadel-http:8080" }
             - { name: ZITADEL_KEY_FILE, value: /machinekey/organization-service.json }

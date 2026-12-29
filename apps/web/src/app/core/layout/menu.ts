@@ -44,6 +44,14 @@ export const menu: readonly MenuItem[] = [
     ready: true,
   },
   {
+    screen: 22,
+    path: '/access',
+    label: $localize`:@@menu.access:Sensitive operations`,
+    section: 'employee',
+    permissions: [],
+    ready: true,
+  },
+  {
     screen: 7,
     path: '/department',
     label: $localize`:@@menu.department:Department`,

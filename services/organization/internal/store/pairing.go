@@ -41,9 +41,12 @@ func (s *Store) CreatePairingCode(ctx context.Context, device uuid.UUID) (string
 		if err := d.CanPair(); err != nil {
 			return err
 		}
-		return q.UpsertPairingCode(ctx, db.UpsertPairingCodeParams{
+		if err := q.UpsertPairingCode(ctx, db.UpsertPairingCodeParams{
 			CodeHash: organization.PairingCodeHash(code), DeviceID: device, ExpiresAt: expires,
-		})
+		}); err != nil {
+			return fmt.Errorf("store pairing code: %w", err)
+		}
+		return audit(ctx, q, "pairing_code", device, nil, nil, map[string]any{"name": row.Name})
 	})
 	return organization.FormatPairingCode(code), expires, err
 }

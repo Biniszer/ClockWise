@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Biniszer/clockwise/libs/go/infra/auth"
 	"github.com/Biniszer/clockwise/services/organization/gen/api"
 	"github.com/Biniszer/clockwise/services/organization/internal/organization"
 	"github.com/Biniszer/clockwise/services/organization/internal/store"
@@ -21,6 +22,7 @@ type Pairing struct {
 	PublicURL  string
 	InstanceCA string
 	Now        func() time.Time
+	Logins     *auth.LoginVerifier
 }
 
 var instanceCA = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -71,7 +73,7 @@ func (a API) CreatePairingCode(w http.ResponseWriter, r *http.Request, id api.Id
 		fail(w, r, err)
 		return
 	}
-	code, expires, err := a.store.CreatePairingCode(r.Context(), id)
+	code, expires, err := a.store.CreatePairingCode(sensitive(r, api.AccessOperationPairingCode).Context(), id)
 	if err != nil {
 		fail(w, r, err)
 		return

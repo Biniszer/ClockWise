@@ -17,6 +17,7 @@ type AuditEntry struct {
 	ID              uuid.UUID
 	At              time.Time
 	ActorPersonID   *uuid.UUID
+	ApproverID      *uuid.UUID
 	Kind            string
 	TargetID        uuid.UUID
 	SubjectPersonID *uuid.UUID
@@ -46,12 +47,16 @@ func audit(ctx context.Context, q *db.Queries, kind string, target uuid.UUID, su
 	if err != nil {
 		return fmt.Errorf("encode audit: %w", err)
 	}
-	var actor *uuid.UUID
+	var actor, approver *uuid.UUID
+	if op := sensitive(ctx); op != nil {
+		op.changes = append(op.changes, change{target: target, subject: subject, before: b, after: a})
+		approver = op.approver()
+	}
 	if p, ok := auth.Person(ctx); ok {
 		actor = &p
 	}
 	if err := q.InsertAudit(ctx, db.InsertAuditParams{
-		ID: newID(), ActorPersonID: actor, Kind: kind, TargetID: target, SubjectPersonID: subject, Before: b, After: a,
+		ID: newID(), ActorPersonID: actor, ApproverPersonID: approver, Kind: kind, TargetID: target, SubjectPersonID: subject, Before: b, After: a,
 	}); err != nil {
 		return fmt.Errorf("insert audit: %w", err)
 	}
@@ -70,7 +75,7 @@ func (s *Store) ListAudit(ctx context.Context, person *uuid.UUID, page Page) ([]
 	all := make([]AuditEntry, 0, len(rows))
 	for _, r := range rows {
 		all = append(all, AuditEntry{
-			ID: r.ID, At: r.At, ActorPersonID: r.ActorPersonID, Kind: r.Kind, TargetID: r.TargetID,
+			ID: r.ID, At: r.At, ActorPersonID: r.ActorPersonID, ApproverID: r.ApproverPersonID, Kind: r.Kind, TargetID: r.TargetID,
 			SubjectPersonID: r.SubjectPersonID, Before: r.Before, After: r.After,
 		})
 	}

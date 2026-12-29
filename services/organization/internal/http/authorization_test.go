@@ -144,7 +144,7 @@ func TestA04PersonsAreDeletedAfterTheRetentionPeriod(t *testing.T) {
 	}
 	admin.call("DELETE", "/v1/persons/"+gone.Id.String(), nil, etag(1)).expect(t, http.StatusNoContent)
 	ctx := context.Background()
-	if _, _, err := admin.access.RequestAccount(ctx, gone.Id, 1, "dawna"); !errors.Is(err, organization.ErrNotFound) {
+	if _, err := admin.access.RequestAccount(ctx, gone.Id, 1, "dawna"); !errors.Is(err, organization.ErrNotFound) {
 		t.Fatalf("account of a person being deleted = %v", err)
 	}
 	for _, step := range []func(context.Context) error{admin.store.FinishDeletions, admin.access.RevokeDeletedPersons} {

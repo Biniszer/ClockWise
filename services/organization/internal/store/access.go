@@ -209,6 +209,17 @@ func (a Access) CoversScope(permission string, s organization.Scope, target orga
 	return true
 }
 
+func (a Access) Widens(next, current organization.Scope) bool {
+	if current.Kind == organization.ScopeOrganization {
+		return false
+	}
+	if next.Kind != current.Kind {
+		return true
+	}
+	held := reach(a.departments, current.Departments, a.today)
+	return slices.ContainsFunc(reach(a.departments, next.Departments, a.today), func(id uuid.UUID) bool { return !slices.Contains(held, id) })
+}
+
 func reach(departments []scope.Department, entries []organization.DepartmentScope, day organization.Date) []uuid.UUID {
 	t := day.Time()
 	probe := scope.Employment{ID: uuid.New(), Person: uuid.New(), Start: t}

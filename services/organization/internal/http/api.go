@@ -22,6 +22,7 @@ type API struct {
 	store   *store.Store
 	pairing Pairing
 	limiter *limiter
+	replay  http.Handler
 }
 
 var _ api.ServerInterface = API{}
@@ -54,8 +55,20 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		retention  *store.RetentionError
 		provider   *store.ProviderError
 		activation *store.ActivationError
+		pending    *store.PendingError
 	)
 	switch {
+	case errors.As(err, &pending):
+		reply(w, http.StatusAccepted, 0, toChallenge(pending))
+	case errors.Is(err, organization.ErrConfirmation):
+		slog.WarnContext(r.Context(), "confirmation refused", "error", err)
+		problem(w, r, http.StatusForbidden, "confirmation_refused", "")
+	case errors.Is(err, organization.ErrRequestClosed):
+		problem(w, r, http.StatusConflict, "request_closed", "")
+	case errors.Is(err, organization.ErrOwnRequest):
+		problem(w, r, http.StatusConflict, "own_request", "")
+	case errors.Is(err, organization.ErrOwnAccount):
+		problem(w, r, http.StatusConflict, "own_account", "")
 	case errors.As(err, &invalid):
 		problem(w, r, http.StatusBadRequest, "validation", invalid.Reason)
 	case errors.As(err, &broken):
@@ -669,7 +682,12 @@ func (a API) UpdateRole(w http.ResponseWriter, r *http.Request, id api.Id, param
 		fail(w, r, err)
 		return
 	}
-	role, err := a.store.UpdateRole(r.Context(), id, version, in.Name, in.Permissions)
+	confirmed, err := a.roleOperation(r, id, in.Permissions)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	role, err := a.store.UpdateRole(confirmed.Context(), id, version, in.Name, in.Permissions)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -757,7 +775,12 @@ func (a API) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	ra, err := a.store.CreateRoleAssignment(r.Context(), in.EmploymentId, in.RoleId, s)
+	confirmed, err := a.assignmentOperation(r, in.RoleId, s)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	ra, err := a.store.CreateRoleAssignment(confirmed.Context(), in.EmploymentId, in.RoleId, s) //nolint:contextcheck
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -807,7 +830,12 @@ func (a API) SetRoleAssignmentScope(w http.ResponseWriter, r *http.Request, id a
 		fail(w, r, err)
 		return
 	}
-	ra, err := a.store.SetRoleAssignmentScope(r.Context(), id, version, s)
+	confirmed, err := a.scopeOperation(r, current, s)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	ra, err := a.store.SetRoleAssignmentScope(confirmed.Context(), id, version, s) //nolint:contextcheck
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -834,7 +862,12 @@ func (a API) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id api
 		fail(w, r, err)
 		return
 	}
-	if err := a.store.DeleteRoleAssignment(r.Context(), id, version); err != nil {
+	confirmed, err := a.removalOperation(r, current)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if err := a.store.DeleteRoleAssignment(confirmed.Context(), id, version); err != nil { //nolint:contextcheck
 		fail(w, r, err)
 		return
 	}
@@ -933,19 +966,12 @@ func (a API) RequestPersonAccount(w http.ResponseWriter, r *http.Request, id api
 		fail(w, r, err)
 		return
 	}
-	p, changed, err := a.store.RequestAccount(r.Context(), id, version, in.Login)
+	p, err := a.store.RequestAccount(sensitive(r, api.AccessOperationAccountRequest).Context(), id, version, in.Login)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	reply(w, accepted(changed), p.Version, toPerson(p))
-}
-
-func accepted(changed bool) int {
-	if changed {
-		return http.StatusAccepted
-	}
-	return http.StatusOK
+	reply(w, http.StatusOK, p.Version, toPerson(p))
 }
 
 func (a API) RequestAccounts(w http.ResponseWriter, r *http.Request) {
@@ -967,12 +993,12 @@ func (a API) RequestAccounts(w http.ResponseWriter, r *http.Request) {
 	for _, x := range in.Accounts {
 		requests = append(requests, store.AccountRequest{PersonID: x.PersonId, Login: x.Login})
 	}
-	requested, err := a.store.RequestAccounts(r.Context(), requests)
+	requested, err := a.store.RequestAccounts(sensitive(r, api.AccessOperationAccountsRequest).Context(), requests) //nolint:contextcheck
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	reply(w, http.StatusAccepted, 0, api.AccountsRequested{Requested: requested})
+	reply(w, http.StatusOK, 0, api.AccountsRequested{Requested: requested})
 }
 
 func (a API) BlockPersonAccount(w http.ResponseWriter, r *http.Request, id api.Id) {
@@ -988,12 +1014,35 @@ func (a API) setAccountBlocked(w http.ResponseWriter, r *http.Request, id uuid.U
 		fail(w, r, err)
 		return
 	}
-	p, changed, err := a.store.SetAccountBlocked(r.Context(), id, blocked)
+	confirmed, err := a.blockOperation(r, id, blocked)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	reply(w, accepted(changed), p.Version, toPerson(p))
+	p, err := a.store.SetAccountBlocked(confirmed.Context(), id, blocked)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusOK, p.Version, toPerson(p))
+}
+
+func (a API) ResetPersonLogin(w http.ResponseWriter, r *http.Request, id api.Id) {
+	if err := a.person(r, id, false, "person.manage"); err != nil {
+		fail(w, r, err)
+		return
+	}
+	confirmed, err := a.resetOperation(r, id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	p, err := a.store.ResetLogin(confirmed.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusOK, p.Version, toPerson(p))
 }
 
 func (a API) DeletePerson(w http.ResponseWriter, r *http.Request, id api.Id, params api.DeletePersonParams) {
@@ -1040,7 +1089,11 @@ func (a API) IssueActivationCode(w http.ResponseWriter, r *http.Request, id api.
 		fail(w, r, err)
 		return
 	}
-	code, err := a.store.ActivationCode(r.Context(), id, a.pairing.Provider)
+	if err := a.coversAdministrator(r, id); err != nil {
+		fail(w, r, err)
+		return
+	}
+	code, err := a.store.ActivationCode(sensitive(r, api.AccessOperationActivationCode).Context(), id, a.pairing.Provider)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -1117,21 +1170,14 @@ func (a API) ListAssignmentAudit(w http.ResponseWriter, r *http.Request, params 
 		fail(w, r, err)
 		return
 	}
-	state := func(raw json.RawMessage) (*map[string]any, error) {
-		if raw == nil {
-			return nil, nil
-		}
-		var m map[string]any
-		return &m, json.Unmarshal(raw, &m)
-	}
 	out := api.AuditPage{Items: make([]api.AuditEntry, 0, len(list)), NextCursor: nextCursor(cursor)}
 	for _, e := range list {
-		before, err := state(e.Before)
+		before, err := object(e.Before)
 		if err == nil {
 			var after *map[string]any
-			after, err = state(e.After)
+			after, err = object(e.After)
 			out.Items = append(out.Items, api.AuditEntry{
-				Id: e.ID, At: e.At, ActorPersonId: e.ActorPersonID, Kind: api.AuditEntryKind(e.Kind), TargetId: e.TargetID,
+				Id: e.ID, At: e.At, ActorPersonId: e.ActorPersonID, ApproverPersonId: e.ApproverID, Kind: api.AuditEntryKind(e.Kind), TargetId: e.TargetID,
 				SubjectPersonId: e.SubjectPersonID, Before: before, After: after,
 			})
 		}

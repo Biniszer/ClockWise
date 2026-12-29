@@ -26,6 +26,8 @@ static_resources:
                           route: *access
                         - match: { path_separated_prefix: /organization/v1/assignment-audit }
                           route: *access
+                        - match: { path_separated_prefix: /organization/v1/access-requests }
+                          route: *access
                         - match: { path_separated_prefix: /organization/v1/devices }
                           route: *access
                         - match: { path_separated_prefix: /organization/v1/pairings }
