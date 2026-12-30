@@ -12,12 +12,12 @@ concurrency:
 
 jobs:
   tidy:
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/go_modules/')
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/go_modules/') && !startsWith(github.head_ref, 'dependabot/go_modules/tools/')
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      patch: ${{ steps.diff.outputs.patch }}
+      changed: ${{ steps.diff.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,11 +31,19 @@ jobs:
             (cd "$dir" && GOWORK=off go get -u ./... && go mod tidy)
           done
       - id: diff
-        run: echo "patch=$(git diff -- '*go.mod' '*go.sum' | base64 -w0)" >> "$GITHUB_OUTPUT"
+        run: |
+          git diff -- '*go.mod' '*go.sum' > "$RUNNER_TEMP/tidy.patch"
+          if [ -s "$RUNNER_TEMP/tidy.patch" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tidy-patch
+          path: ${{ runner.temp }}/tidy.patch
+          retention-days: 1
 
   push:
     needs: tidy
-    if: needs.tidy.outputs.patch != ''
+    if: needs.tidy.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -44,11 +52,14 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tidy-patch
+          path: ${{ runner.temp }}
       - env:
-          PATCH: ${{ needs.tidy.outputs.patch }}
           BRANCH: ${{ github.head_ref }}
         run: |
-          echo "$PATCH" | base64 -d | git apply
+          git apply "$RUNNER_TEMP/tidy.patch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "[deps] update workspace modules after Dependabot [dependabot skip]"
