@@ -54,7 +54,7 @@ func run(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.6")
+	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.8")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

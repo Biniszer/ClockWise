@@ -38,7 +38,7 @@ async fn start(secured: bool) -> Env {
         .local_addr()
         .unwrap()
         .port();
-    let mut image = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+    let mut image = GenericImage::new("redpandadata/redpanda", "v26.2.8")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(port, 9092.tcp());
     if secured {

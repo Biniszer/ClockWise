@@ -27,7 +27,7 @@ const SECRET: &str = "clockwise-secret";
 const BUCKET: &str = "test-worktime";
 
 async fn s3() -> (ContainerAsync<GenericImage>, Arc<AmazonS3>) {
-    let rustfs = GenericImage::new("rustfs/rustfs", "1.0.4")
+    let rustfs = GenericImage::new("rustfs/rustfs", "1.1.0")
         .with_exposed_port(9000.tcp())
         .with_wait_for(WaitFor::millis(500))
         .with_env_var("RUSTFS_ACCESS_KEY", KEY)

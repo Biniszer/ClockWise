@@ -162,7 +162,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let kafka_port = free_port()?;
-    let _redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+    let _redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.8")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(kafka_port, 9092.tcp())
         .with_env_var("RP_BOOTSTRAP_USER", "bench:bench:SCRAM-SHA-256")
@@ -209,7 +209,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Uuid::now_v7().simple().to_string(),
         Uuid::now_v7().simple().to_string(),
     );
-    let _rustfs = GenericImage::new("rustfs/rustfs", "1.0.4")
+    let _rustfs = GenericImage::new("rustfs/rustfs", "1.1.0")
         .with_mapped_port(s3_port, 9000.tcp())
         .with_env_var("RUSTFS_ACCESS_KEY", &access)
         .with_env_var("RUSTFS_SECRET_KEY", &secret)

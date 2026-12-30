@@ -27,7 +27,7 @@ import (
 func emptyRedpanda(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
-	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.6")
+	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.8")
 	if err != nil {
 		t.Fatal(err)
 	}

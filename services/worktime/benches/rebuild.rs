@@ -62,7 +62,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let kafka_port = std::net::TcpListener::bind("127.0.0.1:0")?
         .local_addr()?
         .port();
-    let _redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+    let _redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.8")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(kafka_port, 9092.tcp())
         .with_env_var("RP_BOOTSTRAP_USER", "bench:bench:SCRAM-SHA-256")

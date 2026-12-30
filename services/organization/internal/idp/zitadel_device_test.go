@@ -67,7 +67,7 @@ func startZitadel(ctx context.Context, dir string) (zitadelEnv, error) {
 	if err := os.Chmod(dir, 0o777); err != nil { //nolint:gosec
 		return zitadelEnv{}, err
 	}
-	if _, err := testcontainers.Run(ctx, "ghcr.io/zitadel/zitadel:v4.20.0",
+	if _, err := testcontainers.Run(ctx, "ghcr.io/zitadel/zitadel:v4.23.2",
 		network.WithNetwork([]string{"zitadel"}, nw),
 		testcontainers.WithCmd("start-from-init", "--masterkeyFromEnv"),
 		testcontainers.WithEnv(map[string]string{
