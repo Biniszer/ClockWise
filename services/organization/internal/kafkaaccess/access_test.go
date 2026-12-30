@@ -24,7 +24,7 @@ const adminUser = "admin"
 func broker(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
-	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.6", redpanda.WithEnableSASL(), redpanda.WithEnableKafkaAuthorization(),
+	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.8", redpanda.WithEnableSASL(), redpanda.WithEnableKafkaAuthorization(),
 		redpanda.WithSuperusers(adminUser), redpanda.WithNewServiceAccount(adminUser, "admin-password"),
 		redpanda.WithBootstrapConfig("auto_create_topics_enabled", false))
 	testcontainers.CleanupContainer(t, rp)

@@ -283,7 +283,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         format!("--advertise-kafka-addr=127.0.0.1:{port}"),
     ];
     redpanda_cmd.push(format!("--memory={redpanda_memory}"));
-    let mut redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+    let mut redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.8")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(port, 9092.tcp())
         .with_cmd(redpanda_cmd);

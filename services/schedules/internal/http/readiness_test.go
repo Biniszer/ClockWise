@@ -55,7 +55,7 @@ func records(t *testing.T, seed []string, topic string) map[string][]byte {
 func TestSC12ReadinessOutboxAndRepublish(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.6", redpanda.WithAutoCreateTopics())
+	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.8", redpanda.WithAutoCreateTopics())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestSC12ReadinessOutboxAndRepublish(t *testing.T) {
 func emptyRedpanda(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
-	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.6")
+	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.8")
 	if err != nil {
 		t.Fatal(err)
 	}

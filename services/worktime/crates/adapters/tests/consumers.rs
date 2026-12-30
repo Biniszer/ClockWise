@@ -42,7 +42,7 @@ async fn env() -> Env {
         .local_addr()
         .unwrap()
         .port();
-    let redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.6")
+    let redpanda = GenericImage::new("redpandadata/redpanda", "v26.2.8")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda"))
         .with_mapped_port(port, 9092.tcp())
         .with_cmd([

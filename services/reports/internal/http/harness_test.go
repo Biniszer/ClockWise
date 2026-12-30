@@ -68,7 +68,7 @@ func run(m *testing.M) int {
 	if pgURL, err = pg.ConnectionString(ctx, "sslmode=disable"); err != nil {
 		return failWith(err)
 	}
-	rustfs, err := testcontainers.Run(ctx, "rustfs/rustfs:1.0.4",
+	rustfs, err := testcontainers.Run(ctx, "rustfs/rustfs:1.1.0",
 		testcontainers.WithExposedPorts("9000/tcp"),
 		testcontainers.WithEnv(map[string]string{"RUSTFS_ACCESS_KEY": s3Key, "RUSTFS_SECRET_KEY": s3Secret}),
 		testcontainers.WithWaitStrategy(wait.ForListeningPort("9000/tcp")))

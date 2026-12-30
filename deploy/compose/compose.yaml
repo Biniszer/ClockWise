@@ -39,7 +39,7 @@ services:
       retries: 30
 
   redpanda:
-    image: redpandadata/redpanda:v26.2.6
+    image: redpandadata/redpanda:v26.2.8
     mem_limit: 3g
     command:
       - redpanda
@@ -65,7 +65,7 @@ services:
       retries: 30
 
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.20.0
+    image: ghcr.io/zitadel/zitadel:v4.23.2
     mem_limit: 1g
     command: start-from-init --masterkeyFromEnv
     environment:
@@ -123,7 +123,7 @@ services:
       retries: 60
 
   rustfs:
-    image: rustfs/rustfs:1.0.4
+    image: rustfs/rustfs:1.1.0
     mem_limit: 1g
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
@@ -137,7 +137,7 @@ services:
       retries: 30
 
   rustfs-init:
-    image: rustfs/rustfs:1.0.4
+    image: rustfs/rustfs:1.1.0
     depends_on:
       rustfs:
         condition: service_healthy

@@ -123,11 +123,13 @@ zitadel:
     - name: ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD
       valueFrom: { secretKeyRef: { name: postgres.clockwise-pg.credentials.postgresql.acid.zalan.do, key: password } }
   image:
-    tag: v4.20.0
+    tag: v4.23.2
   resources:
     limits:
       memory: 1Gi
   login:
+    image:
+      tag: v4.23.2
     resources: { limits: { memory: 512Mi } }
     nodeSelector: {}
     customConfigmapConfig: |-
@@ -154,9 +156,14 @@ zitadel:
   nodeSelector: {}
   tools:
     wait4x:
+      image:
+        tag: 3.7.3
       resources: { limits: { memory: 32Mi } }
+    kubectl:
+      image:
+        tag: 1.38.0
 rustfs:
-  image: rustfs/rustfs:1.0.4
+  image: rustfs/rustfs:1.1.0
   placement: {}
   volume: 10Gi
   memory: 1Gi

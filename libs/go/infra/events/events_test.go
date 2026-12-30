@@ -29,7 +29,7 @@ var (
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
-	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.6")
+	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.8")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

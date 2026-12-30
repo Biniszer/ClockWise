@@ -60,31 +60,31 @@ spec:
             - { name: machinekey, mountPath: /machinekey, readOnly: true }
         {{- if $newKey }}
         - name: replace-key
-          image: registry.k8s.io/kubectl:v1.34.2
+          image: registry.k8s.io/kubectl:v1.38.0
           args: [delete, secret, {{ $key }}, --ignore-not-found]
           resources: { limits: { memory: 64Mi } }
         - name: publish-key
-          image: registry.k8s.io/kubectl:v1.34.2
+          image: registry.k8s.io/kubectl:v1.38.0
           args: [create, secret, generic, {{ $key }}, --from-file=organization-service.json=/out/organization-service.json]
           resources: { limits: { memory: 64Mi } }
           volumeMounts: [{ name: out, mountPath: /out }]
         {{- end }}
         - name: replace
-          image: registry.k8s.io/kubectl:v1.34.2
+          image: registry.k8s.io/kubectl:v1.38.0
           args: [delete, configmap, clockwise-oidc, --ignore-not-found]
           resources: { limits: { memory: 64Mi } }
         - name: publish
-          image: registry.k8s.io/kubectl:v1.34.2
+          image: registry.k8s.io/kubectl:v1.38.0
           args: [create, configmap, clockwise-oidc, --from-file=project-id=/out/project-id, --from-file=client-id=/out/client-id]
           resources: { limits: { memory: 64Mi } }
           volumeMounts: [{ name: out, mountPath: /out }]
         - name: label
-          image: registry.k8s.io/kubectl:v1.34.2
+          image: registry.k8s.io/kubectl:v1.38.0
           args: [label, configmap, clockwise-oidc, app.kubernetes.io/managed-by=Helm]
           resources: { limits: { memory: 64Mi } }
       containers:
         - name: annotate
-          image: registry.k8s.io/kubectl:v1.34.2
+          image: registry.k8s.io/kubectl:v1.38.0
           args: [annotate, configmap, clockwise-oidc, meta.helm.sh/release-name={{ .Release.Name }}, meta.helm.sh/release-namespace={{ .Release.Namespace }}]
           resources: { limits: { memory: 64Mi } }
       volumes:

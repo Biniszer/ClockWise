@@ -20,7 +20,7 @@ import (
 func TestAT09ReadinessWaitsForCopiesAndIntakeSurvivesBrokerLoss(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.6", redpanda.WithAutoCreateTopics())
+	rp, err := redpanda.Run(ctx, "redpandadata/redpanda:v26.2.8", redpanda.WithAutoCreateTopics())
 	if err != nil {
 		t.Fatal(err)
 	}

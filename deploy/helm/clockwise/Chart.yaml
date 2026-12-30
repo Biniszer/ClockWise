@@ -4,7 +4,7 @@ version: 0.1.0
 appVersion: main
 dependencies:
   - name: redpanda
-    version: 26.2.6
+    version: 26.2.8
     repository: https://charts.redpanda.com
     condition: instance.redpanda
   - name: zitadel
