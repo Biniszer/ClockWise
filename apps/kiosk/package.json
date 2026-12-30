@@ -34,7 +34,7 @@
   "devDependencies": {
     "@babel/plugin-transform-react-jsx": "^7.29.17",
     "@types/jest": "30.0.0",
-    "@types/node": "~24.12.0",
+    "@types/node": "~26.6.12",
     "@types/react": "~19.3.0",
     "babel-preset-expo": "~58.0.30",
     "eslint-config-expo": "~58.0.4",
