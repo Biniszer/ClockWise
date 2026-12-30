@@ -4,6 +4,7 @@ metadata:
   name: {{ .Values.postgres.cluster }}
 spec:
   teamId: {{ (split "-" .Values.postgres.cluster)._0 }}
+  dockerImage: {{ include "clockwise.image" (dict "root" . "name" "postgres") }}
   numberOfInstances: {{ .Values.postgres.instances }}
   podAnnotations:
     config.linkerd.io/proxy-memory-limit: 64Mi
