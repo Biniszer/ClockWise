@@ -35,6 +35,13 @@ fi
 printf '%s' "$(sops -d --extract '["secrets"]["ghcrToken"]' "$secrets")" | oras login ghcr.io --username "$(sops -d --extract '["secrets"]["ghcrUser"]' "$secrets")" --password-stdin --registry-config "$work/docker/config.json"
 release=$(DOCKER_CONFIG=$work/docker REGISTRY=$registry ./release-verify.sh "$RELEASE")
 oras pull "$release" -o "$work/release" --registry-config "$work/docker/config.json"
+image_value() { awk -v section="  $1:" '/^  [^ ]/ { inside = $0 == section } inside && $1 == "postgres-operator:" { print $2 }' "$work/release/release.yaml"; }
+operator_tag=$(image_value tags)
+operator_digest=$(image_value digests)
+if [[ -z $operator_tag || -z $operator_digest ]]; then
+  echo "$release has no postgres-operator image" >&2
+  exit 1
+fi
 chart=helm/clockwise
 if [[ $RELEASE != sha-* ]]; then
   chart=$work/release/clockwise-$RELEASE.tgz
@@ -53,9 +60,19 @@ for ns in postgres-operator clockwise; do
   kubectl annotate namespace "$ns" linkerd.io/inject=enabled --overwrite
 done
 kubectl annotate namespace clockwise config.linkerd.io/default-inbound-policy=all-authenticated --overwrite
+kubectl --namespace postgres-operator create secret generic ghcr --type kubernetes.io/dockerconfigjson \
+  --from-file=.dockerconfigjson="$work/docker/config.json" --dry-run=client -o yaml | kubectl apply -f -
+kubectl --namespace clockwise apply -f - <<EOF
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: postgres-pod }
+imagePullSecrets: [{ name: ghcr }]
+EOF
 helm upgrade --install postgres-operator postgres-operator \
   --repo https://opensource.zalando.com/postgres-operator/charts/postgres-operator --version 2.0.3 \
-  --namespace postgres-operator --create-namespace --wait
+  --namespace postgres-operator --create-namespace \
+  --set image.registry="${registry%%/*}" --set image.repository="${registry#*/}/clockwise-postgres-operator" \
+  --set image.tag="$operator_tag@$operator_digest" --set 'imagePullSecrets[0].name=ghcr' --wait
 gateway_api=()
 case ${GATEWAY_API_CRDS:-cluster} in
   cluster) ;;

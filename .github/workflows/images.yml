@@ -67,7 +67,7 @@ jobs:
             echo "pointer=$pointer"
             echo "previous=$previous"
             echo "built=$(echo "$built" | jq -r 'join(",")')"
-            echo "matrix=$(echo "$built" | jq -c 'map({service: ., dir: (if . == "web" then "apps" else "services" end)})')"
+            echo "matrix=$(echo "$built" | jq -c 'map({service: ., dir: (if . == "web" then "apps" elif startswith("postgres") then "deploy/images" else "services" end)})')"
             echo "all=$(pnpm -s nx show projects --withTarget=image --json | jq -r 'join(",")')"
           } >> "$GITHUB_OUTPUT"
 
@@ -89,7 +89,7 @@ jobs:
 
       - uses: ./.github/actions/setup-go
 
-      - if: matrix.service != 'worktime'
+      - if: matrix.service != 'worktime' && matrix.dir != 'deploy/images'
         uses: ./.github/actions/setup-node
 
       - if: matrix.service == 'web'
@@ -105,7 +105,7 @@ jobs:
       - if: matrix.service == 'web' && steps.generator-jar.outputs.cache-hit != 'true'
         run: pnpm exec openapi-generator-cli version
 
-      - if: matrix.service != 'worktime'
+      - if: matrix.service != 'worktime' && matrix.dir != 'deploy/images'
         env:
           SERVICE: ${{ matrix.service }}
         run: pnpm nx run "$SERVICE:build" --output-style=static
@@ -129,7 +129,7 @@ jobs:
           context: .
           file: ${{ matrix.dir }}/${{ matrix.service }}/Dockerfile
           push: true
-          no-cache: ${{ matrix.service == 'web' }}
+          no-cache: ${{ matrix.service == 'web' || matrix.dir == 'deploy/images' }}
           tags: ${{ steps.meta.outputs.registry }}/clockwise-${{ matrix.service }}:${{ steps.meta.outputs.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,scope=${{ matrix.service }},mode=max

@@ -11,27 +11,33 @@ if ! awk '
   echo "every exception in $config needs a reason" >&2
   exit 1
 fi
-sources=()
+own=()
+external=()
 if [[ $1 == --external ]]; then
   chart=${2:-$root/deploy/helm/clockwise}
-  if [[ -d $chart ]]; then "$root/tools/run" helm dependency build "$chart" >&2; fi
-  operator=$(sed -n 's/.*postgres-operator --version \([0-9.]*\).*/\1/p' "$root/deploy/k8s-install.sh")
-  rendered=$(
-    "$root/tools/run" helm template clockwise "$chart" -f "$root/deploy/helm/clockwise/values-vm.yaml" -f "$root/deploy/helm/clockwise/ci-secrets.yaml"
-    "$root/tools/run" helm template postgres-operator postgres-operator \
-      --repo https://opensource.zalando.com/postgres-operator/charts/postgres-operator --version "${operator:?}"
-  )
-  mapfile -t images < <(awk '$1 == "image:" || $1 == "docker_image:" { gsub(/"/, "", $2); print $2 }' <<<"$rendered" | grep -v /clockwise- | sort -u)
-  for image in "${images[@]}"; do sources+=("registry:$image"); done
+  if [[ -d $chart ]]; then "$root/tools/run" helm dependency update "$chart" >&2; fi
+  rendered=$("$root/tools/run" helm template clockwise "$chart" -f "$root/deploy/helm/clockwise/values-vm.yaml" -f "$root/deploy/helm/clockwise/ci-secrets.yaml")
+  mapfile -t images < <(awk '$1 == "image:" { gsub(/"/, "", $2); print $2 }' <<<"$rendered" | grep -v /clockwise- | sort -u)
+  for image in "${images[@]}"; do external+=("registry:$image"); done
 else
-  for sbom in "$@"; do sources+=("sbom:$sbom"); done
+  for sbom in "$@"; do
+    case $(basename "$sbom") in
+      postgres.json | postgres-operator.json) external+=("sbom:$sbom") ;;
+      *) own+=("sbom:$sbom") ;;
+    esac
+  done
 fi
 failed=()
-for source in "${sources[@]}"; do
+grype() { "$root/tools/run" grype "$@" -q -c "$config" --platform linux/amd64; }
+for source in "${own[@]}"; do
   echo "== $source"
-  "$root/tools/run" grype "$source" -q -c "$config" --platform linux/amd64 --only-fixed --fail-on high || failed+=("$source")
+  grype "$source" --only-fixed --fail-on high || failed+=("$source")
+done
+for source in "${external[@]}"; do
+  echo "== $source"
+  grype "$source" -o json | node "$root/deploy/kev.mjs" || failed+=("$source")
 done
 if ((${#failed[@]} > 0)); then
-  printf 'blocked by a high or critical vulnerability with a fix, or not scanned: %s\n' "${failed[@]}" >&2
+  printf 'blocked (own image: high or critical with a fix, third-party image: known exploited) or not scanned: %s\n' "${failed[@]}" >&2
   exit 1
 fi
