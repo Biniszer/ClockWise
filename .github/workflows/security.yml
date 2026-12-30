@@ -71,8 +71,44 @@ jobs:
           chart=release/clockwise-${tag#v}.tgz
           if [ ! -f "$chart" ]; then chart=deploy/helm/clockwise; fi
           echo "chart=$chart" >> "$GITHUB_OUTPUT"
-      - run: deploy/scan.sh release/sbom/*.json
+      - shell: bash
+        run: deploy/scan.sh release/sbom/*.json 2>&1 | tee scan.txt
       - if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         env:
           CHART: ${{ steps.release.outputs.chart }}
-        run: deploy/scan.sh --external "$CHART"
+        shell: bash
+        run: deploy/scan.sh --external "$CHART" 2>&1 | tee -a scan.txt
+      - if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan
+          path: scan.txt
+          retention-days: 7
+  report:
+    needs: [secrets, govulncheck, cargo-deny, release]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.release.result == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scan
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node deploy/report.mjs scan.txt > report.md
+          deploy/issue.sh "Security scan: action needed" report.md
+      - if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node deploy/versions.mjs > versions.md
+          deploy/issue.sh "New versions outside Dependabot" versions.md
